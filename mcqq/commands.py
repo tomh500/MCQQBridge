@@ -130,6 +130,12 @@ def parse(text):
         target = {"总代": "proxy", "all": "ALL"}.get(argument[0].lower(), argument[0].lower())
         content = argument[1] if argument[1].startswith("/") else "/" + argument[1]
         return ("console_command" if command == "大发命令" else "game_command"), target, content
+    if command == "跨群消息":
+        argument = text[len(command):].strip()
+        match = re.fullmatch(r"全量\s+([^!]+?)\s*!\s*(开启|关闭|开|关)", argument)
+        if not match or any(not name.strip() for name in match.group(1).split(",")):
+            raise ValueError("格式：/跨群消息 全量 群别名,群别名 !开（或 !关）")
+        return "cross_group_shared_mode", match.group(1), match.group(2)
     if command == "跨群信息":
         argument = text[len(command):].strip()
         if not argument:

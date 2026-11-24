@@ -36,8 +36,9 @@ class RichGroupMessage(GroupMessage):
 log = logging.getLogger(__name__)
 log.setLevel(logging.INFO)
 GROUP_MENTION = re.compile(r"<@!?([0-9a-f]{32})>", re.IGNORECASE)
-CROSS_GROUP_COMMAND = re.compile(r"^/跨群信息(?:\s|$)")
+CROSS_GROUP_COMMAND = re.compile(r"^/跨群(?:信息|消息)(?:\s|$)")
 CROSS_GROUP_MODE_SECONDS = 2 * 60 * 60
+CROSS_GROUP_SHARED_SECONDS = 10 * 60
 
 
 def plain_game_output(value):
@@ -417,11 +418,21 @@ class QQBot(botpy.Client):
         rich = media.extract(raw)
         if group not in self.settings.get("chat_bridge", {}).get("inbound_groups", self.settings.get("allowed_groups", [])) or not member or (not rich["text"].strip() and not rich["media"]) or getattr(author, "bot", False):
             return
+        author_fields = raw.get("author") or {}
+        if not isinstance(author_fields, dict):
+            author_fields = {}
+        group_nickname = (author_fields.get("member_nickname") or author_fields.get("card")
+                          or getattr(author, "member_nickname", None) or "")
+        if not isinstance(group_nickname, str):
+            group_nickname = ""
+        group_nickname = re.sub(r"[\x00-\x1f\x7f<>\[\]]", "", group_nickname).strip()[:128]
+        rendered = await self.cross_group_text(message, rich["text"], preserve_faces=True)
         try:
             result = await self.call_service("/v1/chat/from-qq", {
                 "app_id": self.settings["app_id"], "group_openid": group, "member_openid": member,
                 "group_name": await self.group_name(group),
-                "event_id": message.id, "text": rich["text"], "media": rich["media"],
+                "event_id": message.id, "text": rendered, "media": rich["media"],
+                "group_nickname": group_nickname,
                 "nickname": getattr(author, "nickname", None) or getattr(author, "username", None) or "",
                 "role": getattr(author, "member_role", None) or "member"})
             if "error" in result:
@@ -627,6 +638,30 @@ class QQBot(botpy.Client):
         member = getattr(getattr(message, "author", None), "member_openid", None)
         if not member or not getattr(message, "id", None):
             return "缺少 QQ 官方身份凭证，请重新发送命令。"
+        if action == "cross_group_shared_mode":
+            try:
+                role = await self.role_for(group, member)
+            except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, ValueError):
+                return "暂时无法核验 Bot 主人身份，请稍后重试。"
+            if role != "owner":
+                return "只有 Bot 主人可以开关全量跨群转发。"
+            selected = set()
+            for name in target.split(","):
+                matches = await self.match_cross_groups(name.strip())
+                if len(matches) != 1:
+                    return "目标群未找到或名称有歧义。"
+                selected.add(matches[0])
+            if len(selected) < 2:
+                return "请指定至少两个不同的群。"
+            scope = frozenset(selected)
+            now = time.monotonic()
+            active = getattr(self, "cross_group_shared_modes", {})
+            self.cross_group_shared_modes = {key: expiry for key, expiry in active.items() if expiry > now}
+            if content in ("关", "关闭"):
+                self.cross_group_shared_modes.pop(scope, None)
+                return "已关闭指定群的全量跨群转发。"
+            self.cross_group_shared_modes[scope] = now + CROSS_GROUP_SHARED_SECONDS
+            return "已开启指定群的全量跨群转发，十分钟后自动关闭。"
         if action in ("cross_group_mode_start", "cross_group_mode_stop"):
             subject = member
             delegated = content is not None
@@ -706,8 +741,9 @@ class QQBot(botpy.Client):
         outbound = self.cross_group_outbound()
         return [target for target in dict.fromkeys(targets) if target != group and target in outbound]
 
-    async def cross_group_text(self, message, text):
-        text = "[表情包]" if media.face_payload(text) else media.FACE_TOKEN.sub("[表情包]", text)
+    async def cross_group_text(self, message, text, *, preserve_faces=False):
+        if not preserve_faces:
+            text = "[表情包]" if media.face_payload(text) else media.FACE_TOKEN.sub("[表情包]", text)
         mentions = dict.fromkeys(member.upper() for member in GROUP_MENTION.findall(text))
         if not mentions:
             return text
@@ -964,7 +1000,19 @@ class QQBot(botpy.Client):
                     await group_ai.capture(message, group, member, raw_text, created=min(stamp, received).timestamp())
                 except Exception as error:
                     log.warning("Group message could not be cached (%s)", type(error).__name__)
-        if member and group in authorized and group in allowed and not CROSS_GROUP_COMMAND.match(text):
+        shared_targets = set()
+        if member and group in authorized and not already_seen and not text.startswith("/"):
+            if not getattr(getattr(message, "author", None), "bot", False):
+                now = time.monotonic()
+                for scope, expiry in getattr(self, "cross_group_shared_modes", {}).items():
+                    if group in scope and expiry > now:
+                        shared_targets.update(scope)
+                if self.cross_group_destinations(group, shared_targets):
+                    await self.forward_cross_group(
+                        message, raw_text, shared_targets, quiet=True,
+                        attachments=self.cross_group_attachments(message),
+                    )
+        if member and group in authorized and group in allowed and not shared_targets and not CROSS_GROUP_COMMAND.match(text):
             source = self.cross_group_reply_source(message)
             mode = self.active_cross_group_mode(member)
             targets = [source] if source else (
@@ -1126,9 +1174,9 @@ class QQBot(botpy.Client):
             if result is not True:
                 await self.send_group_text(group, "没有展开权限，或内容已过期。", msg_id=message.id)
             return
-        if re.match(r"^/(?:服务器|在线|伺服器情报|状态情报|设置头衔|清除头衔|设bot管理|取缔bot管理|取消bot管理|绑定Java|绑定基岩|关联基岩|我的绑定|换绑Java|换绑基岩|解绑|解除关联|帮助|help|本群ID|群服互通|跨群信息|大发命令|发命令|绑定|换绑|引导验证)(?:\s|$)", text, re.I):
+        if CROSS_GROUP_COMMAND.match(text) or re.match(r"^/(?:服务器|在线|伺服器情报|状态情报|设置头衔|清除头衔|设bot管理|取缔bot管理|取消bot管理|绑定Java|绑定基岩|关联基岩|我的绑定|换绑Java|换绑基岩|解绑|解除关联|帮助|help|本群ID|群服互通|大发命令|发命令|绑定|换绑|引导验证)(?:\s|$)", text, re.I):
             answer = await self.group_response(message)
-            preserve_output = re.match(r"^/(?:大发命令|发命令|跨群信息)\s", text)
+            preserve_output = CROSS_GROUP_COMMAND.match(text) or re.match(r"^/(?:大发命令|发命令)\s", text)
             if answer:
                 await self.reply_group_text(message, answer, translate=not bool(preserve_output))
         else:

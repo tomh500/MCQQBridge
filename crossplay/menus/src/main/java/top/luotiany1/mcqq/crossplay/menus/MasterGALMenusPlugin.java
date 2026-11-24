@@ -26,7 +26,8 @@ public final class MasterGALMenusPlugin extends JavaPlugin {
                 Constructor<?> constructor = adapterClass.getConstructor(Plugin.class, SpigotMasterGAL.class,
                         Plugin.class);
                 Object adapter = constructor.newInstance(this, masterGal, bedWars);
-                getServer().getPluginManager().registerEvents((org.bukkit.event.Listener) adapter, this);
+                adapterClass.getMethod("register").invoke(adapter);
+                getLogger().info("BedWars shop adapter registered.");
             } catch (ReflectiveOperationException | LinkageError failure) {
                 getLogger().warning("BedWars menu adapter is unavailable; native BedWars shops remain enabled.");
             }
