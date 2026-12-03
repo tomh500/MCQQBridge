@@ -15,7 +15,7 @@ import aiohttp
 import botpy
 
 from .afterglow import Afterglow
-from .commands import HELP, expand_command_group, parse
+from .commands import HELP, expand_command_group, normalize_status_shortcut, parse
 from .config import load
 from . import command_quota, launcher
 from botpy.message import GroupMessage
@@ -901,6 +901,7 @@ class QQBot(botpy.Client):
         if already_seen and not explicit_at:
             return
         text = re.sub(r"^<@!?[^>]+>\s*", "", raw_text).strip()
+        text = normalize_status_shortcut(text)
         raw = getattr(message, "raw_data", None) or {}
         # Commands remain available when QQ switches @ events to full-message events.
         if not (text or getattr(message, "attachments", None) or raw.get("attachments") or raw.get("msg_elements")):
@@ -1079,7 +1080,7 @@ class QQBot(botpy.Client):
             if result is not True:
                 await self.send_group_text(group, "没有展开权限，或内容已过期。", msg_id=message.id)
             return
-        if re.match(r"^/(?:服务器|在线|伺服器情报|状态情报|设置头衔|清除头衔|设bot管理|取缔bot管理|取消bot管理|绑定Java|绑定基岩|关联基岩|我的绑定|换绑Java|换绑基岩|解绑|解除关联|帮助|help|本群ID|群服互通|跨群信息|大发命令|发命令|绑定|换绑|引导验证)(?:\s|$)", text, re.I):
+        if re.match(r"^/(?:服务器|在线|机器状态情报|伺服器情报|状态情报|情报|status|设置头衔|清除头衔|设bot管理|取缔bot管理|取消bot管理|绑定Java|绑定基岩|关联基岩|我的绑定|换绑Java|换绑基岩|解绑|解除关联|帮助|help|本群ID|群服互通|跨群信息|大发命令|发命令|绑定|换绑|引导验证)(?:\s|$)", text, re.I):
             answer = await self.group_response(message)
             preserve_output = re.match(r"^/(?:大发命令|发命令|跨群信息)\s", text)
             if answer:
