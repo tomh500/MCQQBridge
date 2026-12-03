@@ -489,6 +489,16 @@ class GroupAI:
                 log.warning("Group reply could not be cached (%s)", type(error).__name__)
             return answer
 
+    async def save_reply(self, group, answer):
+        answer = self.check(answer)
+        if not answer:
+            return "回应包含限制词，已停止发送。"
+        try:
+            await asyncio.to_thread(self.history.add, "bot:" + secrets.token_hex(16), group, "__bot__", answer)
+        except Exception as error:
+            log.warning("Group reply could not be cached (%s)", type(error).__name__)
+        return answer
+
     async def summarize(self, group):
         if not self.configured():
             return "群对话尚未设定模型服务。"
