@@ -16,7 +16,7 @@ HELP = """【SMP 入服与账户】
 /SMP头衔 清除 或 /清除头衔 —— 恢复默认身份标签
 设置和清除共用冷却时间，普通群员 1 小时，群主和管理员 30 秒。
 /服状态 在线 或 /在线、/服务器 —— 查看各服在线人数
-/伺服器情报 或 /服状态 系统、/状态情报 —— 查看系统、内存、CPU、硬碟空间及 SMP 在线人数
+/机器状态情报 或 /情报、/status、/服状态 系统 —— 查看系统、运行时长、框架版本、资源和 SMP 在线人数
 /群服互通 —— 查看 QQ 与游戏的互通方式
 
 【群情报与跨群】
@@ -117,7 +117,7 @@ def parse(text):
         if not argument:
             raise ValueError(f"格式：/{command} @成员")
         return ("admin_add" if command == "设bot管理" else "admin_remove"), None, argument
-    if command in ("伺服器情报", "状态情报"):
+    if command in ("机器状态情报", "情报", "status", "伺服器情报", "状态情报"):
         if text[len(command):].strip():
             raise ValueError(f"格式：/{command}")
         return "system_info", None, None

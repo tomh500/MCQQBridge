@@ -317,6 +317,9 @@ class RoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(parse("/取缔bot管理 @" + "A"*32), ("admin_remove", None, "@" + "A"*32))
         self.assertEqual(parse("/取消bot管理 @" + "A"*32), ("admin_remove", None, "@" + "A"*32))
         self.assertEqual(parse("/状态情报"), ("system_info", None, None))
+        for command in ("/机器状态情报", "/情报", "/status", "/伺服器情报"):
+            with self.subTest(command=command):
+                self.assertEqual(parse(command), ("system_info", None, None))
         self.assertEqual(parse("/今日老婆"), ("daily_waifu", None, None))
         with self.assertRaises(ValueError): parse("/发命令 /say hi")
         self.assertEqual(parse("/绑定Java Steve"), ("bind", "java", "Steve"))
