@@ -21,6 +21,7 @@ from . import command_quota, launcher
 from botpy.message import GroupMessage
 from . import media
 from . import status_bot
+from . import status_dependencies
 from . import system_info
 from . import reply_controls
 from .waifu_images import PortraitMaterials
@@ -464,22 +465,34 @@ class QQBot(botpy.Client):
         if group not in self.settings.get("allowed_groups", []):
             return "本群尚未开放绑定，请让服主配置 /本群ID 返回的标识。"
         if action == "system_info":
-            network, metrics = await asyncio.gather(
+            group_ai = getattr(self, "group_ai", None)
+            network, metrics, versions, llm, caches = await asyncio.gather(
                 status_bot.master_network_status()
                 if member and getattr(message, "id", None)
                 else asyncio.sleep(0, result=("未知", "缺少 QQ 官方身份凭证。")),
                 asyncio.to_thread(system_info.read_extra_metrics),
+                status_dependencies.integration_versions(self.settings, group_ai),
+                status_dependencies.llm_available(
+                    group_ai, self.settings.get("llm_status_timeout_ms", status_dependencies.DEFAULT_LLM_TIMEOUT_MS)),
+                status_dependencies.cache_counts(getattr(group_ai, "history", None)),
                 return_exceptions=True,
             )
             master_version, network_online = (("未知", "状态服务暂时不可用。")
                                               if isinstance(network, Exception) else network)
+            unavailable = status_dependencies.UNAVAILABLE
+            astrbot, afterglow = ((unavailable, unavailable) if isinstance(versions, Exception) else versions)
+            sql, mongo, redis = ((unavailable,) * 3 if isinstance(caches, Exception) else caches)
             try:
-                host = await asyncio.to_thread(system_info.read_system_info, master_version)
+                host = await asyncio.to_thread(system_info.read_system_info, master_version, astrbot, afterglow)
             except (OSError, KeyError, ValueError, IndexError):
-                host = f"【圣旮旯通用式状态】\n机器状态暂时无法读取。\nMaster版本：{master_version}"
+                host = (f"【圣旮旯通用式状态】\n机器状态暂时无法读取。"
+                        f"\n框架版本号：{system_info.FRAMEWORK_VERSION}\nMaster版本：{master_version}"
+                        f"\nAstrBot接入：{astrbot}\nAfterglow接入：{afterglow}")
             if isinstance(metrics, Exception):
                 metrics = "CPU 和硬碟状态暂时无法读取。"
-            return f"{host}\n{metrics}\nSMP 在线人数：{network_online}"
+            return (f"{host}\n{metrics}\nSMP 在线人数：{network_online}"
+                    f"\nLLM可用性：{'是' if llm is True else '否'}"
+                    f"\nSQL可命中缓存量：{sql}\nMongoDB可命中缓存量：{mongo}\nRedis可命中缓存量：{redis}")
         if action in ("admin_add", "admin_remove"):
             if not member or not getattr(message, "id", None):
                 return "缺少 QQ 官方身份凭证。"

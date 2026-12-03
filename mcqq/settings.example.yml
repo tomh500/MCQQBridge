@@ -30,6 +30,10 @@ feature_policy:
   groups: {}
   holiday_ranges: {}
 group_ai_config: group-ai.yml
+# 状态卡向当前群 LLM 发出 hi 后最多等待的毫秒数。
+llm_status_timeout_ms: 5000
+# 可选。独立探测 AstrBot 版本时填写其 HTTP 基址。
+astrbot_status_base_url: ''
 group_ai_word_filter: ''
 # 群全量事件中 @ 本机器人使用的 OpenID。
 group_ai_mention_openid: ''
