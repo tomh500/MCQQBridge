@@ -28,7 +28,8 @@ from .waifu_images import PortraitMaterials
 from .feature_policy import FeaturePolicy
 from .group_ai import GroupAI
 from .group_reports import BEIJING, CATCHUP, DailyReports, event_time, midnight
-from .plugins import configure_group_command, match_group_command, quota_config
+from .plugin_api import GroupCommandEvent, PluginContext
+from .plugins import configure_group_command, load_group_commands, match_group_command, quota_config
 
 
 class RichGroupMessage(GroupMessage):
@@ -100,6 +101,7 @@ class QQBot(botpy.Client):
         self.expanded_store = reply_controls.ExpandedStore(settings["database"],
             settings.get("daily_waifu", {}).get("redis_url"))
         self.group_ai = GroupAI(settings)
+        self.group_commands = load_group_commands(settings)
         self.daily_reports = DailyReports(
             self.group_ai, settings, self.send_group_report_image, notify=self.send_group_text,
         )
@@ -250,7 +252,12 @@ class QQBot(botpy.Client):
             if slots is None:
                 self._group_plugin_slots = slots = asyncio.Semaphore(2)
             async with asyncio.timeout(180), slots:
-                result = await command.handler(self.group_ai, self.settings, group, argument, received, command.config)
+                if command.sdk:
+                    event = GroupCommandEvent(message.id, group, member, command.name, argument, received)
+                    context = PluginContext(event, command.config["settings"], self, command.permissions)
+                    result = await command.handler(context)
+                else:
+                    result = await command.handler(self.group_ai, self.settings, group, argument, received, command.config)
             if isinstance(result, bytes):
                 elapsed = time.monotonic() - started
                 log.info("Group command %s image rendered in %.1fs", command.name, elapsed)
@@ -983,7 +990,7 @@ class QQBot(botpy.Client):
                 if not already_seen and member and group in allowed and group in authorized:
                     await self.reply_group_text(message, str(error), translate=False)
                 return
-        command, argument = match_group_command(text)
+        command, argument = match_group_command(text, getattr(self, "group_commands", None))
         if command:
             command = configure_group_command(command, self.settings)
             if command is None:
@@ -1112,7 +1119,7 @@ class QQBot(botpy.Client):
             return
         text = (getattr(message, "content", "") or "").strip()
         if self.afterglow is None: return
-        reply = await self.afterglow.respond(user, text)
+        reply = await self.afterglow.respond(user, text, memory_source=self.group_ai.history)
         if reply:
             await message.reply(content=plain_game_output(reply))
 

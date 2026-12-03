@@ -123,7 +123,7 @@ group_ai_storage:
 
 从 SQLite 切换时先备份配置和数据库，停机器人后以目标配置运行 `python -m mcqq.migrate_group_storage`，查看逐项回读结果后再启动。可用 `--only history|memory|reports|quota` 分阶段切换。快取会自动重建，迁移不清除 SQLite 源记录。既有 SQLite 图片缓存仅导入仍可读取的文件。
 
-**编写插件。** 在 `mcqq/plugins` 配对提交 Python 处理器和同名 `.yml` 清单，并在注册表显式注册。YAML 的 `command` 声明 `name`、`category`、`schedule` 与参数类型 `mention` 或 `text`，`skill` 保存分析提示。异步处理器接收群上下文和该 YAML 配置，成功时可返回 PNG 字节。示例见 `member_intel.py` 与 `member_intel.yml`。
+**编写插件。** 从 [Python 插件开发指南](docs/plugins.md) 开始。每个插件用 `plugin.yml` 声明群命令和需要的能力，处理器通过 `PluginContext` 访问 QQ 桥、Master 和游戏服。内置的群友情报继续使用自己的清单与配额设定。
 
 自动日报默认只发给别名为「一群」的唯一授权群。可用 `daily_report_groups` 显式指定授权群的 `group_openid`，空数组关闭排程。用 `daily_report_time` 指定北京时间发送时间（默认 `"00:00"`）。设为 `"23:50"` 时，每期统计前一天 23:50 起、当日 23:50 前的消息。所有授权群的 Bot 主人或管理员均可发送 `/群讯息情报统计`，图上会注明「手动触发」和从当日 00:00 到命令触发时刻的区间。统计所覆盖的消息取决于该群启用的 QQ 全量群消息权限。图像通过 QQ Markdown 图片素材接口发送，定时投递还需要当前机器人在群中拥有主动发送权限。Ubuntu 需安装中文字体（例如 `fonts-noto-cjk`），也可配置 `daily_report_font`。
 

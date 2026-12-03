@@ -55,26 +55,36 @@ def format_status(data):
     return "\n".join(lines)
 
 
+async def read_master_players():
+    path = os.environ["MCQQ_MASTER_PLAYER_SOCKET"]
+    async with asyncio.timeout(3):
+        reader, writer = await asyncio.open_unix_connection(path, limit=1024)
+        try:
+            writer.write(b"players\n")
+            await writer.drain()
+            data = json.loads(await reader.readline())
+        finally:
+            writer.close()
+    proxies = data["proxy_count"]
+    if type(proxies) is not int or not 1 <= proxies <= 32:
+        raise ValueError("invalid Master proxy count")
+    if "error" not in data:
+        counts = data["online_players"], data["max_players"]
+        if any(type(value) is not int or not 0 <= value <= 3200000 for value in counts):
+            raise ValueError("invalid Master player counts")
+    return data
+
+
 async def master_network_status():
     version = "未知"
     unavailable = "状态服务暂时不可用，请稍后重试。"
     try:
-        path = os.environ["MCQQ_MASTER_PLAYER_SOCKET"]
-        async with asyncio.timeout(3):
-            reader, writer = await asyncio.open_unix_connection(path, limit=1024)
-            try:
-                writer.write(b"players\n")
-                await writer.drain()
-                data = json.loads(await reader.readline())
-            finally:
-                writer.close()
+        data = await read_master_players()
         revision = data["revision"]
         commit, commits = revision["commit"], revision["count"]
         if type(commits) is int and commits > 0 and isinstance(commit, str) and re.fullmatch(r"[0-9a-f]{7,40}", commit):
             version = f"{commit}（{commits}）"
         online, capacity = data["online_players"], data["max_players"]
-        if any(type(value) is not int or not 0 <= value <= 3200000 for value in (online, capacity)):
-            raise ValueError("invalid Master player counts")
         return version, f"{online}/{capacity} 人"
     except (OSError, EOFError, TimeoutError, ValueError, KeyError, TypeError, AttributeError):
         return version, unavailable

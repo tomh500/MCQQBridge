@@ -6,7 +6,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from aiohttp.test_utils import TestClient, TestServer
 
@@ -245,18 +245,20 @@ class RoutingTests(unittest.IsolatedAsyncioTestCase):
                                         "base_url": "http://afterglow", "api_key": "synthetic"}))
             bridge = Afterglow(path)
             self.assertIn("仅向", await bridge.respond("stranger", "hello"))
-            self.assertEqual(bridge.history, {})
             response = AsyncMock()
             response.status = 200
             response.json.return_value = {"choices": [{"message": {"content": "reply"}}]}
             context = AsyncMock(); context.__aenter__.return_value = response
-            session = AsyncMock(); session.post = lambda *a, **k: context
+            session = AsyncMock(); session.post = Mock(return_value=context)
             outer = AsyncMock(); outer.__aenter__.return_value = session
             with patch("mcqq.afterglow.aiohttp.ClientSession", return_value=outer):
                 self.assertEqual(await bridge.respond("owner", "hello"), "reply")
                 response.json.return_value = {"policy": {"should_reply": False}}
                 self.assertIsNone(await bridge.respond("owner", "hello again"))
-            self.assertEqual(len(bridge.history["owner"]), 2)
+            first, second = (call.kwargs["json"] for call in session.post.call_args_list)
+            self.assertEqual(first["conversation_id"], second["conversation_id"])
+            self.assertEqual(first["messages"], [{"role": "user", "content": "hello"}])
+            self.assertEqual(second["messages"], [{"role": "user", "content": "hello again"}])
 
     def test_command_parser_keeps_xbox_spaces(self):
         self.assertEqual(parse("<@!123> /关联基岩 Xbox Name"), ("link", "bedrock", "Xbox Name"))
