@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import tempfile
 import time
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 import uuid
 
 import aiohttp
@@ -143,45 +143,42 @@ class StatusContractTests(unittest.IsolatedAsyncioTestCase):
                 else:
                     message.reply.assert_not_awaited()
 
-    async def test_server_intelligence_includes_host_metrics_and_only_smp_player_count(self):
-        self.assertEqual((await self.report()).status, 200)
-        self.assertEqual((await self.report(server_id="lobby", online_players=9)).status, 200)
+    async def test_server_intelligence_aliases_report_master_count(self):
         with patch("mcqq.system_info.read_system_info", return_value="【机器状态情报】\n系统：Ubuntu"), \
-             patch("mcqq.system_info.read_extra_metrics", return_value="CPU 占用率：25.0%\n硬碟剩余空间：20.0/50.0 GiB"):
-            for index, command in enumerate(("/伺服器情报", "/机器状态情报", "/情报", "/status", "#sl")):
+             patch("mcqq.system_info.read_extra_metrics", return_value="CPU 占用率：25.0%\n硬碟剩余空间：20.0/50.0 GiB"), \
+             patch("mcqq.status_bot.master_network_online", return_value="12 人"):
+            for command in ("/伺服器情报", "/机器状态情报", "/情报", "/status", "#sl"):
                 with self.subTest(command=command):
                     bot = self.bot()
-                    message = self.message(command, group_openid=f"group-{index}")
+                    message = self.message(command)
                     await bot.on_group_message_create(message)
                     self.assertEqual(message.reply.await_args.kwargs["content"],
                                      "【机器状态情报】\n系统：Ubuntu\nCPU 占用率：25.0%\n"
-                                     "硬碟剩余空间：20.0/50.0 GiB\nSMP 在线人数：3/50 人")
+                                     "硬碟剩余空间：20.0/50.0 GiB\n全服在线人数：12 人")
             ordinary = self.message("#sl extra")
             await self.bot().on_group_message_create(ordinary)
             ordinary.reply.assert_not_awaited()
 
-    async def test_server_intelligence_can_query_local_smp_without_reporter(self):
-        async def respond(reader, writer):
-            try:
-                length = (await reader.readexactly(1))[0]
-                await reader.readexactly(length)
-                if await reader.readexactly(2) != b"\x01\x00":
-                    return
-                data = json.dumps({"players": {"online": 7, "max": 80}}).encode()
-                writer.write(bytes([len(data) + 2, 0, len(data)]) + data)
-                await writer.drain()
-            finally:
-                writer.close()
-
-        async with await asyncio.start_server(respond, "127.0.0.1", 0) as listener:
-            port = listener.sockets[0].getsockname()[1]
-            bot = self.bot()
-            bot.call_service = AsyncMock()
-            message = self.message("/伺服器情报")
-            with patch.dict(os.environ, {"MCQQ_SMP_STATUS_PORT": str(port)}):
-                await bot.on_group_message_create(message)
-            self.assertIn("SMP 在线人数：7/80 人", message.reply.await_args.kwargs["content"])
-            bot.call_service.assert_not_awaited()
+    async def test_server_intelligence_queries_master_and_rejects_partial_totals(self):
+        for result, expected in (
+            ({"online_players": 17, "proxy_count": 2}, "17 人"),
+            ({"error": "proxy_unavailable", "proxy_count": 2, "unavailable_proxies": 1}, "状态服务暂时不可用"),
+        ):
+            with self.subTest(result=result):
+                reader = asyncio.StreamReader()
+                reader.feed_data(json.dumps(result).encode() + b"\n")
+                writer = SimpleNamespace(write=Mock(), drain=AsyncMock(), close=Mock())
+                bot = self.bot()
+                bot.call_service = AsyncMock()
+                message = self.message("/伺服器情报")
+                with patch.dict(os.environ, {"MCQQ_MASTER_PLAYER_SOCKET": "/run/master/players.sock"}), \
+                     patch("mcqq.status_bot.asyncio.open_unix_connection", new_callable=AsyncMock,
+                           create=True, return_value=(reader, writer)) as connect:
+                    await bot.on_group_message_create(message)
+                self.assertIn(f"全服在线人数：{expected}", message.reply.await_args.kwargs["content"])
+                connect.assert_awaited_once_with("/run/master/players.sock", limit=1024)
+                writer.write.assert_called_once_with(b"players\n")
+                bot.call_service.assert_not_awaited()
 
     async def test_missing_snapshots_and_offline_are_distinct(self):
         missing = self.item(await self.read())

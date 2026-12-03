@@ -4,7 +4,6 @@ from collections import OrderedDict
 import json
 import math
 import os
-import struct
 import time
 
 import aiohttp
@@ -55,55 +54,25 @@ def format_status(data):
     return "\n".join(lines)
 
 
-def format_smp_online(data):
-    format_status(data)
-    servers = {item["server_id"].casefold(): item for item in data["servers"]}
-    smp = servers.get("survival") or servers.get("smp")
-    if not smp or smp["freshness"] in ("missing", "expired"):
-        return "未知（暂无有效快照）"
-    snapshot = smp["snapshot"]
-    count = (f"{snapshot['online_players']}/{snapshot['max_players']} 人"
-             if snapshot["availability"] == "online" else "0 人（离线）")
-    if smp["freshness"] == "stale":
-        return f"最后观测 {count}（{int(smp['age_seconds'])} 秒前）"
-    return count
-
-
-async def read_status_length(reader):
-    value = 0
-    for shift in range(0, 21, 7):
-        byte = (await reader.readexactly(1))[0]
-        value |= (byte & 0x7f) << shift
-        if byte < 0x80:
-            return value, shift // 7 + 1
-    raise ValueError("oversized Minecraft status packet length")
-
-
-async def local_smp_online(port):
-    host = b"127.0.0.1"
-    # Java Edition handshake, unknown protocol version (-1), next state Status.
-    handshake = b"\x00\xff\xff\xff\xff\x0f" + bytes([len(host)]) + host + struct.pack(">H", port) + b"\x01"
-    async with asyncio.timeout(2):
-        reader, writer = await asyncio.open_connection(host.decode(), port)
+async def master_network_online(path):
+    if not path:
+        raise ValueError("Master player-status socket is not configured")
+    async with asyncio.timeout(3):
+        reader, writer = await asyncio.open_unix_connection(path, limit=1024)
         try:
-            writer.write(bytes([len(handshake)]) + handshake + b"\x01\x00")
+            writer.write(b"players\n")
             await writer.drain()
-            packet_size, _ = await read_status_length(reader)
-            if not 3 <= packet_size <= 131072 or await reader.readexactly(1) != b"\x00":
-                raise ValueError("invalid Minecraft status packet")
-            json_size, prefix_size = await read_status_length(reader)
-            if json_size != packet_size - 1 - prefix_size:
-                raise ValueError("invalid Minecraft status payload length")
-            data = json.loads(await reader.readexactly(json_size))
-            online, capacity = data["players"]["online"], data["players"]["max"]
-            if type(online) is not int or type(capacity) is not int or not 0 <= online <= capacity <= 100000:
-                raise ValueError("invalid Minecraft status player counts")
-            return f"{online}/{capacity} 人"
+            data = json.loads(await reader.readline())
         finally:
             writer.close()
+    count = data["online_players"]
+    proxies = data["proxy_count"]
+    if type(count) is not int or count < 0 or type(proxies) is not int or not 1 <= proxies <= 32:
+        raise ValueError("invalid Master player count")
+    return f"{count} 人"
 
 
-async def reply(bot, message, *, formatter=format_status):
+async def reply(bot, message, *, network=False):
     now = time.monotonic()
     limits = getattr(bot, "status_limits", None)
     if limits is None:
@@ -118,11 +87,8 @@ async def reply(bot, message, *, formatter=format_status):
     payload = dict(schema_version=1, app_id=bot.settings["app_id"], group_openid=group,
                    member_openid=message.author.member_openid, event_id=message.id)
     try:
-        if formatter is format_smp_online and (port := os.getenv("MCQQ_SMP_STATUS_PORT")):
-            port = int(port)
-            if not 1 <= port <= 65535:
-                raise ValueError("invalid SMP status port")
-            return await local_smp_online(port)
+        if network:
+            return await master_network_online(os.getenv("MCQQ_MASTER_PLAYER_SOCKET"))
         data = await asyncio.wait_for(bot.call_service(QUERY_PATH, payload), timeout=3)
         if not isinstance(data, dict):
             raise ValueError("invalid response")
@@ -130,6 +96,6 @@ async def reply(bot, message, *, formatter=format_status):
             return "状态查询过于频繁，请稍后重试。"
         if data.get("code") == "disabled":
             return "服务器状态查询尚未启用。"
-        return formatter(data)
+        return format_status(data)
     except (aiohttp.ClientError, asyncio.TimeoutError, OSError, EOFError, ValueError, KeyError, TypeError, OverflowError):
         return "状态服务暂时不可用，请稍后重试。"
