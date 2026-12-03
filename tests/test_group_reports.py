@@ -89,7 +89,7 @@ class DailyReportTests(unittest.IsolatedAsyncioTestCase):
         async def complete(prompt, **kwargs):
             content = prompt[-1]["content"]
             if "红石钟" in content:
-                return '[{"title":"红石","detail":"讨论红石时钟","users":["u2","u1"]}]'
+                return '[{"title":"红石","detail":"u2讨论红石时钟","users":["u1"]}]'
             return '[{"title":"建城","detail":"讨论城墙","users":["u1"]}]'
 
         self.ai.complete = AsyncMock(side_effect=complete)
@@ -102,7 +102,7 @@ class DailyReportTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.ai.complete.await_count, warm_calls + 1)
             arguments = render.call_args.args
             self.assertEqual(arguments[5], [("小明 · u1", 310, None), ("小明 · u2", 1, None)])
-            self.assertEqual(arguments[6][-1][1][0][2], ["小明 · u2"])
+            self.assertEqual(arguments[6][-1][1][0], ("红石", "u2讨论红石时钟", ["小明(u2)"]))
             self.assertEqual(self.ai.history.day("one", self.start.timestamp(), self.end.timestamp()), [])
             self.assertTrue(self.ai.history.recall("one", "红石"))
             await self.reports.scheduled("one", self.start, self.end)
@@ -112,6 +112,16 @@ class DailyReportTests(unittest.IsolatedAsyncioTestCase):
             render.assert_called_once()
         self.assertEqual(len(self.ai.history.day("one", self.end.timestamp(), self.end.timestamp()+1)), 1)
         self.assertEqual(len(self.ai.history.day("two", self.start.timestamp(), self.end.timestamp())), 1)
+
+    def test_chart_renders_participants_in_their_own_color(self):
+        from mcqq.group_report_image import Canvas, PARTICIPANTS, SOFT, render
+
+        with patch.object(Canvas, "text", autospec=True) as draw:
+            render(self.start, self.end, False, "一群", [0] * 24, [],
+                   [("00:00 – 04:00", [("红石", "u2讨论红石", ["小明(u2)", "小夏(u5)"])], False)])
+        calls = [call.args for call in draw.call_args_list]
+        self.assertTrue(any(row[3] == "u2讨论红石" and row[5] == SOFT for row in calls))
+        self.assertTrue(any(row[3] == "话题参与者：小明(u2)、小夏(u5)" and row[5] == PARTICIPANTS for row in calls))
 
     async def test_evening_cutoff_counts_boundary_message_in_next_report(self):
         notify = AsyncMock()

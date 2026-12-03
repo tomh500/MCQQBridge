@@ -177,11 +177,11 @@ class DailyReports:
         names = {member: name for _, member, name, _, _ in rows if name.strip()}
         names = {member: " ".join(names.get(member, "").split()) or
                  "群友 " + hashlib.sha256(member.encode()).hexdigest()[:6] for member in counts}
+        display = {labels[member]: name for member, name in names.items()}
         duplicates = Counter(names.values())
         for member, name in names.items():
             if duplicates[name] > 1:
                 names[member] = f"{name} · {labels[member]}"
-        display = {labels[member]: name for member, name in names.items()}
         split = start + timedelta(days=1) - CATCHUP
         hours = [0] * 24
         windows = [[] for _ in range(7)]
@@ -198,12 +198,12 @@ class DailyReports:
             for part, messages in enumerate(windows):
                 for lines, members in self.chunks(messages):
                     task = asyncio.create_task(self.summarize_chunk(group, start, lines, members, available))
-                    tasks.append((min(part, 5), task))
+                    tasks.append((min(part, 5), task, members))
             if tasks:
                 try:
-                    await asyncio.wait([task for _, task in tasks], timeout=210 if warm else 12 if not manual else 90)
+                    await asyncio.wait([task for _, task, _ in tasks], timeout=210 if warm else 12 if not manual else 90)
                 finally:
-                    pending = [task for _, task in tasks if not task.done()]
+                    pending = [task for _, task, _ in tasks if not task.done()]
                     for task in pending:
                         task.cancel()
                     await asyncio.gather(*pending, return_exceptions=True)
@@ -212,13 +212,16 @@ class DailyReports:
 
         topics = [[] for _ in range(6)]
         missing = [not available] * 6
-        for part, task in tasks:
+        for part, task, members in tasks:
             result = None if task.cancelled() else task.result()
             if result is None:
                 missing[part] = True
             else:
-                topics[part].extend((title, detail, [display[user] for user in users])
-                                    for title, detail, users in result)
+                for title, detail, users in result:
+                    mentioned = re.findall(r"(?<![A-Za-z0-9_])u[0-9]+(?![A-Za-z0-9_])", f"{title} {detail}")
+                    participants = [f"{display[user]}({user})" for user in dict.fromkeys([*users, *mentioned])
+                                    if user in members]
+                    topics[part].append((title, detail, participants))
         archive = []
         blocks = []
         for part, result in enumerate(topics):

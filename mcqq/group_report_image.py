@@ -10,6 +10,7 @@ RANK_LIMIT = 12
 INK, SOFT, MUTED = "#f2f7ff", "#cbdaf1", "#a6b8d4"
 PANEL, BORDER = "#101d35", "#30476c"
 GOLD, SILVER, BRONZE = "#ffdc81", "#bbd9ff", "#ffc0a0"
+PARTICIPANTS = "#8de0cd"
 
 
 def avatar_thumbnail(data, size=96):
@@ -117,10 +118,10 @@ def render(start, end, manual, group, hours, rankings, blocks, font=None):
     for window, topics, unavailable in blocks[:6]:
         wrapped = []
         for title, detail, users in topics:
-            speakers = " · " + "、".join(users[:2]) if users else ""
-            wrapped.append((chart.wrap(title, 25, 548), chart.wrap(detail + speakers, 23, 548)))
+            speakers = chart.wrap("话题参与者：" + "、".join(users), 20, 548) if users else []
+            wrapped.append((chart.wrap(title, 25, 548), chart.wrap(detail, 23, 548), speakers))
         height = 98 if not wrapped else 52 + sum(
-            33 * len(title) + 31 * len(detail) + 12 for title, detail in wrapped
+            33 * len(title) + 31 * len(detail) + 27 * len(speakers) + 12 for title, detail, speakers in wrapped
         )
         timeline.append((window, wrapped, unavailable, height))
     timeline_rows = [timeline[i:i+2] for i in range(0, len(timeline), 2)]
@@ -206,13 +207,16 @@ def render(start, end, manual, group, hours, rankings, blocks, font=None):
             elif unavailable:
                 chart.text(x+569, y+13, "部分话题未生成", 20, MUTED, "ra")
             cursor = y + 45
-            for title, detail in topics:
+            for title, detail, speakers in topics:
                 for line in title:
                     chart.text(x+18, cursor, line, 25)
                     cursor += 33
                 for line in detail:
                     chart.text(x+18, cursor, line, 23, SOFT)
                     cursor += 31
+                for line in speakers:
+                    chart.text(x+18, cursor, line, 20, PARTICIPANTS)
+                    cursor += 27
                 cursor += 12
         y += height + 12
     return [png(chart.image)]
