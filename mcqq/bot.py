@@ -464,20 +464,22 @@ class QQBot(botpy.Client):
         if group not in self.settings.get("allowed_groups", []):
             return "本群尚未开放绑定，请让服主配置 /本群ID 返回的标识。"
         if action == "system_info":
-            host, metrics, network_online = await asyncio.gather(
-                asyncio.to_thread(system_info.read_system_info),
+            network, metrics = await asyncio.gather(
+                status_bot.master_network_status()
+                if member and getattr(message, "id", None)
+                else asyncio.sleep(0, result=("未知", "缺少 QQ 官方身份凭证。")),
                 asyncio.to_thread(system_info.read_extra_metrics),
-                status_bot.reply(self, message, network=True)
-                if member and getattr(message, "id", None) else asyncio.sleep(0, result="缺少 QQ 官方身份凭证。"),
                 return_exceptions=True,
             )
-            if isinstance(host, Exception):
-                host = "机器状态暂时无法读取。"
+            master_version, network_online = (("未知", "状态服务暂时不可用。")
+                                              if isinstance(network, Exception) else network)
+            try:
+                host = await asyncio.to_thread(system_info.read_system_info, master_version)
+            except (OSError, KeyError, ValueError, IndexError):
+                host = f"【圣旮旯通用式状态】\n机器状态暂时无法读取。\nMaster版本：{master_version}"
             if isinstance(metrics, Exception):
                 metrics = "CPU 和硬碟状态暂时无法读取。"
-            if isinstance(network_online, Exception):
-                network_online = "状态服务暂时不可用。"
-            return f"{host}\n{metrics}\n全服在线人数：{network_online}"
+            return f"{host}\n{metrics}\nSMP 在线人数：{network_online}"
         if action in ("admin_add", "admin_remove"):
             if not member or not getattr(message, "id", None):
                 return "缺少 QQ 官方身份凭证。"

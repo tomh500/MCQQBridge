@@ -144,38 +144,41 @@ class StatusContractTests(unittest.IsolatedAsyncioTestCase):
                     message.reply.assert_not_awaited()
 
     async def test_server_intelligence_aliases_report_master_count(self):
-        with patch("mcqq.system_info.read_system_info", return_value="【机器状态情报】\n系统：Ubuntu"), \
+        with patch("mcqq.system_info.read_system_info", return_value="【圣旮旯通用式状态】\n系统：Ubuntu") as host, \
              patch("mcqq.system_info.read_extra_metrics", return_value="CPU 占用率：25.0%\n硬碟剩余空间：20.0/50.0 GiB"), \
-             patch("mcqq.status_bot.master_network_online", return_value="12 人"):
+             patch("mcqq.status_bot.master_network_status", return_value=("123abcd（8）", "12/30 人")):
             for command in ("/伺服器情报", "/机器状态情报", "/情报", "/status", "#sl"):
                 with self.subTest(command=command):
                     bot = self.bot()
                     message = self.message(command)
                     await bot.on_group_message_create(message)
                     self.assertEqual(message.reply.await_args.kwargs["content"],
-                                     "【机器状态情报】\n系统：Ubuntu\nCPU 占用率：25.0%\n"
-                                     "硬碟剩余空间：20.0/50.0 GiB\n全服在线人数：12 人")
+                                     "【圣旮旯通用式状态】\n系统：Ubuntu\nCPU 占用率：25.0%\n"
+                                     "硬碟剩余空间：20.0/50.0 GiB\nSMP 在线人数：12/30 人")
+                    host.assert_called_with("123abcd（8）")
             ordinary = self.message("#sl extra")
             await self.bot().on_group_message_create(ordinary)
             ordinary.reply.assert_not_awaited()
 
     async def test_server_intelligence_queries_master_and_rejects_partial_totals(self):
         for result, expected in (
-            ({"online_players": 17, "proxy_count": 2}, "17 人"),
+            ({"online_players": 17, "max_players": 85, "proxy_count": 2}, "17/85 人"),
             ({"error": "proxy_unavailable", "proxy_count": 2, "unavailable_proxies": 1}, "状态服务暂时不可用"),
         ):
             with self.subTest(result=result):
                 reader = asyncio.StreamReader()
-                reader.feed_data(json.dumps(result).encode() + b"\n")
+                reader.feed_data(json.dumps({**result, "revision": {"commit": "123abcd", "count": 8}}).encode() + b"\n")
                 writer = SimpleNamespace(write=Mock(), drain=AsyncMock(), close=Mock())
                 bot = self.bot()
                 bot.call_service = AsyncMock()
                 message = self.message("/伺服器情报")
                 with patch.dict(os.environ, {"MCQQ_MASTER_PLAYER_SOCKET": "/run/master/players.sock"}), \
+                     patch("mcqq.system_info.read_system_info", side_effect=lambda version: f"Master版本：{version}"), \
                      patch("mcqq.status_bot.asyncio.open_unix_connection", new_callable=AsyncMock,
                            create=True, return_value=(reader, writer)) as connect:
                     await bot.on_group_message_create(message)
-                self.assertIn(f"全服在线人数：{expected}", message.reply.await_args.kwargs["content"])
+                self.assertIn(f"SMP 在线人数：{expected}", message.reply.await_args.kwargs["content"])
+                self.assertIn("Master版本：123abcd（8）", message.reply.await_args.kwargs["content"])
                 connect.assert_awaited_once_with("/run/master/players.sock", limit=1024)
                 writer.write.assert_called_once_with(b"players\n")
                 bot.call_service.assert_not_awaited()

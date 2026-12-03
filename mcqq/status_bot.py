@@ -4,6 +4,7 @@ from collections import OrderedDict
 import json
 import math
 import os
+import re
 import time
 
 import aiohttp
@@ -54,25 +55,32 @@ def format_status(data):
     return "\n".join(lines)
 
 
-async def master_network_online(path):
-    if not path:
-        raise ValueError("Master player-status socket is not configured")
-    async with asyncio.timeout(3):
-        reader, writer = await asyncio.open_unix_connection(path, limit=1024)
-        try:
-            writer.write(b"players\n")
-            await writer.drain()
-            data = json.loads(await reader.readline())
-        finally:
-            writer.close()
-    count = data["online_players"]
-    proxies = data["proxy_count"]
-    if type(count) is not int or count < 0 or type(proxies) is not int or not 1 <= proxies <= 32:
-        raise ValueError("invalid Master player count")
-    return f"{count} 人"
+async def master_network_status():
+    version = "未知"
+    unavailable = "状态服务暂时不可用，请稍后重试。"
+    try:
+        path = os.environ["MCQQ_MASTER_PLAYER_SOCKET"]
+        async with asyncio.timeout(3):
+            reader, writer = await asyncio.open_unix_connection(path, limit=1024)
+            try:
+                writer.write(b"players\n")
+                await writer.drain()
+                data = json.loads(await reader.readline())
+            finally:
+                writer.close()
+        revision = data["revision"]
+        commit, commits = revision["commit"], revision["count"]
+        if type(commits) is int and commits > 0 and isinstance(commit, str) and re.fullmatch(r"[0-9a-f]{7,40}", commit):
+            version = f"{commit}（{commits}）"
+        online, capacity = data["online_players"], data["max_players"]
+        if any(type(value) is not int or not 0 <= value <= 3200000 for value in (online, capacity)):
+            raise ValueError("invalid Master player counts")
+        return version, f"{online}/{capacity} 人"
+    except (OSError, EOFError, TimeoutError, ValueError, KeyError, TypeError, AttributeError):
+        return version, unavailable
 
 
-async def reply(bot, message, *, network=False):
+async def reply(bot, message):
     now = time.monotonic()
     limits = getattr(bot, "status_limits", None)
     if limits is None:
@@ -87,8 +95,6 @@ async def reply(bot, message, *, network=False):
     payload = dict(schema_version=1, app_id=bot.settings["app_id"], group_openid=group,
                    member_openid=message.author.member_openid, event_id=message.id)
     try:
-        if network:
-            return await master_network_online(os.getenv("MCQQ_MASTER_PLAYER_SOCKET"))
         data = await asyncio.wait_for(bot.call_service(QUERY_PATH, payload), timeout=3)
         if not isinstance(data, dict):
             raise ValueError("invalid response")

@@ -394,9 +394,10 @@ class ChatTests(unittest.IsolatedAsyncioTestCase):
 
     def test_machine_status_format(self):
         from mcqq.system_info import format_system_info
-        self.assertEqual(format_system_info('Ubuntu 26.04', 90182, 8*1048576, 3*1048576, 'abc1234 (第101次提交)'),
-                         '【机器状态情报】\n系统：Ubuntu 26.04\n已运行：1天1小时3分钟\n'
-                         '框架版本：abc1234 (第101次提交)\n内存：5.0/8.0 GiB（62%）')
+        self.assertEqual(format_system_info('Ubuntu 26.04', 90182, 8*1048576, 3*1048576,
+                                            'abc1234 (101)', '123abcd（8）'),
+                         '【圣旮旯通用式状态】\n系统：Ubuntu 26.04\nQQ桥版本：abc1234 (101)\n'
+                         'Master版本：123abcd（8）\n已运作：1天1小时3分钟\n记忆体：5.0/8.0 GiB（62%）')
 
     async def test_group_intelligence_shortcuts_warn_and_use_normal_handlers(self):
         bot = self.cross_group_bot()

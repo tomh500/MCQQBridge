@@ -6,19 +6,20 @@ import time
 from pathlib import Path
 
 
-def format_system_info(os_name, uptime_seconds, total_kib, available_kib, framework_version):
+def format_system_info(os_name, uptime_seconds, total_kib, available_kib, bridge_version, master_version):
     days, remaining = divmod(int(uptime_seconds), 86400)
     hours, remaining = divmod(remaining, 3600)
     minutes = remaining // 60
     used_kib = total_kib - available_kib
-    return (f"【机器状态情报】\n系统：{os_name}"
-            f"\n已运行：{days}天{hours}小时{minutes}分钟"
-            f"\n框架版本：{framework_version}"
-            f"\n内存：{used_kib / 1048576:.1f}/{total_kib / 1048576:.1f} GiB"
+    return (f"【圣旮旯通用式状态】\n系统：{os_name}"
+            f"\nQQ桥版本：{bridge_version}"
+            f"\nMaster版本：{master_version}"
+            f"\n已运作：{days}天{hours}小时{minutes}分钟"
+            f"\n记忆体：{used_kib / 1048576:.1f}/{total_kib / 1048576:.1f} GiB"
             f"（{used_kib / total_kib * 100:.0f}%）")
 
 
-def read_system_info():
+def read_system_info(master_version):
     try:
         os_name = platform.freedesktop_os_release().get("PRETTY_NAME", platform.system())
     except (OSError, AttributeError):
@@ -34,8 +35,8 @@ def read_system_info():
         raise ValueError("invalid host memory")
     commit = os.environ.get("MCQQ_GIT_COMMIT")
     count = os.environ.get("MCQQ_GIT_COMMIT_COUNT")
-    version = f"{commit} (第{count}次提交)" if commit and count else "未知"
-    return format_system_info(os_name, uptime, total, available, version)
+    version = f"{commit} ({count})" if commit and count else "未知"
+    return format_system_info(os_name, uptime, total, available, version, master_version)
 
 
 def cpu_times():
