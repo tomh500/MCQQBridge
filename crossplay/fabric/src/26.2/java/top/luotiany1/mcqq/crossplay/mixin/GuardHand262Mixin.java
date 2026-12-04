@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import top.luotiany1.mcqq.crossplay.SwordGuardClient;
 
 @Mixin(ItemInHandRenderer.class)
-abstract class GuardHandMixin {
+abstract class GuardHand262Mixin {
     @Inject(method = "submitArmWithItem", at = @At(value = "INVOKE", ordinal = 1, target =
             "Lnet/minecraft/client/renderer/ItemInHandRenderer;renderItem(Lnet/minecraft/world/entity/LivingEntity;"
                     + "Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;"

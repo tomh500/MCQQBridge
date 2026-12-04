@@ -25,13 +25,15 @@
 
 典型拓扑在 BungeeCord 代理开放 Java TCP 25565。基岩 26.60 起使用 NetherNet。采用 Geyser 内置信令时，基岩端口通常同时使用 TCP 和 UDP，默认端口为 19132。为大厅、生存等后端分别配置代理路由，同机后端可监听回环地址。Geyser 和 Floodgate 安装在代理层处理基岩身份和表单回调，可使用 `send-floodgate-data: false`。 [Geyser NetherNet 配置](https://geysermc.org/wiki/geyser/setup/)
 
-## Fabric 构建目标
+## Fabric 构建与维护范围
 
-26.3 和 26.2 分别构建，客户端 JAR 与实际编译的 Minecraft 版本精确匹配。新增目标需要核验 Fabric API、BungeeCord 入口协议和旧后端的 ViaVersion 翻译链路。FabricMasterGAL 仍通过 `mcqq:gal` 和 `mcqq:galbus` 协商和收发业务消息。旧版世界查询使用 `mcqq:crossplay` 和 `mcqq:crossbus`。
+一个 Fabric JAR 内含按 Minecraft 版本选择的适配器。优先验证生存服的 26.2 和 Mojang 最新正式版。本轮已构建的 26.3 是最新正式目标，26.4 正式版暂允许加载 RC1 的适配器。
+
+26.x 是当前新增功能的维护线。1.21.x 和 Java 21 的 1.20.x 保留已有能力，后续只修兼容性问题。Java 17 的 1.20–1.20.4 作为 legacy 单独维护原始通道适配。各版本共用 GAL v1 通信协议，参与玩法仍由服务端业务插件决定。支持版本以 `fabric/versions.json` 和构建产物的版本索引为准。
 
 ## 构建与安装
 
-从本目录使用 JDK 25、Gradle 9.6.1 和 Python 3 构建。服务端插件编译为 Java 8 字节码。
+从本目录使用 JDK 25、Gradle 9.8 和 Python 3 构建。服务端插件默认编译为 Java 8 字节码，可用 `-JavaRelease 25` 构建 Java 25 专用包。
 
 ```powershell
 pwsh -File ./build-server.ps1 -Component SpigotMaster-GAL -SpigotJar /path/to/spigot-1.12.2.jar
@@ -46,11 +48,11 @@ python bedrock/build-pack.py
 
 源码和构建脚本保留在 `crossplay/`，现有 JAR 文件名、Bukkit/Bungee 加载名、Fabric 模组 ID、Java 包名、命令、协议通道和配置路径可继续使用。三个带连字符的名称用于文档、构建组件选项和产品展示。
 
-- 表单部署使用配套的 BungeeMaster-GAL 0.3.1 与 SpigotMaster-GAL 0.4.0。
-- `build/BungeeMasterGAL-0.3.1.jar` 放到 `proxy/plugins/`。
-- `build/SpigotMasterGAL-0.4.0.jar` 放到需要接入的 Spigot 后端的 `plugins/`。
+- 表单部署使用配套的 BungeeMaster-GAL 0.3.3 与 SpigotMaster-GAL 0.4.1。
+- `build/BungeeMasterGAL-0.3.3.jar` 放到 `proxy/plugins/`。
+- `build/SpigotMasterGAL-0.4.1.jar` 放到需要接入的 Spigot 后端的 `plugins/`。
 - 当本地 BedWars1058 21.11.2 构建依赖存在时，脚本也生成 `build/MasterGALMenus-0.4.0.jar`。它是可选适配器，不属于 MasterGAL 核心。
-- `fabric/build/<版本>/libs/FabricMasterGAL-0.4.0+<版本>.jar` 与对应的 Fabric API 一起放到客户端 `mods/`。安装时替换旧版 FabricMasterGAL。
+- 将 `fabric/build/libs/FabricMasterGAL-0.4.1-universal.jar` 和对应版本的 Fabric API 放到客户端 `mods/`，并移除旧版 FabricMasterGAL。
 - 换服后，FabricMasterGAL 会在已完成过 GAL 握手的同一条代理连接上重新协商，GalVoice 0.2.0 可继续使用。第一人称剑格挡动作需要当前后端公布格挡能力并确认状态。
 - `build/MasterGAL.mcpack` 放到 `proxy/plugins/Geyser-BungeeCord/packs/`。Geyser 会在基岩玩家连接时下发，更新资源包内容时提升清单版本。
 

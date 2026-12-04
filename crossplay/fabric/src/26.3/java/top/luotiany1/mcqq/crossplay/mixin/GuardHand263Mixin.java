@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import top.luotiany1.mcqq.crossplay.SwordGuardClient;
 
 @Mixin(FirstPersonHandsAndItemsRenderer.class)
-abstract class GuardHandMixin {
+abstract class GuardHand263Mixin {
     @Inject(method = "submitArmWithItem", at = @At(value = "INVOKE", ordinal = 1, target =
             "Lnet/minecraft/client/renderer/item/ItemStackRenderState;submit(Lcom/mojang/blaze3d/vertex/PoseStack;"
                     + "Lnet/minecraft/client/renderer/SubmitNodeCollector;III)V"))

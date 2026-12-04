@@ -18,7 +18,12 @@ public final class SwordGuardClient {
         guard.register();
     }
 
-    void tick(Minecraft client) {
+    void tickOrReset(Minecraft client, boolean playing) {
+        if (!playing) {
+            reset();
+            return;
+        }
+
         guard.tick(client, client.player != null && client.getConnection() != null
                 && !client.player.isSpectator() && !client.player.isDeadOrDying()
                 && client.isWindowActive() && client.gui.screen() == null

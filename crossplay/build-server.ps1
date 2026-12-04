@@ -5,7 +5,9 @@ param(
     [string]$FloodgateJar = "$ServerRoot/proxy/plugins/floodgate-bungee.jar",
     [string]$BedWarsJar = "$ServerRoot/server/bw/plugins/bedwars-plugin-21.11.2-spigot112.jar",
     [ValidateSet('All', 'SpigotMaster-GAL', 'BungeeMaster-GAL', 'MasterGALMenus')]
-    [string]$Component = 'All'
+    [string]$Component = 'All',
+    [ValidateSet('8', '25')]
+    [string]$JavaRelease = '8'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -27,8 +29,11 @@ $pathSeparator = [IO.Path]::PathSeparator
 $build = (New-Item -ItemType Directory -Force -Path "$PSScriptRoot/build").FullName
 $staging = (New-Item -ItemType Directory -Path (Join-Path $build ([Guid]::NewGuid().ToString()))).FullName
 $common = @(Get-ChildItem -LiteralPath "$PSScriptRoot/common/src/main/java" -Recurse -Filter '*.java' |
+    Where-Object { $_.Name -ne 'SwordGuardSession.java' } |
     ForEach-Object { $_.FullName })
-$artifactNames = @{ spigot = 'SpigotMasterGAL-0.4.0'; bungee = 'BungeeMasterGAL-0.3.1' }
+$suffix = if ($JavaRelease -eq '25') { '-java25' } else { '' }
+$spigotName = "SpigotMasterGAL-0.4.1$suffix"
+$artifactNames = @{ spigot = $spigotName; bungee = "BungeeMasterGAL-0.3.3$suffix" }
 
 try {
     foreach ($module in $classpaths.Keys) {
@@ -36,7 +41,7 @@ try {
         $classes = (New-Item -ItemType Directory -Path "$staging/$module").FullName
         $sources = @(Get-ChildItem -LiteralPath "$source/java" -Recurse -Filter '*.java' |
             ForEach-Object { $_.FullName })
-        & javac --release 8 -encoding UTF-8 -classpath $classpaths[$module] -d $classes @common @sources
+        & javac --release $JavaRelease -Xlint:-options -encoding UTF-8 -classpath $classpaths[$module] -d $classes @common @sources
         if ($LASTEXITCODE) { throw "javac failed for $module" }
         Copy-Item -Path "$source/resources/*" -Destination $classes
         $artifact = "$build/$($artifactNames[$module]).jar"
@@ -51,11 +56,11 @@ try {
         $menuSources = @(Get-ChildItem -LiteralPath "$menuSource/java" -Recurse -Filter '*.java' |
             ForEach-Object { $_.FullName })
         $bedWars = (Resolve-Path -LiteralPath $BedWarsJar).Path
-        $menuClasspath = $classpaths.spigot, $bedWars, "$build/SpigotMasterGAL-0.4.0.jar" -join $pathSeparator
-        & javac --release 8 -encoding UTF-8 -classpath $menuClasspath -d $menuClasses @menuSources
+        $menuClasspath = $classpaths.spigot, $bedWars, "$build/$spigotName.jar" -join $pathSeparator
+        & javac --release $JavaRelease -Xlint:-options -encoding UTF-8 -classpath $menuClasspath -d $menuClasses @menuSources
         if ($LASTEXITCODE) { throw 'javac failed for MasterGALMenus' }
         Copy-Item -Path "$menuSource/resources/*" -Destination $menuClasses
-        $menuArtifact = "$build/MasterGALMenus-0.4.0.jar"
+        $menuArtifact = "$build/MasterGALMenus-0.4.0$suffix.jar"
         & jar --create --file $menuArtifact -C $menuClasses .
         if ($LASTEXITCODE) { throw 'jar failed for MasterGALMenus' }
         Write-Output $menuArtifact
