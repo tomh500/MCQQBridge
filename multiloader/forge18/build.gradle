@@ -1,0 +1,78 @@
+buildscript {
+    repositories {
+        maven { url = 'https://maven.minecraftforge.net/' }
+        maven { url = 'https://repo.maven.apache.org/maven2/' }
+    }
+    dependencies { classpath 'net.minecraftforge.gradle:ForgeGradle:2.1-SNAPSHOT' }
+}
+apply plugin: 'net.minecraftforge.gradle.forge'
+
+group = 'top.luotiany1'
+version = '1.2.0-beta.2'
+archivesBaseName = 'mcqq-images-forge-1.8.9'
+sourceCompatibility = targetCompatibility = '1.8'
+
+minecraft {
+    version = '1.8.9-11.15.1.2318-1.8.9'
+    mappings = 'stable_20'
+    runDir = 'run'
+    makeObfSourceJar = false
+}
+repositories {
+    maven { url = 'https://maven.minecraftforge.net/' }
+    maven { url = 'https://repo.maven.apache.org/maven2/' }
+}
+tasks.withType(JavaCompile) { options.encoding = 'UTF-8' }
+
+def legacy112 = file('../forge112/src/main/java/top/luotiany1/mcqq/images/forge112')
+def generated = file("$buildDir/generated/legacy18")
+
+// Keep image decoding, URL checks, and rendering logic in the Java 8 legacy source.
+// This compatibility build translates just the Forge/Minecraft API names used by 1.8.9.
+task generateLegacy18 {
+    inputs.dir legacy112
+    inputs.file 'build.gradle'
+    outputs.dir generated
+    doLast {
+        def destination = new File(generated, 'top/luotiany1/mcqq/images/forge18')
+        destination.mkdirs()
+        legacy112.listFiles().findAll { it.name.endsWith('.java') }.each { source ->
+            String body = source.getText('UTF-8').replace('\r\n', '\n').replace('images.forge112', 'images.forge18')
+            if (source.name == 'McqqImagesForge.java') {
+                body = body.replace('version = "1.0.0"', "version = \"$project.version\"")
+                           .replace('"[1.12.2]"', '"[1.8.9]"')
+            } else if (source.name == 'ChatPreviews.java') {
+                body = body.replace('import net.minecraft.util.text.ChatType;\n', '')
+                           .replace('net.minecraft.util.text.ITextComponent', 'net.minecraft.util.IChatComponent')
+                           .replace('net.minecraft.util.text.Style', 'net.minecraft.util.ChatStyle')
+                           .replace('net.minecraft.util.text.TextComponentString', 'net.minecraft.util.ChatComponentText')
+                           .replace('net.minecraft.util.text.event.ClickEvent', 'net.minecraft.event.ClickEvent')
+                           .replace('event.getType() == ChatType.GAME_INFO', 'event.type == 2')
+                           .replace('ITextComponent', 'IChatComponent')
+                           .replace('TextComponentString', 'ChatComponentText')
+                           .replace('new Style()', 'new ChatStyle()')
+                           .replace('.getStyle()', '.getChatStyle()')
+                           .replace('.setStyle(', '.setChatStyle(')
+                           .replace('.getClickEvent()', '.getChatClickEvent()')
+                           .replace('.getUnformattedComponentText()', '.getUnformattedTextForChat()')
+                           .replace('event.getMessage()', 'event.message')
+                           .replace('event.setMessage(message)', 'event.message = message')
+                           .replace('client.world', 'client.theWorld')
+                           .replace('event.getPosX()', 'event.posX')
+                           .replace('event.getPosY()', 'event.posY')
+                           .replace('event.getType()', 'event.type')
+                           .replace('event.getResolution()', 'event.resolution')
+                           .replace('event.getGui()', 'event.gui')
+            }
+            new File(destination, source.name).setText(body, 'UTF-8')
+        }
+    }
+}
+sourceSets.main.java.srcDir generated
+compileJava.dependsOn generateLegacy18
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('mcmod.info') { expand(version: project.version) }
+}
+jar { from '../../LICENSE' }
