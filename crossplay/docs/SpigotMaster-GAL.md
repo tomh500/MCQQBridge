@@ -4,15 +4,15 @@
 
 ## 适用版本
 
-本文对应 **SpigotMasterGAL 0.4.0**。后端已用 Spigot **1.12.2** 和 **26.2** 完成 Java 协议往返测试。JAR 使用 Java 8 字节码，运行时仍须符合所选 Spigot 核心的要求，测试中分别使用了 Java 8 和 Java 25。Fabric 端已有 **26.2、26.3** 两个构建，接入旧后端时仍需能转换对应 Minecraft 协议的 Via 组件。Bedrock 表单经 BungeeMasterGAL **0.3.1**、Geyser 和 Floodgate 转接，实机按钮验收仍待完成。代理每次进服或换服都重新确认基岩表单能力。
+本文对应 **SpigotMasterGAL 0.4.1**。后端已用 Spigot **1.12.2** 和 **26.2** 完成 Java 协议往返测试。JAR 使用 Java 8 字节码，运行时仍须符合所选 Spigot 核心的要求，测试中分别使用了 Java 8 和 Java 25。Fabric 提供多版本单 JAR 和 **26.2、26.3** 专用构建，接入旧后端时仍需能转换对应 Minecraft 协议的 Via 组件。Bedrock 表单经 BungeeMasterGAL **0.3.3**、Geyser 和 Floodgate 转接，实机按钮验收仍待完成。代理每次进服或换服都重新确认基岩表单能力。
 
 ## 安装与编译依赖
 
-将 `SpigotMasterGAL-0.4.0.jar` 放入每个需要接入的后端 `plugins/`。业务插件编译时依赖发行 JAR，运行时由 Bukkit 加载已安装的插件，避免把 MasterGAL 打进业务插件 JAR。
+将 `SpigotMasterGAL-0.4.1.jar` 放入每个需要接入的后端 `plugins/`。业务插件编译时依赖发行 JAR，运行时由 Bukkit 加载已安装的插件，避免把 MasterGAL 打进业务插件 JAR。
 
 ```groovy
 dependencies {
-    compileOnly files('libs/SpigotMasterGAL-0.4.0.jar')
+    compileOnly files('libs/SpigotMasterGAL-0.4.1.jar')
 }
 ```
 
@@ -131,3 +131,35 @@ public final class ExampleGalCatalog extends JavaPlugin {
 玩家离开当前后端或插件停用时，挂起表单会被清理，业务代码不能依赖必有回调。商店可在回调里根据原菜单映射找商品，并用当前价格、余额、库存、权限重新校验后再提交购买。按钮索引和客户端数据只表示玩家的操作意图。
 
 用 `/mastergalclient` 验证 Spigot 向 Fabric 主动发请求，用 `/mastergalform` 验证 Spigot 发出的基岩表单。相关文档可参阅 [代理路由](BungeeMaster-GAL.md)、[Fabric 开发接入](FabricMaster-GAL.md) 和 [资源包制作](BedrockPack.md)。接口定义见 [GalApi.java](../common/src/main/java/top/luotiany1/mcqq/crossplay/GalApi.java)。
+
+
+## 按连接选择界面
+
+在 Bukkit 主线程调用 `isClientReady(player)` 可查询 GAL 会话是否已完成握手。发送某项业务事件前，仍通过 `api().canSendEvent(player, action)` 检查对端公布的具体能力。注册接收动作应在业务插件启用时完成。原版玩家用 Bukkit 现有事件和界面完成交互。
+
+`showMenu(player, menu, onResult, nativeMenu)` 在增强界面无法派发时同步打开调用方的原版界面。派发成功后由 `onResult` 接收选择或关闭结果。业务插件应在两条路径调用同一套任务、商店或机器逻辑。
+
+例如，一个任务插件可以让两个界面共用领取入口。
+
+```java
+GalMenu menu = new GalMenu("每日任务", "完成任务后领取奖励",
+        Collections.singletonList(new GalMenu.Button("领取奖励")));
+Runnable claim = () -> claimReward(player);
+gal.showMenu(player, menu, index -> {
+    if (index == 0) {
+        claim.run();
+    }
+}, () -> openTaskInventory(player, claim));
+```
+
+`claimReward` 在 Bukkit 主线程重新检查是否完成任务以及是否已领取。
+
+## 构建与控制服
+
+使用 JDK 25 构建。服务端构建脚本的 `-JavaRelease 8` 生成 Java 8 字节码，`-JavaRelease 25` 生成带 `-java25` 文件名的 Java 25 字节码。每个 Bukkit 或 Bungee 进程只安装其中一份，并使用该核心要求的 Java。Java 字节码兼容范围与游戏协议覆盖范围需要分别验证。
+
+`python crossplay/fabric/build-universal.py --gradle <Gradle 9.8 可执行路径>` 生成一份 Fabric JAR。启动时选取当前游戏的适配器。Fabric Loader 和适配游戏版本的 Fabric API 由客户端提供。26.4 正式版的声明暂复用 26.4-rc-1 的适配，正式客户端发布后仍需验证。26.2 与 26.3 的专用 JAR 可用 Gradle 的 `-PminecraftTarget` 各自构建。
+
+SpigotMaster 和 BungeeMaster 各自的 `config.yml` 支持 `master.enabled` 和 `master.port`。启用后，有 `mastergal.status` 权限的管理员可执行 `/mastergalstatus`，通过回环地址查询 C++ Master 的 `/readyz`。真实实例的端口以部署为准。代理控制台运行命令检查代理端，Bukkit 控制台运行命令检查游戏端。
+
+面向运营的下一步是在 C++ Master 保存按玩家 UUID 标识的处罚状态和变更记录。代理负责接入、在线路由和跨服状态，Bukkit 在各后端执行禁言等游戏内规则。全服禁言需要覆盖 Bukkit 聊天、代理频道以及启用的外部转发。处罚应在换服和重连后重新生效，解除、到期与执行结果均由控制服追踪。目前只接入就绪检查，尚未实现注册、处罚下发或聊天拦截。

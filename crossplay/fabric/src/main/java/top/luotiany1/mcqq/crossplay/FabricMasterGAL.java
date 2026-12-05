@@ -6,7 +6,6 @@ import java.util.Arrays;
 import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.concurrent.TimeUnit;
-import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -28,11 +27,11 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import org.slf4j.LoggerFactory;
 
-public final class FabricMasterGAL implements ClientModInitializer {
+public final class FabricMasterGAL implements MasterClient {
     private static final byte[] RESET = GalPacket.reset();
     private static final long TIMEOUT = TimeUnit.SECONDS.toNanos(6);
     private static final GalEndpoint<Minecraft> GAL = new GalEndpoint<>(true,
-            (client, bytes) -> ClientPlayNetworking.send(new GalPayload(bytes)),
+            (client, bytes) -> sendGal(bytes),
             failure -> LoggerFactory.getLogger("FabricMasterGAL")
                     .warn("MasterGAL handler failed: {}", failure.getClass().getSimpleName()));
     private static final GalEventApi<Minecraft> EVENTS = new GalEventApi<>(GAL);
@@ -46,6 +45,16 @@ public final class FabricMasterGAL implements ClientModInitializer {
         return GAL;
     }
 
+    @Override
+    public GalApi<?> getApi() {
+        return api();
+    }
+
+    @Override
+    public Object getPeer() {
+        return Minecraft.getInstance();
+    }
+
     public static void listenForEvent(String namespace, String system, String event,
                                       BiConsumer<Minecraft, Map<String, Object>> handler) {
         EVENTS.listenForEvent(namespace, system, event, handler);
@@ -57,24 +66,7 @@ public final class FabricMasterGAL implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        PayloadTypeRegistry.clientboundPlay().register(Payload.TYPE, Payload.CODEC);
-        PayloadTypeRegistry.serverboundPlay().register(Payload.TYPE, Payload.CODEC);
-        PayloadTypeRegistry.clientboundPlay().register(GalPayload.TYPE, GalPayload.CODEC);
-        PayloadTypeRegistry.serverboundPlay().register(GalPayload.TYPE, GalPayload.CODEC);
-        PayloadTypeRegistry.clientboundConfiguration().register(GalPayload.TYPE, GalPayload.CODEC);
-        ClientPlayNetworking.registerGlobalReceiver(Payload.TYPE, (payload, context) -> receive(payload));
-        ClientPlayNetworking.registerGlobalReceiver(GalPayload.TYPE, (payload, context) -> {
-            if (Arrays.equals(payload.bytes(), RESET)) {
-                resetSession(context.client());
-            } else {
-                GAL.receive(context.client(), payload.bytes());
-            }
-        });
-        ClientConfigurationNetworking.registerGlobalReceiver(GalPayload.TYPE, (payload, context) -> {
-            if (Arrays.equals(payload.bytes(), RESET)) {
-                context.client().execute(() -> resetSession(context.client()));
-            }
-        });
+        registerTransport();
         GAL.onRequest("mastergal:client_info", (client, payload) -> FabricLoader.getInstance()
                 .getModContainer("minecraft").orElseThrow().getMetadata().getVersion()
                 .getFriendlyString().getBytes(StandardCharsets.UTF_8));
@@ -111,15 +103,11 @@ public final class FabricMasterGAL implements ClientModInitializer {
             long now = System.nanoTime();
             var handler = client.getConnection();
             boolean play = handler != null && handler.getConnection().getPacketListener() == handler;
-            if (play) {
-                swordGuard.tick(client);
-            } else {
-                swordGuard.reset();
-            }
+            swordGuard.tickOrReset(client, play);
             if (client.player != null && play && !GAL.isReady(client)
                     && (nextHello == 0 || now - nextHello >= 0)
                     // Reconfiguration can clear Fabric's Play advertisement on the same proxy socket.
-                    && (ClientPlayNetworking.canSend(GalPayload.TYPE) || handler.getConnection() == negotiatedConnection)) {
+                    && (canSendGal() || handler.getConnection() == negotiatedConnection)) {
                 nextHello = now + TimeUnit.SECONDS.toNanos(2);
                 GAL.begin(client);
             }
@@ -169,7 +157,7 @@ public final class FabricMasterGAL implements ClientModInitializer {
             });
             return 1;
         }
-        if (!ClientPlayNetworking.canSend(Payload.TYPE)) {
+        if (!canSendProbe()) {
             source.sendError(Component.literal("当前服务器未启用跨端通信。"));
             return 0;
         }
@@ -179,12 +167,12 @@ public final class FabricMasterGAL implements ClientModInitializer {
         }
         int id = ++nextId;
         pending = new PendingProbe(id, System.nanoTime() + TIMEOUT, source);
-        ClientPlayNetworking.send(new Payload(ProbeFrame.request(id)));
+        sendProbe(ProbeFrame.request(id));
         return 1;
     }
 
-    private void receive(Payload payload) {
-        ProbeFrame response = ProbeFrame.decode(payload.bytes());
+    private void receiveProbe(byte[] bytes) {
+        ProbeFrame response = ProbeFrame.decode(bytes);
         if (pending == null || response == null || response.id != pending.id()
                 || response.kind == ProbeFrame.Kind.REQUEST) {
             return;
@@ -264,6 +252,48 @@ public final class FabricMasterGAL implements ClientModInitializer {
                 }
             }
         }
+    }
+
+    private void receiveGal(Minecraft client, byte[] bytes) {
+        if (Arrays.equals(bytes, RESET)) {
+            resetSession(client);
+        } else {
+            GAL.receive(client, bytes);
+        }
+    }
+
+    // Typed payload transport. The build uses the raw-channel implementation on 1.20–1.20.4.
+    private void registerTransport() {
+        PayloadTypeRegistry.clientboundPlay().register(Payload.TYPE, Payload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(Payload.TYPE, Payload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(GalPayload.TYPE, GalPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(GalPayload.TYPE, GalPayload.CODEC);
+        PayloadTypeRegistry.clientboundConfiguration().register(GalPayload.TYPE, GalPayload.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(Payload.TYPE, (payload, context) -> receiveProbe(payload.bytes()));
+        ClientPlayNetworking.registerGlobalReceiver(GalPayload.TYPE,
+                (payload, context) -> receiveGal(context.client(), payload.bytes()));
+        ClientConfigurationNetworking.registerGlobalReceiver(GalPayload.TYPE, (payload, context) -> {
+            if (Arrays.equals(payload.bytes(), RESET)) {
+                Minecraft client = Minecraft.getInstance();
+                client.execute(() -> resetSession(client));
+            }
+        });
+    }
+
+    private static boolean canSendGal() {
+        return ClientPlayNetworking.canSend(GalPayload.TYPE);
+    }
+
+    private static boolean canSendProbe() {
+        return ClientPlayNetworking.canSend(Payload.TYPE);
+    }
+
+    private static void sendGal(byte[] bytes) {
+        ClientPlayNetworking.send(new GalPayload(bytes));
+    }
+
+    private static void sendProbe(byte[] bytes) {
+        ClientPlayNetworking.send(new Payload(bytes));
     }
 
     private static byte[] readPayload(FriendlyByteBuf buffer, int maximum) {

@@ -1,0 +1,4 @@
+# Optional connection to the local C++ control service.
+master:
+  enabled: false
+  port: 18776

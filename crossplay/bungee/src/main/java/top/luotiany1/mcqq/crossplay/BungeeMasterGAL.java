@@ -1,5 +1,10 @@
 package top.luotiany1.mcqq.crossplay;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Map;
 import java.util.UUID;
@@ -18,11 +23,16 @@ import net.md_5.bungee.api.event.ServerSwitchEvent;
 import net.md_5.bungee.api.plugin.Command;
 import net.md_5.bungee.api.plugin.Listener;
 import net.md_5.bungee.api.plugin.Plugin;
+import net.md_5.bungee.config.Configuration;
+import net.md_5.bungee.config.ConfigurationProvider;
+import net.md_5.bungee.config.YamlConfiguration;
 import net.md_5.bungee.event.EventHandler;
 import org.geysermc.floodgate.api.FloodgateApi;
 
 public final class BungeeMasterGAL extends Plugin implements Listener {
     private static final long PROBE_TIMEOUT = TimeUnit.SECONDS.toNanos(4);
+    private static final int CONFIGURATION_PROTOCOL = 764;
+    private static final byte[] GAL_REGISTRATION = GalPacket.CLIENT_CHANNEL.getBytes(StandardCharsets.UTF_8);
     private final Map<UUID, PendingProbe> pending = new ConcurrentHashMap<>();
     private final Map<ProxiedPlayer, Server> galSessions = new ConcurrentHashMap<>();
     private final AtomicInteger sequence = new AtomicInteger();
@@ -30,6 +40,7 @@ public final class BungeeMasterGAL extends Plugin implements Listener {
 
     @Override
     public void onEnable() {
+        registerControlStatus(loadControlMaster());
         try {
             floodgateForms = new FloodgateForms(FloodgateApi.class);
         } catch (ReflectiveOperationException | LinkageError failure) {
@@ -47,6 +58,38 @@ public final class BungeeMasterGAL extends Plugin implements Listener {
             public void execute(CommandSender sender, String[] args) {
                 if (sender instanceof ProxiedPlayer) {
                     openProbe((ProxiedPlayer) sender);
+                }
+            }
+        });
+    }
+
+    private ControlMaster loadControlMaster() {
+        Path config = getDataFolder().toPath().resolve("config.yml");
+        try {
+            if (Files.notExists(config)) {
+                Files.createDirectories(config.getParent());
+                try (InputStream input = getResourceAsStream("config.yml")) {
+                    Files.copy(input, config);
+                }
+            }
+            Configuration settings = ConfigurationProvider.getProvider(YamlConfiguration.class).load(config.toFile());
+            return settings.getBoolean("master.enabled")
+                    ? new ControlMaster(settings.getInt("master.port", 18776)) : null;
+        } catch (IOException | RuntimeException failure) {
+            getLogger().warning("C++ Master configuration could not be loaded: " + failure.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    private void registerControlStatus(ControlMaster master) {
+        getProxy().getPluginManager().registerCommand(this, new Command("mastergalstatus", "mastergal.status") {
+            @Override
+            public void execute(CommandSender sender, String[] args) {
+                if (master == null) {
+                    sender.sendMessage(TextComponent.fromLegacyText("C++ Master connection is disabled."));
+                } else {
+                    getProxy().getScheduler().runAsync(BungeeMasterGAL.this, () ->
+                            sender.sendMessage(TextComponent.fromLegacyText(master.readiness())));
                 }
             }
         });
@@ -248,15 +291,20 @@ public final class BungeeMasterGAL extends Plugin implements Listener {
     public void onSwitch(ServerSwitchEvent event) {
         ProxiedPlayer player = event.getPlayer();
         Server current = player.getServer();
-        if (current != null && FloodgateApi.getInstance().isFloodgatePlayer(player.getUniqueId())) {
-            current.sendData(BedrockForm.CHANNEL, BedrockForm.AVAILABLE);
-        }
         Server previous = galSessions.get(player);
-        if (previous != null && previous != player.getServer() && galSessions.remove(player, previous)) {
+        if (previous != null && previous != current && galSessions.remove(player, previous)) {
             player.sendData(GalPacket.CLIENT_CHANNEL, GalPacket.reset());
         }
+        if (current != null) {
+            if (FloodgateApi.getInstance().isFloodgatePlayer(player.getUniqueId())) {
+                current.sendData(BedrockForm.CHANNEL, BedrockForm.AVAILABLE);
+            } else if (event.getFrom() != null && player.getPendingConnection().getVersion() >= CONFIGURATION_PROTOCOL) {
+                // Switching configuration phases can clear the client's registered GAL channel.
+                player.sendData("minecraft:register", GAL_REGISTRATION);
+            }
+        }
         pending.computeIfPresent(player.getUniqueId(), (uuid, probe) ->
-                probe.player == player && probe.server != player.getServer() ? null : probe);
+                probe.player == player && probe.server != current ? null : probe);
     }
 
     @EventHandler

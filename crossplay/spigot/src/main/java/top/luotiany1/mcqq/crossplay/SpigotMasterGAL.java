@@ -36,11 +36,20 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
     private final Set<UUID> bedrockPlayers = new HashSet<>();
     private final Map<UUID, PendingForm> forms = new HashMap<>();
     private final Map<UUID, PendingMenu> menus = new HashMap<>();
+    private ControlMaster controlMaster;
     private int nextFormId;
     private int nextMenuId;
 
     @Override
     public void onEnable() {
+        saveDefaultConfig();
+        if (getConfig().getBoolean("master.enabled")) {
+            try {
+                controlMaster = new ControlMaster(getConfig().getInt("master.port", 18776));
+            } catch (IllegalArgumentException invalid) {
+                getLogger().warning(invalid.getMessage());
+            }
+        }
         Messenger messenger = getServer().getMessenger();
         messenger.registerOutgoingPluginChannel(this, ProbeFrame.BACKEND_CHANNEL);
         messenger.registerIncomingPluginChannel(this, ProbeFrame.BACKEND_CHANNEL, this::probe);
@@ -70,6 +79,22 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
 
     public GalApi<Player> api() {
         return gal;
+    }
+
+    /** Whether the current connection completed the GAL handshake. Call on the server thread. */
+    public boolean isClientReady(Player player) {
+        return isEnabled() && gal.isReady(player);
+    }
+
+    /**
+     * Try an enhanced menu and run the caller's native menu immediately if no request was sent.
+     * A dispatched menu reports its eventual result through onResult only.
+     */
+    public void showMenu(Player player, GalMenu menu, IntConsumer onResult, Runnable nativeMenu) {
+        Objects.requireNonNull(nativeMenu);
+        if (!showMenu(player, menu, onResult)) {
+            nativeMenu.run();
+        }
     }
 
     public void listenForEvent(String namespace, String system, String event,
@@ -129,15 +154,20 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
         }
         if (gal.canSendEvent(player, "mastergal:menu_open")) {
             int id = ++nextMenuId;
+            byte[] bytes = menu.encodeOpen(id);
             BukkitTask timeout = getServer().getScheduler().runTaskLater(this, () ->
                     finishMenu(uuid, id, GalMenu.UNAVAILABLE), 1200L);
             menus.put(uuid, new PendingMenu(id, menu.buttons.size(), onResult, timeout));
-            if (gal.sendEvent(player, "mastergal:menu_open", menu.encodeOpen(id))) {
-                return true;
+            boolean dispatched = false;
+            try {
+                dispatched = gal.sendEvent(player, "mastergal:menu_open", bytes);
+                return dispatched;
+            } finally {
+                if (!dispatched) {
+                    menus.remove(uuid);
+                    timeout.cancel();
+                }
             }
-            menus.remove(uuid);
-            timeout.cancel();
-            return false;
         }
         return showBedrockMenu(player, menu, onResult);
     }
@@ -271,6 +301,18 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("mastergalstatus")) {
+            ControlMaster master = controlMaster;
+            if (master == null) {
+                sender.sendMessage("C++ Master connection is disabled.");
+            } else {
+                getServer().getScheduler().runTaskAsynchronously(this, () -> {
+                    String result = master.readiness();
+                    getServer().getScheduler().runTask(this, () -> sender.sendMessage(result));
+                });
+            }
+            return true;
+        }
         if (!(sender instanceof Player)) {
             return false;
         }

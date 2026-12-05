@@ -1,42 +1,180 @@
-plugins { id 'net.fabricmc.fabric-loom' version '1.17.21' }
+plugins { id 'net.fabricmc.fabric-loom' version '1.19.7' apply false }
 
 def target = providers.gradleProperty('minecraftTarget').orElse('26.3').get()
-def apiVersions = [
-    '26.2': [networking: '6.3.4+2989c6a09e', command: '3.1.0+00cb03469e', lifecycle: '4.1.4+29b6eb019e'],
-    '26.3': [networking: '6.4.0+a21c9eb65d', command: '3.1.2+fcdff87f5d', lifecycle: '4.1.9+ffef5f675d']
-]
-if (!apiVersions.containsKey(target)) {
+def versions = new groovy.json.JsonSlurper().parse(file('versions.json'))
+if (!versions.containsKey(target)) {
     throw new GradleException("Unsupported Minecraft target: ${target}")
 }
+// Support policy: prioritize the deployed Minecraft release (26.2) and Mojang's latest stable.
+// The current 26.x line receives features. Older adapters only receive compatibility fixes.
+// Java 17 targets use a separate raw-channel implementation with the same GAL wire protocol.
+def legacy = target.startsWith('1.')
+def pre121 = target.startsWith('1.20')
+def rawChannels = pre121 && !(target in ['1.20.5', '1.20.6'])
+def drawsOwnBackground = pre121 || (legacy && (target == '1.21' || target.tokenize('.')[-1].toInteger() <= 5))
+apply plugin: legacy ? 'net.fabricmc.fabric-loom-remap' : 'net.fabricmc.fabric-loom'
 
+def adapter = providers.gradleProperty('adapterClass').orElse('FabricMasterGAL').get()
+def swordGuard = target in ['26.2', '26.3']
+def javaVersion = rawChannels ? 17 : legacy ? 21 : 25
+def loaderVersion = target.startsWith('26.4') ? '0.20.0' : '0.19.5'
+def loaderTarget = target.replaceFirst(/-(rc|pre)-(\d+)$/, '$1.$2')
 layout.buildDirectory.set(layout.projectDirectory.dir("build/${target}"))
 group = 'top.luotiany1'
-version = "0.4.0+${target}"
-base { archivesName = 'FabricMasterGAL' }
+version = "0.4.1+${target}"
+base { archivesName = adapter == 'FabricMasterGAL' ? 'FabricMasterGAL' : 'FabricMasterGAL-adapter' }
 repositories { mavenCentral() }
 
+configurations {
+    fabricBundle { transitive = false }
+}
 dependencies {
-    def api = apiVersions[target]
     minecraft "com.mojang:minecraft:${target}"
-    implementation 'net.fabricmc:fabric-loader:0.19.5'
-    implementation "net.fabricmc.fabric-api:fabric-networking-api-v1:${api.networking}"
-    implementation "net.fabricmc.fabric-api:fabric-command-api-v2:${api.command}"
-    implementation "net.fabricmc.fabric-api:fabric-lifecycle-events-v1:${api.lifecycle}"
+    implementation "net.fabricmc:fabric-loader:${loaderVersion}"
+    if (rawChannels) {
+        modImplementation "net.fabricmc.fabric-api:fabric-api:${versions[target]}"
+    } else {
+        fabricBundle "net.fabricmc.fabric-api:fabric-api:${versions[target]}"
+    }
+    if (legacy) {
+        mappings loom.officialMojangMappings()
+    }
+}
+if (!rawChannels) {
+    def apiDirectory = layout.buildDirectory.dir("api/${versions[target]}").get().asFile
+    copy {
+        from zipTree(configurations.fabricBundle.singleFile)
+        include 'META-INF/jars/fabric-api-base-*.jar',
+                'META-INF/jars/fabric-command-api-v2-*.jar',
+                'META-INF/jars/fabric-lifecycle-events-v1-*.jar',
+                'META-INF/jars/fabric-networking-api-v1-*.jar'
+        into apiDirectory
+    }
+    def apiModules = fileTree(new File(apiDirectory, 'META-INF/jars')) { include '*.jar' }
+    if (apiModules.files.size() != 4) {
+        throw new GradleException("Expected four Fabric API modules for ${target}")
+    }
+    dependencies.add(legacy ? 'modImplementation' : 'implementation', apiModules)
 }
 
+def packagePath = 'top/luotiany1/mcqq/crossplay'
+def generated = layout.buildDirectory.dir('generated/client')
+tasks.register('generateClient', Sync) {
+    inputs.property 'adapter', adapter
+    inputs.property 'legacy', legacy
+    inputs.property 'swordGuard', swordGuard
+    inputs.property 'rawChannels', rawChannels
+    inputs.property 'target', target
+    inputs.files('build.gradle', 'src/legacy/transport.java.inc', 'src/legacy/configuration.java.inc')
+    filteringCharset = 'UTF-8'
+    from("src/main/java/${packagePath}/FabricMasterGAL.java") {
+        into packagePath
+        rename { "${adapter}.java" }
+        boolean typedTransport = false
+        filter { line ->
+            if (rawChannels) {
+                if (line.trim().startsWith('// Typed payload transport.')) {
+                    typedTransport = true
+                    def transport = file('src/legacy/transport.java.inc').getText('UTF-8')
+                    def configuration = target in ['1.20', '1.20.1'] ? '' :
+                            file('src/legacy/configuration.java.inc').getText('UTF-8').stripTrailing()
+                    return transport.replace('        // CONFIGURATION_RECEIVER', configuration)
+                }
+                if (typedTransport) {
+                    return line == '}' ? line : null
+                }
+                if (line.startsWith('import ') && ['ClientConfigurationNetworking', 'PayloadTypeRegistry',
+                        'RegistryFriendlyByteBuf', 'StreamCodec', 'CustomPacketPayload'].any { line.contains(it) }) {
+                    return null
+                }
+                if (line == 'import net.minecraft.network.FriendlyByteBuf;') {
+                    return 'import io.netty.buffer.Unpooled;\n' + line
+                }
+            }
+            if (!swordGuard && line.contains('swordGuard')) {
+                return null
+            }
+            if (target.startsWith('26.1')) {
+                line = line.replace('client.gui.screen()', 'client.screen')
+            }
+            if (legacy) {
+                if (line.trim().startsWith('this.extractBackground(')) {
+                    if (!drawsOwnBackground) {
+                        return null
+                    }
+                    return target in ['1.20', '1.20.1']
+                            ? '            this.renderBackground(graphics);'
+                            : line.replace('extractBackground', 'renderBackground')
+                }
+                line = line.replace('GuiGraphicsExtractor', 'GuiGraphics')
+                        .replace('extractRenderState(', 'render(')
+                        .replace('centeredText(', 'drawCenteredString(')
+                        .replace('clientboundPlay()', 'playS2C()')
+                        .replace('serverboundPlay()', 'playC2S()')
+                        .replace('clientboundConfiguration()', 'configurationS2C()')
+                        .replace('setScreenAndShow(', 'setScreen(')
+                        .replace('client.gui.screen()', 'client.screen')
+                        .replace('client.player.sendSystemMessage(', 'client.gui.getChat().addMessage(')
+                if (target != '1.21.11') {
+                    line = line.replace('Identifier', 'ResourceLocation')
+                }
+                if (pre121) {
+                    line = line.replace('ResourceLocation.parse(', 'new ResourceLocation(')
+                }
+            }
+            if (target.startsWith('26.4')) {
+                if (line.trim().startsWith('this.extractBackground(')) {
+                    return null
+                }
+                // The screen renderer extracts backgrounds separately from widget state.
+                line = line.replace('GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta',
+                                    'GuiGraphicsExtractor graphics')
+                        .replace('super.extractRenderState(graphics, mouseX, mouseY, delta)',
+                                 'super.extractRenderState(graphics)')
+            }
+            // Change only the implementation declaration, keeping the public name in logs.
+            line.replace('class FabricMasterGAL implements', "class ${adapter} implements")
+        }
+    }
+    into generated
+}
 sourceSets.main.java {
-    srcDir '../common/src/main/java'
-    srcDir "src/${target}/java"
-    exclude '**/BedrockForm.java'
+    setSrcDirs([generated, '../common/src/main/java', 'src/shared/java'])
+    exclude '**/BedrockForm.java', '**/ControlMaster.java'
+    if (swordGuard) {
+        srcDir 'src/main/java'
+        srcDir "src/${target}/java"
+        exclude { entry ->
+            entry.file == file("src/main/java/${packagePath}/FabricMasterGAL.java")
+        }
+    }
+}
+tasks.named('jar') {
+    from('../../LICENSE', '../../NOTICE')
 }
 tasks.withType(JavaCompile).configureEach {
+    dependsOn generateClient
     options.encoding = 'UTF-8'
-    options.release = 25
+    options.release = javaVersion
 }
 processResources {
     inputs.property 'version', project.version
-    inputs.property 'minecraftTarget', target
+    inputs.property 'minecraftTarget', loaderTarget
+    inputs.property 'javaVersion', javaVersion
+    inputs.property 'loaderVersion', loaderVersion
+    inputs.property 'adapter', adapter
+    inputs.property 'swordGuard', swordGuard
+    if (!swordGuard) {
+        exclude 'fabricmastergal.mixins.json'
+    }
+    filesMatching('fabricmastergal.mixins.json') {
+        expand(guardMixin: "GuardHand${target.replace('.', '')}Mixin")
+    }
     filesMatching('fabric.mod.json') {
-        expand(version: project.version, minecraftTarget: target, api: apiVersions[target])
+        expand(version: project.version, minecraftTarget: loaderTarget, javaVersion: javaVersion,
+               loaderVersion: loaderVersion, adapter: adapter)
+        if (!swordGuard) {
+            filter { line -> line.trim().startsWith('"mixins":') ? null : line }
+        }
     }
 }
