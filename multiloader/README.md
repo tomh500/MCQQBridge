@@ -1,13 +1,30 @@
-# Forge / NeoForge client
+# QQ 图片显示客户端
 
-Minecraft 1.12.2 with Forge has a separate [Java 8 client mod](forge112/README.md). It uses the existing MCQQBridge chat links.
+使用当前客户端加载器对应的发行 JAR。三份产物使用同一个 Mod ID `mcqq_images`，每个实例放一份即可。
 
-## Forge / NeoForge 26.x (experimental)
+| 加载器 | 版本范围 | Java 运行时 |
+| --- | --- | --- |
+| Fabric | 1.20–1.20.6、1.21–1.21.11、26.1–26.3、26.4 RC1 | 1.20–1.20.4 可用 Java 17，1.20.5–1.21.x 使用 Java 21，26.x 使用 Java 25 |
+| Forge | 1.12.2、26.2、26.3 | 1.12.2 使用 Java 8，26.x 使用 Java 25 |
+| NeoForge | 26.2、26.3 | Java 25 |
 
-Shared 26.2/26.3 client-only image logic and chat mixins live in `src/main/java`; `forge` and `neoforge` provide loader-specific metadata and builds. The implementation targets the unobfuscated 26.x client APIs and does not target earlier versions. Do not install a Fabric, Forge, or NeoForge image mod together: they share the same mod ID.
+优先维护 Fabric 26.2 和最新正式版，以及 Forge 1.12.2、26.2 和最新正式版。Fabric 旧版以兼容性修复为主。26.4 RC1 属于预览。Forge 1.8.x、1.13–26.1.x、26.4 与 NeoForge 其他版本暂未纳入打包矩阵。
 
-Build with JDK 25. From `neoforge`, run `gradlew build` for NeoForge 26.3, or `gradlew build -Pneo_version=26.2.0.93` for 26.2. From `forge`, run `gradlew build` for Forge 26.3, or `gradlew build -Pminecraft_version=26.2 -Pforge_version=65.1.3` for 26.2. Where a network proxy is required, Gradle and its child Java processes must both be configured to use it.
+QQ 图片由现有 MCQQBridge 代理将可点击的聊天标签转发给玩家。客户端只处理受信任的媒体 URL 并显示图片。Fabric 需要适配游戏的 Fabric API，Forge 和 NeoForge 使用各自加载器。该功能独立于 Master-GAL 自定义消息通道，可以与相应的 Master 和语音模组一起安装。
 
-These are development builds. The full client acceptance matrix, including chat position, scrolling, animated images, resource cleanup, and interaction with third-party chat mods, must pass before release. Custom media hosts are configured in `config/mcqq-images.properties` as comma-separated, trailing-slash `trusted-media-bases`; the default trusts QQ image domains only.
+## 构建
 
-The experimental unified JAR can be assembled with `python multiloader/package_all.py` after building the Fabric universal JAR and the 26.2 Forge and NeoForge adapters into the paths used by the script. It verifies decoder source equality, rejects conflicting classes, and includes metadata for all three loaders. The unified JAR has started on NeoForge 26.2; other loader/version combinations and image interaction still need runtime testing.
+先用 Java 8 运行 `multiloader/forge112/gradlew.bat -p multiloader/forge112 build previewProbe`。现代版使用 JDK 25，从项目根目录运行以下命令。
+
+```powershell
+python fabric/universal/build.py
+multiloader/forge/gradlew.bat -p multiloader/forge build
+multiloader/forge/gradlew.bat -p multiloader/forge build -Pminecraft_version=26.2 -Pforge_version=65.1.3
+multiloader/neoforge/gradlew.bat -p multiloader/neoforge build
+multiloader/neoforge/gradlew.bat -p multiloader/neoforge build -Pneo_version=26.2.0.93
+python multiloader/package_by_loader.py
+```
+
+产物和 SHA-256 清单位于 `dist/client/1.2.0-beta.2`。旧 Forge 只扫描外层 Java 8 类。现代 Forge 将外层作为游戏库，并通过 Jar-in-Jar 加载现代 Mod。26.2 和 26.3 的现代 Forge、NeoForge 输出分别作逐项字节比较。一旦相同加载器的两个游戏目标产生了不同代码，构建会停下来，避免误发一份只兼容单个目标的 JAR。
+
+26.x 需要 Java 25 启动游戏，Forge/NeoForge 的模组字节码和 Mixin 兼容级别使用 Java 21。Forge 捆绑的 Mixin 0.8.7 无法解析 `JAVA_25` 配置项。早期 Forge 的独立构建说明见 [Forge 1.12.2](forge112/README.md)，Fabric 资源包与客户端依赖见 [Fabric](../fabric/universal/README.md)。

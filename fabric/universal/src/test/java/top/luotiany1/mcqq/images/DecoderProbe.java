@@ -12,7 +12,7 @@ public final class DecoderProbe {
         BufferedImage image=new BufferedImage(4,3,BufferedImage.TYPE_INT_ARGB); image.setRGB(0,0,0xFFFF0022);
         ByteArrayOutputStream png=new ByteArrayOutputStream(); ImageIO.write(image,"png",png);
         var decoded=ImageFrames.decode(png.toByteArray());
-        if (decoded.size()!=1 || decoded.getFirst().image().getRGB(0,0)!=0xFFFF0022) throw new AssertionError("PNG color decoding failed");
+        if (decoded.size()!=1 || decoded.get(0).image().getRGB(0,0)!=0xFFFF0022) throw new AssertionError("PNG color decoding failed");
         ByteArrayOutputStream gif=new ByteArrayOutputStream();
         var writer=ImageIO.getImageWritersByFormatName("gif").next();
         try (var stream=new MemoryCacheImageOutputStream(gif)) {
@@ -29,7 +29,7 @@ public final class DecoderProbe {
             writer.endWriteSequence();
         } finally { writer.dispose(); }
         decoded=ImageFrames.decode(gif.toByteArray());
-        if(decoded.size()!=2 || decoded.getFirst().milliseconds()!=50 || decoded.get(1).image().getRGB(0,0)!=0xFF0000FF)
+        if(decoded.size()!=2 || decoded.get(0).milliseconds()!=50 || decoded.get(1).image().getRGB(0,0)!=0xFF0000FF)
             throw new AssertionError("Animated GIF decoding failed");
         BufferedImage huge=new BufferedImage(9000,1,BufferedImage.TYPE_INT_ARGB);
         ByteArrayOutputStream data=new ByteArrayOutputStream(); ImageIO.write(huge,"png",data);

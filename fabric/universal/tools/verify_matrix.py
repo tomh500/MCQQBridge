@@ -1,4 +1,4 @@
-"""Check the actual class files of all thirteen releases without launching Minecraft."""
+"""Check the actual class files of the supported releases without launching Minecraft."""
 import io
 import re
 import struct
@@ -59,7 +59,10 @@ def verify(specs,cache):
         def field(owner,name):
             names=members.get((owner,name),{name})
             assert any(f[0] in names and f[2]&1 for f in load(owner)['fields']),(version,owner,name)
-        modern=version.startswith('26.'); earliest=version=='1.21.4'
+        modern=version.startswith('26.')
+        direct_blit = version.startswith('1.20') or version in ('1.21', '1.21.1')
+        earliest = direct_blit or version in ('1.21.2', '1.21.3', '1.21.4')
+        providers = version.startswith('26.4')
         mc='net.minecraft.client.Minecraft';gc='net.minecraft.client.gui.GuiGraphicsExtractor' if modern else 'net.minecraft.client.gui.GuiGraphics'
         public_method(mc,'getInstance',0);public_method(mc,'getTextureManager',0)
         for name in ['font','level','gui','options']:field(mc,name)
@@ -81,7 +84,8 @@ def verify(specs,cache):
         public_method(line,'content',0); public_method(line,'addedTime',0)
         public_method('net.minecraft.util.FormattedCharSequence','accept',1)
         public_method('net.minecraft.network.chat.Component','copy',0); public_method('net.minecraft.network.chat.Component','plainCopy',0); public_method('net.minecraft.network.chat.Component','getContents',0); public_method('net.minecraft.network.chat.Component','literal',1)
-        public_method('net.minecraft.network.chat.contents.PlainTextContents','text',0)
+        literals = 'LiteralContents' if version in ('1.20', '1.20.1', '1.20.2') else 'PlainTextContents'
+        public_method('net.minecraft.network.chat.contents.'+literals,'text',0)
         public_method('net.minecraft.network.chat.Style','getInsertion',0); public_method('net.minecraft.network.chat.Style','withInsertion',1); field('net.minecraft.network.chat.Style','EMPTY')
         public_method('net.minecraft.network.chat.MutableComponent','setStyle',1); public_method('net.minecraft.network.chat.MutableComponent','append',1)
         public_method(gc,'enableScissor',4); public_method(gc,'disableScissor',0)
@@ -92,16 +96,23 @@ def verify(specs,cache):
             public_method('net.minecraft.network.chat.ClickEvent','getAction',0);public_method('net.minecraft.network.chat.ClickEvent','getValue',0);field('net.minecraft.network.chat.ClickEvent$Action','OPEN_URL')
         else:public_method('net.minecraft.network.chat.ClickEvent$OpenUrl','uri',0)
         resource='net.minecraft.resources.Identifier' if modern or version=='1.21.11' else 'net.minecraft.resources.ResourceLocation'
-        public_method(resource,'fromNamespaceAndPath',2)
-        for name,argc in [('guiWidth',0),('guiHeight',0),('fill',5),('text' if modern else 'drawString',5),('blit',12)]:public_method(gc,name,argc)
+        public_method(resource,'<init>' if version.startswith('1.20') else 'fromNamespaceAndPath',2)
+        for name,argc in [('guiWidth',0),('guiHeight',0),('fill',5),('text' if modern else 'drawString',5),
+                          ('blit',9 if providers else 11 if direct_blit else 12)]:public_method(gc,name,argc)
         public_method('net.minecraft.client.gui.Font','plainSubstrByWidth',2)
-        constructors=public_method('net.minecraft.client.renderer.texture.DynamicTexture','<init>',1 if earliest else 2)
-        native='L'+proguard.get('com.mojang.blaze3d.platform.NativeImage','com.mojang.blaze3d.platform.NativeImage').replace('.','/')+';'
-        assert any(m[1].startswith('('+('' if earliest else 'Ljava/util/function/Supplier;')+native+')') for m in constructors),(version,'texture constructor')
-        assert any(m[1].startswith('([B)') for m in public_method('com.mojang.blaze3d.platform.NativeImage','read',1)),version
-        for name,argc in [('register',2),('release',1)]:public_method('net.minecraft.client.renderer.texture.TextureManager',name,argc)
-        if version in ['1.21.4','1.21.5']:public_method('net.minecraft.client.renderer.RenderType','guiTextured',1)
-        else:field('net.minecraft.client.renderer.RenderPipelines','GUI_TEXTURED')
+        if providers:
+            constructors=public_method('net.minecraft.client.renderer.texture.Base64TextureProvider2d','<init>',1)
+            assert any(m[1]=='(Ljava/lang/String;)V' for m in constructors),version
+        else:
+            constructors=public_method('net.minecraft.client.renderer.texture.DynamicTexture','<init>',1 if earliest else 2)
+            native='L'+proguard.get('com.mojang.blaze3d.platform.NativeImage','com.mojang.blaze3d.platform.NativeImage').replace('.','/')+';'
+            assert any(m[1].startswith('('+('' if earliest else 'Ljava/util/function/Supplier;')+native+')') for m in constructors),(version,'texture constructor')
+            assert any(m[1].startswith('([B)') for m in public_method('com.mojang.blaze3d.platform.NativeImage','read',1)),version
+        for name,argc in [('registerProvider' if providers else 'register',2),('release',1)]:
+            public_method('net.minecraft.client.renderer.texture.TextureManager',name,argc)
+        if not direct_blit and not providers:
+            if earliest or version == '1.21.5':public_method('net.minecraft.client.renderer.RenderType','guiTextured',1)
+            else:field('net.minecraft.client.renderer.RenderPipelines','GUI_TEXTURED')
         # Verify callbacks against the Fabric API release for this exact Minecraft.
         api_classes={}
         with zipfile.ZipFile(folder/'fabric-api.jar') as api:
