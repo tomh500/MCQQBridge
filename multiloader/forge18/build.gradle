@@ -9,12 +9,23 @@ apply plugin: 'net.minecraftforge.gradle.forge'
 
 group = 'top.luotiany1'
 version = '1.2.0-beta.2'
-archivesBaseName = 'mcqq-images-forge-1.8.9'
+def game = project.hasProperty('minecraftTarget') ? project.property('minecraftTarget') : '1.8.9'
+def targets = [
+    '1.8':   [forge: '1.8-11.14.4.1577',          mappings: 'stable_18'],
+    '1.8.8': [forge: '1.8.8-11.15.0.1655',        mappings: 'stable_20'],
+    '1.8.9': [forge: '1.8.9-11.15.1.2318-1.8.9',  mappings: 'stable_20']
+]
+if (!targets.containsKey(game)) {
+    throw new GradleException("Unsupported Forge legacy target: ${game}")
+}
+def suffix = game.replace('.', '')
+archivesBaseName = "mcqq-images-forge-${game}"
+buildDir = file("build/${game}")
 sourceCompatibility = targetCompatibility = '1.8'
 
 minecraft {
-    version = '1.8.9-11.15.1.2318-1.8.9'
-    mappings = 'stable_20'
+    version = targets[game].forge
+    mappings = targets[game].mappings
     runDir = 'run'
     makeObfSourceJar = false
 }
@@ -25,22 +36,36 @@ repositories {
 tasks.withType(JavaCompile) { options.encoding = 'UTF-8' }
 
 def legacy112 = file('../forge112/src/main/java/top/luotiany1/mcqq/images/forge112')
+def embedded = project.hasProperty('embeddedLegacyAdapter')
+if (embedded) {
+    archivesBaseName = "mcqq-images-forge-${game}-adapter"
+    buildDir = file("build/embedded/${game}")
+}
 def generated = file("$buildDir/generated/legacy18")
 
 // Keep image decoding, URL checks, and rendering logic in the Java 8 legacy source.
 // This compatibility build translates just the Forge/Minecraft API names used by 1.8.9.
 task generateLegacy18 {
     inputs.dir legacy112
+    inputs.property 'embedded', embedded
+    inputs.property 'minecraftTarget', game
     inputs.file 'build.gradle'
     outputs.dir generated
     doLast {
-        def destination = new File(generated, 'top/luotiany1/mcqq/images/forge18')
+        def destination = new File(generated, "top/luotiany1/mcqq/images/forge${suffix}")
         destination.mkdirs()
         legacy112.listFiles().findAll { it.name.endsWith('.java') }.each { source ->
-            String body = source.getText('UTF-8').replace('\r\n', '\n').replace('images.forge112', 'images.forge18')
+            String body = source.getText('UTF-8').replace('\r\n', '\n').replace('images.forge112', "images.forge${suffix}")
             if (source.name == 'McqqImagesForge.java') {
                 body = body.replace('version = "1.0.0"', "version = \"$project.version\"")
-                           .replace('"[1.12.2]"', '"[1.8.9]"')
+                           .replace('"[1.8],[1.8.8],[1.8.9],[1.12.2]"', '"[' + game + ']"')
+                def start = body.indexOf('        try {')
+                def end = body.indexOf('    public static void initialize', start)
+                body = body.substring(0, start) + '        initialize(event);\n    }\n\n' + body.substring(end)
+                if (embedded) {
+                    body = body.replaceAll(/(?s)@Mod\(.*?\)\n/, '')
+                               .replace('    @Mod.EventHandler\n', '')
+                }
             } else if (source.name == 'ChatPreviews.java') {
                 body = body.replace('import net.minecraft.util.text.ChatType;\n', '')
                            .replace('net.minecraft.util.text.ITextComponent', 'net.minecraft.util.IChatComponent')
@@ -63,6 +88,13 @@ task generateLegacy18 {
                            .replace('event.getType()', 'event.type')
                            .replace('event.getResolution()', 'event.resolution')
                            .replace('event.getGui()', 'event.gui')
+                if (game == '1.8') {
+                    // Forge's 1.8 mappings still expose the chat Iterable without a type parameter.
+                    body = body.replace('for (IChatComponent part : event.message) {',
+                            'for (Object element : event.message) {\n            IChatComponent part = (IChatComponent) element;')
+                               .replace('for (IChatComponent part : line.getChatComponent()) {',
+                            'for (Object element : line.getChatComponent()) {\n                IChatComponent part = (IChatComponent) element;')
+                }
             }
             new File(destination, source.name).setText(body, 'UTF-8')
         }
@@ -73,6 +105,10 @@ compileJava.dependsOn generateLegacy18
 
 processResources {
     inputs.property 'version', project.version
-    filesMatching('mcmod.info') { expand(version: project.version) }
+    inputs.property 'minecraftTarget', game
+    filesMatching('mcmod.info') {
+        expand(version: project.version)
+        filter { line -> line.replace('"mcversion": "1.8.9"', '"mcversion": "' + game + '"') }
+    }
 }
 jar { from '../../LICENSE' }

@@ -83,6 +83,16 @@ def main():
         for loader in ("forge", "neoforge")
     }
     legacy = jar_entries(multiloader / "forge112/build/libs/mcqq-images-forge112-1.0.0.jar")
+    for game in ("1.8", "1.8.8", "1.8.9"):
+        adapter = jar_entries(multiloader / f"forge18/build/embedded/{game}/libs" /
+                              f"mcqq-images-forge-{game}-adapter-{VERSION}.jar")
+        check_class_versions(adapter, 52)
+        prefix = f"top/luotiany1/mcqq/images/forge{game.replace('.', '')}/"
+        adapter = {name: data for name, data in adapter.items()
+                   if name.startswith(prefix) and name.endswith(".class")}
+        if prefix + "McqqImagesForge.class" not in adapter or legacy.keys() & adapter.keys():
+            raise ValueError(f"Missing or conflicting Forge {game} image adapter")
+        legacy.update(adapter)
     fabric = ROOT / f"fabric/universal/build/libs/mcqq-images-{VERSION}-universal.jar"
     check_class_versions(jar_entries(fabric), 61)
     check_class_versions(modern["neoforge"], 65)
