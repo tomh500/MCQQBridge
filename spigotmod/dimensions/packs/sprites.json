@@ -1,0 +1,467 @@
+{
+  "lunar_copper_sample": {
+    "carrier": "minecraft:raw_copper",
+    "name": "月面粗铜",
+    "palette": {
+      "o": "332328", "d": "593535", "b": "885047", "c": "BB6A4D",
+      "h": "E88E57", "y": "FFC483", "g": "388477", "t": "6DC3A6"
+    },
+    "pixels": [
+      "................",
+      "................",
+      ".........ooo....",
+      ".......ooyhco...",
+      ".....ooyhhccbo..",
+      "...ooyhhcycbbo..",
+      "..oyhhccyhbbdo..",
+      "..ohhcyhcbddto..",
+      "..ochyhcbddtgo..",
+      "..ochhcbddtggto.",
+      "...occbdgttggdo.",
+      "...obbddgtggdo..",
+      "....odbddggdo...",
+      ".....ooodddo....",
+      "........ooo.....",
+      "................"
+    ]
+  },
+  "lunar_tin_sample": {
+    "carrier": "minecraft:raw_iron",
+    "name": "月面粗锡",
+    "palette": {
+      "o": "202735", "d": "384356", "b": "55667D", "c": "7D94AB",
+      "h": "AEC2CD", "w": "E0E8E1", "g": "8EAAA7"
+    },
+    "pixels": [
+      "................",
+      "................",
+      "......oooo......",
+      "....oowhwco.....",
+      "...owhwhhcb...o.",
+      "..owhhgcccbo.ob.",
+      ".ohwhgcgbbdoo...",
+      ".ohhgcbdddoooo..",
+      ".occcddoowhcco..",
+      "..oddobwwhccbo..",
+      "...oobhwhgcbdo..",
+      "...odcgccbddo...",
+      "....obcbdddo....",
+      ".....oooooo.....",
+      "................",
+      "................"
+    ]
+  },
+  "lunar_crystal_shard": {
+    "carrier": "minecraft:amethyst_shard",
+    "name": "辉月晶屑",
+    "palette": {
+      "o": "251D42", "d": "47316A", "v": "7451A5", "l": "B189DE",
+      "s": "3B84AE", "c": "61BCD2", "h": "A8EFE8", "w": "EFFFEA"
+    },
+    "pixels": [
+      "................",
+      ".........o......",
+      "........owo.....",
+      "........owho....",
+      ".......owhhco...",
+      ".......owhcco...",
+      "......owhccso...",
+      "......owhcsvo...",
+      "...o..ohcsvo....",
+      "..olo.ohcsdo....",
+      "..olvoocsvo.....",
+      "..ovdohsdo......",
+      "...ododvo.......",
+      "....odoo........",
+      ".....oo.........",
+      "................"
+    ]
+  },
+  "survey_lamp": {
+    "carrier": "minecraft:pearlescent_froglight",
+    "name": "月面勘测灯",
+    "palette": {
+      "o": "212633", "d": "3B485A", "b": "62788A", "a": "9AB2BF",
+      "r": "9A4C3D", "y": "DB8255", "l": "E7A650", "c": "FCD975",
+      "h": "FFF0A0", "w": "FFFADE"
+    },
+    "pixels": [
+      "................",
+      "......oooo......",
+      ".....oabddo.....",
+      ".....oo..oo.....",
+      "....oooooooo....",
+      "...oabaaabddo...",
+      "...oayooooado...",
+      "...obowwwcodo...",
+      "...obowhhcodo...",
+      "...obohcclodo...",
+      "...odohcllodo...",
+      "...odoooooodo...",
+      "...oabbdyrddo...",
+      "....odddddo.....",
+      ".....ooooo......",
+      "................"
+    ]
+  },
+  "plate": {
+    "name": "压缩金属板",
+    "carrier": "minecraft:paper",
+    "palette": {
+      "a": "172533",
+      "b": "A0B7C9",
+      "c": "E4FAFF",
+      "l": "53B6C7",
+      "d": "506880",
+      "r": "EB6048"
+    },
+    "pixels": [
+      "................",
+      "................",
+      "................",
+      "..bbbbaaaaaaa...",
+      "..abbbbbbbbba...",
+      "..abbcccbbbbd...",
+      "..abccccbbbrd...",
+      "..abcccbbbrdd...",
+      "..abcbbbbrrdd...",
+      "..abbbbbrrddd...",
+      "..abbbbrrddda...",
+      "..abrrrdddaaa...",
+      "...aaaaaaaaa....",
+      "................",
+      "................",
+      "................"
+    ]
+  },
+  "circuit": {
+    "name": "基础晶圆",
+    "carrier": "minecraft:paper",
+    "palette": {
+      "a": "172533",
+      "b": "42AC87",
+      "c": "E4FAFF",
+      "l": "53B6C7",
+      "d": "506880",
+      "r": "E9BF5B"
+    },
+    "pixels": [
+      "................",
+      "................",
+      "................",
+      "..aaaaaaaaaaaa..",
+      "..abbbrrbbbbba..",
+      "..abrbbbbbbbra..",
+      "..abbaaaaaabba..",
+      "..abraccccarba..",
+      "..abraccccarba..",
+      "..abbaaaaaabba..",
+      "..abbbrbrbrbba..",
+      "..aaaaaaaaaaaa..",
+      "................",
+      "................",
+      "................",
+      "................"
+    ]
+  },
+  "nose": {
+    "name": "火箭鼻锥",
+    "carrier": "minecraft:paper",
+    "palette": {
+      "a": "172533",
+      "b": "A0B7C9",
+      "c": "E4FAFF",
+      "l": "53B6C7",
+      "d": "506880",
+      "r": "EB6048"
+    },
+    "pixels": [
+      "................",
+      ".......a........",
+      "......ara.......",
+      "......ara.......",
+      ".....arrra......",
+      ".....arrra......",
+      ".....arrra......",
+      ".....abbbba.....",
+      ".....abbbba.....",
+      "....abccbbba....",
+      "....abcbbbba....",
+      "...abbcbbddda...",
+      "...abbbbbddda...",
+      "...aaaaaaaaaa...",
+      "................",
+      "................"
+    ]
+  },
+  "fin": {
+    "name": "火箭尾翼",
+    "carrier": "minecraft:paper",
+    "palette": {
+      "a": "172533",
+      "b": "A0B7C9",
+      "c": "E4FAFF",
+      "l": "53B6C7",
+      "d": "506880",
+      "r": "EB6048"
+    },
+    "pixels": [
+      "................",
+      "................",
+      ".......aa.......",
+      "......aba.......",
+      "......abba......",
+      ".....abcba......",
+      ".....abcdda.....",
+      "....abcbbda.....",
+      "....abcbbdda....",
+      "...abcbbbdda....",
+      "...abbbbbddda...",
+      "..arrbbbdddda...",
+      "..arrrrdddddda..",
+      "..aaaaaaaaaaaa..",
+      "................",
+      "................"
+    ]
+  },
+  "engine": {
+    "name": "一级火箭引擎",
+    "carrier": "minecraft:paper",
+    "palette": {
+      "a": "172533",
+      "b": "A0B7C9",
+      "c": "E4FAFF",
+      "l": "53B6C7",
+      "d": "506880",
+      "r": "EB6048"
+    },
+    "pixels": [
+      "................",
+      "................",
+      "....aaaaaaaa....",
+      "....abbbbbba....",
+      "....aarrrraa....",
+      "....abccccba....",
+      "....aabbbbaa....",
+      "....abddddba....",
+      "....abddddba....",
+      "...abbbbbbbba...",
+      "...aabbbbbbaa...",
+      "..aaaaaaaaaaaa..",
+      "..arrccccrrrra..",
+      "..aaa.aaa.aaa...",
+      "................",
+      "................"
+    ]
+  },
+  "rocket": {
+    "name": "一级火箭",
+    "carrier": "minecraft:paper",
+    "palette": {
+      "a": "172533",
+      "b": "A0B7C9",
+      "c": "E4FAFF",
+      "l": "53B6C7",
+      "d": "506880",
+      "r": "EB6048"
+    },
+    "pixels": [
+      ".......a........",
+      "......ara.......",
+      "......arra......",
+      ".....arrra......",
+      ".....abcba......",
+      ".....abcbba.....",
+      ".....abccba.....",
+      ".....abbbda.....",
+      "....abrrrda.....",
+      "...arbccbdra....",
+      "..arrbcbbdrra...",
+      ".arraaaaaaarra..",
+      "...aa.arra.aa...",
+      ".....accca......",
+      "......rar.......",
+      ".......r........"
+    ]
+  },
+  "fuel": {
+    "name": "燃料罐",
+    "carrier": "minecraft:paper",
+    "palette": {
+      "a": "172533",
+      "b": "A0B7C9",
+      "c": "E4FAFF",
+      "l": "53B6C7",
+      "d": "506880",
+      "r": "EB6048"
+    },
+    "pixels": [
+      "................",
+      "................",
+      "......aaaa......",
+      "......arra......",
+      "..aaaddaaaaaa...",
+      "..abbbbbbbbba...",
+      "..abbbbbbbbba...",
+      "..abrrrrrrbba...",
+      "..abrrcrrrbba...",
+      "..abrcclrrbba...",
+      "..abrcclrrbba...",
+      "..abrrrrrrbba...",
+      "..abdddddddda...",
+      "..aaaaaaaaaaa...",
+      "................",
+      "................"
+    ]
+  },
+  "mask": {
+    "name": "氧气面罩",
+    "carrier": "minecraft:paper",
+    "palette": {
+      "a": "172533",
+      "b": "A0B7C9",
+      "c": "E4FAFF",
+      "l": "53B6C7",
+      "d": "506880",
+      "r": "EB6048"
+    },
+    "pixels": [
+      "................",
+      "................",
+      "................",
+      ".....aaaaaa.....",
+      "....abbbbbba....",
+      "...abccllllba...",
+      "..abcllllllba...",
+      ".aablllllllbaa..",
+      ".adblllllllbda..",
+      ".aabbbbbbbbbaa..",
+      "....abdddda.....",
+      ".....arrra......",
+      "......aaa.......",
+      "................",
+      "................",
+      "................"
+    ]
+  },
+  "gear": {
+    "name": "供氧装置",
+    "carrier": "minecraft:paper",
+    "palette": {
+      "a": "172533",
+      "b": "A0B7C9",
+      "c": "E4FAFF",
+      "l": "53B6C7",
+      "d": "506880",
+      "r": "4BE0BC"
+    },
+    "pixels": [
+      "................",
+      "................",
+      "................",
+      "...aaa....aaa...",
+      "...aba....aba...",
+      "...abaa..aaba...",
+      "...abbbbbbbba...",
+      "...abaddddaba...",
+      "...abadccdaba...",
+      "...abadrrdaba...",
+      "...abaa..aaba...",
+      "...aba....aba...",
+      "...aaa....aaa...",
+      "................",
+      "................",
+      "................"
+    ]
+  },
+  "light_tank": {
+    "name": "轻型氧气罐",
+    "carrier": "minecraft:paper",
+    "palette": {
+      "a": "172533",
+      "b": "A0B7C9",
+      "c": "E4FAFF",
+      "l": "53B6C7",
+      "d": "506880",
+      "r": "96DC58"
+    },
+    "pixels": [
+      "................",
+      "......aaaa......",
+      "......abba......",
+      ".....aaaaaa.....",
+      "....abbbbbba....",
+      "....abrrrrba....",
+      "....abrrrrba....",
+      "....abrrrrba....",
+      "....abrrrrba....",
+      "....abrrrrba....",
+      "....abrrrrba....",
+      "....abrrrrba....",
+      "....abddddba....",
+      ".....aaaaaa.....",
+      "................",
+      "................"
+    ]
+  },
+  "medium_tank": {
+    "name": "中型氧气罐",
+    "carrier": "minecraft:paper",
+    "palette": {
+      "a": "172533",
+      "b": "A0B7C9",
+      "c": "E4FAFF",
+      "l": "53B6C7",
+      "d": "506880",
+      "r": "FFB338"
+    },
+    "pixels": [
+      "................",
+      "......aaaa......",
+      "......abba......",
+      ".....aaaaaa.....",
+      "....abbbbbba....",
+      "....abrrrrba....",
+      "....abrrrrba....",
+      "....abrrrrba....",
+      "....abrrrrba....",
+      "....abrrrrba....",
+      "....abrrrrba....",
+      "....abrrrrba....",
+      "....abddddba....",
+      ".....aaaaaa.....",
+      "................",
+      "................"
+    ]
+  },
+  "heavy_tank": {
+    "name": "重型氧气罐",
+    "carrier": "minecraft:paper",
+    "palette": {
+      "a": "172533",
+      "b": "A0B7C9",
+      "c": "E4FAFF",
+      "l": "53B6C7",
+      "d": "506880",
+      "r": "E74D39"
+    },
+    "pixels": [
+      "................",
+      "......aaaa......",
+      "......abba......",
+      ".....aaaaaa.....",
+      "....abbbbbba....",
+      "....abrrrrba....",
+      "....abrrrrba....",
+      "....abrrrrba....",
+      "....abrrrrba....",
+      "....abrrrrba....",
+      "....abrrrrba....",
+      "....abrrrrba....",
+      "....abddddba....",
+      ".....aaaaaa.....",
+      "................",
+      "................"
+    ]
+  }
+}

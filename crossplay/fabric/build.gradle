@@ -21,7 +21,7 @@ def loaderVersion = target.startsWith('26.4') ? '0.20.0' : '0.19.5'
 def loaderTarget = target.replaceFirst(/-(rc|pre)-(\d+)$/, '$1.$2')
 layout.buildDirectory.set(layout.projectDirectory.dir("build/${target}"))
 group = 'top.luotiany1'
-version = "0.4.1+${target}"
+version = "0.4.7+${target}"
 base { archivesName = adapter == 'FabricMasterGAL' ? 'FabricMasterGAL' : 'FabricMasterGAL-adapter' }
 repositories { mavenCentral() }
 
@@ -96,6 +96,11 @@ tasks.register('generateClient', Sync) {
             }
             if (target.startsWith('26.1')) {
                 line = line.replace('client.gui.screen()', 'client.screen')
+                        .replace('client.gui.setScreen(', 'client.setScreen(')
+            }
+            // Modern screen extraction can share a frame with another overlay's blur pass.
+            if (!legacy && line.trim().startsWith('this.extractBackground(')) {
+                return null
             }
             if (legacy) {
                 if (line.trim().startsWith('this.extractBackground(')) {
@@ -112,7 +117,7 @@ tasks.register('generateClient', Sync) {
                         .replace('clientboundPlay()', 'playS2C()')
                         .replace('serverboundPlay()', 'playC2S()')
                         .replace('clientboundConfiguration()', 'configurationS2C()')
-                        .replace('setScreenAndShow(', 'setScreen(')
+                        .replace('client.gui.setScreen(', 'client.setScreen(')
                         .replace('client.gui.screen()', 'client.screen')
                         .replace('client.player.sendSystemMessage(', 'client.gui.getChat().addMessage(')
                 if (target != '1.21.11') {
@@ -123,9 +128,6 @@ tasks.register('generateClient', Sync) {
                 }
             }
             if (target.startsWith('26.4')) {
-                if (line.trim().startsWith('this.extractBackground(')) {
-                    return null
-                }
                 // The screen renderer extracts backgrounds separately from widget state.
                 line = line.replace('GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta',
                                     'GuiGraphicsExtractor graphics')

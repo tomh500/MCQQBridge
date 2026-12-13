@@ -1,0 +1,50 @@
+{
+  "dense_ice": {
+    "name": "致密冰",
+    "carrier": "blue_ice"
+  },
+  "field_walkway": {
+    "name": "野外通道板",
+    "carrier": "polished_andesite"
+  },
+  "lunar_brick_stairs": {
+    "name": "月岩砖楼梯",
+    "carrier": "tuff_brick_stairs"
+  },
+  "lunar_stone_stairs": {
+    "name": "磨制月岩楼梯",
+    "carrier": "polished_tuff_stairs"
+  },
+  "orbital_slab": {
+    "name": "轨道半板",
+    "carrier": "smooth_stone_slab"
+  },
+  "tin_panel_stairs": {
+    "name": "锡色板楼梯",
+    "carrier": "waxed_cut_copper_stairs"
+  },
+  "tin_trim_stairs": {
+    "name": "锡色镶边楼梯",
+    "carrier": "waxed_exposed_cut_copper_stairs"
+  },
+  "orbital_wall": {
+    "name": "轨道隔墙",
+    "carrier": "polished_tuff_wall"
+  },
+  "red_brick_stairs": {
+    "name": "赤岩砖楼梯",
+    "carrier": "red_sandstone_stairs"
+  },
+  "red_rubble_stairs": {
+    "name": "赤岩碎石楼梯",
+    "carrier": "polished_granite_stairs"
+  },
+  "pressure_hatch_frame": {
+    "name": "试验区气闸门框",
+    "carrier": "iron_door"
+  },
+  "pressure_hatch_controller": {
+    "name": "试验区气闸控制器",
+    "carrier": "note_block"
+  }
+}

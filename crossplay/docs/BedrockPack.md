@@ -39,7 +39,7 @@ MasterGAL.mcpack
 python bedrock/build-pack.py
 ```
 
-脚本将现有 [manifest.json](../bedrock/manifest.json) 与生成的 `probe.png` 写入 `build/MasterGAL.mcpack`。它只打包内置图标。为同一个包增加素材时，在 [build-pack.py](../bedrock/build-pack.py) 中把新 PNG 以对应的归档路径加入 ZIP。制作独立资源包时，可在自己的打包目录中同时放置 `manifest.json` 和 `textures/`，再将两者作为根条目打包为 `.mcpack`。
+脚本将现有 [manifest.json](../bedrock/manifest.json) 与生成的 `probe.png` 写入 `build/MasterGAL.mcpack`。它只打包内置图标。为同一个包增加素材时，在 [build-pack.py](../bedrock/build-pack.py) 中把新 PNG 以对应的归档路径加入 ZIP。制作独立资源包时，可在自己的打包目录中同时放置 `manifest.json` 和 `textures/`，再将两者作为根条目打包为 `.mcpack`。 [探险手册独立资源包示例](../demo/README.md#基岩资源附加包)
 
 安装到 `proxy/plugins/Geyser-BungeeCord/packs/`。重启代理或按 Geyser 的方式重载，再从基岩客户端重新连接。Geyser 在连接时提供资源包。代理换到其他 Spigot 后端时，客户端仍使用此次连接已加载的资源包。[Geyser 本地资源包部署](https://geysermc.org/wiki/geyser/packs/)
 

@@ -1,0 +1,86 @@
+{
+  "palette": {"a": "3B404A", "b": "474C56", "c": "535965", "d": "606472", "e": "6B6F7B"},
+  "pixels": [
+    "bcbbacccdbcbcabb",
+    "cddcbcccdccbabbc",
+    "bddccbadcbbabcdb",
+    "bccbbabdccbcddcc",
+    "abcccbccddcbbccb",
+    "cbcdcbadcbbbadcc",
+    "cddcbabccbbcdcbc",
+    "cbbbcdddbcdedcbb",
+    "bccbcdecbccdccab",
+    "bcdcbcdccbdccbab",
+    "cbccbbcbcbbaccdc",
+    "babcddcbccbccddc",
+    "abccdecbbcccdccc",
+    "cbccddcabcbbccbb",
+    "cccbccbbcddccbab",
+    "bcabbcbccdcccbbc"
+  ],
+  "ores": {
+    "lunar_copper_ore": {
+      "palette": {"o": "3C2C36", "v": "744741", "r": "A95A45", "y": "D68253", "h": "FFAF71", "t": "459181"},
+      "pixels": [
+        "................",
+        "...ovo..........",
+        "..oyhyoo........",
+        "..ohyrtty.......",
+        "...ortvo...oo...",
+        "....ooo...oyyo..",
+        "..........orho..",
+        ".........oyyro..",
+        ".......ooyrto...",
+        "......oyyvoo....",
+        ".....ohyrv......",
+        ".....oryoo......",
+        "......oo...ovo..",
+        "..........ohyo..",
+        "...........oo...",
+        "................"
+      ]
+    },
+    "lunar_tin_ore": {
+      "palette": {"o": "29333E", "v": "4C6575", "r": "668090", "y": "9EB8C2", "h": "DCE2D9", "t": "729693"},
+      "pixels": [
+        "................",
+        ".....oo.........",
+        "....ohyo...oo...",
+        "..ooyyr...oyho..",
+        "..ohyrvo..otyo..",
+        "...oovo....oo...",
+        "....oo..........",
+        "........oovoo...",
+        ".......ohhyyro..",
+        "..oo..oyytrooo..",
+        "..oy...ovoo.....",
+        "...o....o.......",
+        "....ovoo....oo..",
+        "...ohyrro..oyho.",
+        "....oooo....oo..",
+        "................"
+      ]
+    },
+    "lunar_crystal_ore": {
+      "palette": {"o": "2D2549", "v": "504170", "r": "7A56A9", "y": "4889A9", "h": "9EE9DF", "t": "68BFCD"},
+      "pixels": [
+        "................",
+        "......o.........",
+        ".....oho........",
+        ".....otyo..o....",
+        "..o..otyo.oto...",
+        "..ovo.oyo.otyo..",
+        "...orooy.ohtyr..",
+        "....oryothtyo...",
+        ".....oryhtyv....",
+        "......oryyor....",
+        "......ovro..o...",
+        "......oo...oho..",
+        "....oo....otyro.",
+        "...oro.....oyo..",
+        "....o.......o...",
+        "................"
+      ]
+    }
+  }
+}

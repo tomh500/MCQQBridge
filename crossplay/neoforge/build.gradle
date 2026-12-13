@@ -1,0 +1,46 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+group = 'top.luotiany1'
+version = '0.1.2'
+
+def target = providers.gradleProperty('minecraftTarget').orElse('26.3').get()
+def targets = ['26.2': '26.2.0.93', '26.3': '26.3.0.101']
+if (!targets.containsKey(target)) {
+    throw new GradleException("Unsupported Minecraft target: ${target}")
+}
+layout.buildDirectory.set(layout.projectDirectory.dir("build/${target}"))
+base.archivesName = 'NeoForgeMaster'
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+sourceSets.main.java.srcDir '../common/src/main/java'
+sourceSets.main.java.srcDir '../client-sdk/modern/src/main/java'
+
+def viewerApi = providers.gradleProperty('viewerApiDir').getOrElse('../../../_cache/crossplay-api')
+dependencies {
+    compileOnly files("$viewerApi/rei-neoforge-${target}.jar", "$viewerApi/jei-neoforge-${target}.jar")
+}
+
+neoForge {
+    version = providers.gradleProperty('neoForgeVersion').getOrElse(targets[target])
+    mods { neoforgemaster { sourceSet(sourceSets.main) } }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 25
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand(version: project.version)
+    }
+}
+
+jar {
+    from '../../LICENSE'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

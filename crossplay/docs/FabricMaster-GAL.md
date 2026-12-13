@@ -1,10 +1,12 @@
 # FabricMaster-GAL 开发者文档
 
+[通用客户端能力、示例与构建](../docs/ClientContent.md)
+
 参阅 [SpigotMaster 事件迁移矩阵](EventCompatibility.md) 了解三段地址和结构化事件入口。
 
 ## 适用版本
 
-安装 `FabricMasterGAL-0.4.1-universal.jar` 和与 Minecraft 版本匹配的 Fabric API。模组 ID 为 `fabricmastergal`。单 JAR 内含按精确游戏版本加载的适配器，完整构建矩阵见 [versions.json](../fabric/versions.json)。也可在 26.2 和 26.3 分别使用 `FabricMasterGAL-0.4.1+26.2.jar` 和 `FabricMasterGAL-0.4.1+26.3.jar`。一次只安装一份。
+安装 `FabricMasterGAL-0.4.7-universal.jar` 和与 Minecraft 版本匹配的 Fabric API。模组 ID 为 `fabricmastergal`。单 JAR 内含按精确游戏版本加载的适配器，完整构建矩阵见 [versions.json](../fabric/versions.json)。也可在 26.2 和 26.3 分别使用 `FabricMasterGAL-0.4.7+26.2.jar` 和 `FabricMasterGAL-0.4.7+26.3.jar`。一次只安装一份。
 
 | 维护范围 | Java | 用途 |
 | --- | --- | --- |
@@ -26,7 +28,7 @@
 
 ```groovy
 dependencies {
-implementation files('libs/FabricMasterGAL-0.4.1+26.3.jar')
+implementation files('libs/FabricMasterGAL-0.4.7+26.3.jar')
 }
 ```
 

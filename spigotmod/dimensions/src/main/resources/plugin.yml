@@ -1,0 +1,16 @@
+name: ShengGalaDimensions
+main: top.luotiany1.dimensions.DimensionPlugin
+version: '0.2.8'
+api-version: '26.2'
+depend: [Multiverse-Core, SpigotMasterGAL]
+commands:
+  space:
+    description: Open the space travel console
+    usage: /space [status|guide|launch|oxygen|enter|return|gal|vanilla|chat|blocks|items|give|prospect|mine]
+permissions:
+  shenggala.dimensions.use:
+    description: Use the space travel console
+    default: true
+  shenggala.dimensions.admin:
+    description: Obtain compatibility blocks for testing
+    default: op

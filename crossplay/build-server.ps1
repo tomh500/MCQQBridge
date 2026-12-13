@@ -7,7 +7,9 @@ param(
     [ValidateSet('All', 'SpigotMaster-GAL', 'BungeeMaster-GAL', 'MasterGALMenus')]
     [string]$Component = 'All',
     [ValidateSet('8', '25')]
-    [string]$JavaRelease = '8'
+    [string]$JavaRelease = '8',
+    [string]$OutputDirectory = "$PSScriptRoot/build",
+    [switch]$WithApiIndex
 )
 
 $ErrorActionPreference = 'Stop'
@@ -26,13 +28,13 @@ if ($Component -eq 'MasterGALMenus' -and !$hasBedWars) {
     throw "MasterGALMenus requires a BedWars compile API at $BedWarsJar"
 }
 $pathSeparator = [IO.Path]::PathSeparator
-$build = (New-Item -ItemType Directory -Force -Path "$PSScriptRoot/build").FullName
+$build = (New-Item -ItemType Directory -Force -Path $OutputDirectory).FullName
 $staging = (New-Item -ItemType Directory -Path (Join-Path $build ([Guid]::NewGuid().ToString()))).FullName
 $common = @(Get-ChildItem -LiteralPath "$PSScriptRoot/common/src/main/java" -Recurse -Filter '*.java' |
     Where-Object { $_.Name -ne 'SwordGuardSession.java' } |
     ForEach-Object { $_.FullName })
 $suffix = if ($JavaRelease -eq '25') { '-java25' } else { '' }
-$spigotName = "SpigotMasterGAL-0.4.1$suffix"
+$spigotName = "SpigotMasterGAL-0.4.5$suffix"
 $artifactNames = @{ spigot = $spigotName; bungee = "BungeeMasterGAL-0.3.3$suffix" }
 
 try {
@@ -44,6 +46,13 @@ try {
         & javac --release $JavaRelease -Xlint:-options -encoding UTF-8 -classpath $classpaths[$module] -d $classes @common @sources
         if ($LASTEXITCODE) { throw "javac failed for $module" }
         Copy-Item -Path "$source/resources/*" -Destination $classes
+        if ($module -eq 'spigot' -and $WithApiIndex) {
+            if (!(Test-Path "$PSScriptRoot/build/sdk/api-index/versions.tsv")) {
+                & python "$PSScriptRoot/sdk/generate.py"
+                if ($LASTEXITCODE) { throw 'API inventory generation failed' }
+            }
+            Copy-Item -LiteralPath "$PSScriptRoot/build/sdk/api-index" -Destination $classes -Recurse
+        }
         $artifact = "$build/$($artifactNames[$module]).jar"
         & jar --create --file $artifact -C $classes .
         if ($LASTEXITCODE) { throw "jar failed for $module" }

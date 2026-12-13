@@ -1,0 +1,10 @@
+[
+  {
+    "modid": "forgemaster",
+    "name": "ForgeMaster",
+    "description": "MasterGAL client transport for Minecraft ${minecraftTarget}",
+    "version": "${version}",
+    "mcversion": "${minecraftTarget}",
+    "clientSideOnly": true
+  }
+]

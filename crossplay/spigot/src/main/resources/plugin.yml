@@ -1,17 +1,26 @@
 name: SpigotMasterGAL
 main: top.luotiany1.mcqq.crossplay.SpigotMasterGAL
-version: 0.4.1
+version: 0.4.5
 description: SpigotMaster-GAL backend for Minecraft cross-edition menus and messaging.
 commands:
+  galgive:
+    description: Give a server-registered item
+    permission: mastergal.give
+    usage: /galgive <player|@s> <namespace:id> [count]
   mastergalstatus:
     description: Check the configured local C++ Master.
     permission: mastergal.status
   mastergalform:
     description: Test a Bedrock form sent by the current server.
     usage: /mastergalform
+  mastergalsdk:
+    description: Show negotiated SDK and client capabilities
+    usage: /mastergalsdk
   mastergalclient:
-    description: Request a version response from the current Fabric client.
+    description: Request a version response from the current client.
     usage: /mastergalclient
 permissions:
+  mastergal.give:
+    default: op
   mastergal.status:
     default: op

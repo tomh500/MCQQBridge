@@ -1,0 +1,113 @@
+# Crossplay 开发指南
+
+适用于 SpigotMasterGAL 0.4.5、FabricMasterGAL 0.4.7、ForgeMaster 0.3.5 和 NeoForgeMaster 0.1.2。先构建[探险手册](../demo/README.md)了解通信，再看[供氧](../../spigotmod/dimensions/README.md)与[饮水](../../spigotmod/GALThirst/README.md)如何共用 HUD 和配方目录。所有玩法均在独立 Spigot 插件中维护。
+
+## 从一个插件到多个客户端
+
+1. 在 plugin.yml 中声明 `depend: [SpigotMasterGAL]`，编译时以 compileOnly 引入服务端 JAR。不要把 Master 或加载器依赖打入自己的插件。
+2. 在主线程用 Bukkit 注册配方、监听交互、保存世界和玩家状态。注册的原型由服务端克隆。物品、实体 ID 必须以前缀“插件名转小写加冒号”开头。注册放在 onEnable，插件停用时注销。
+3. Master 握手后按对端声明的动作发包。用 `/mastergalsdk` 查看玩家当前能力。换服和断线后必须重建状态，勿重用此前的能力或未完成的请求。
+4. 菜单按钮、合成、消耗、放置和传送都需在服务端检查权限、库存和位置。资源包只提供素材。玩家拒绝加载或没有 Master 时，保留命令、库存菜单和原版载体。
+
+### 基础模式
+
+默认 `client-sdk.enabled` 为 false。事件、函数、普通菜单、Bukkit 物品和实体身份仍然可用。下面的代码放在名为 `Expedition` 的 JavaPlugin 中，示例用 Java 25。添加 Bukkit、java.util 和 `top.luotiany1.mcqq.crossplay` 相关导入。
+
+```java
+var master = (SpigotMasterGAL) getServer().getPluginManager().getPlugin("SpigotMasterGAL");
+master.items().register(this, Map.of("expedition:sample", new ItemStack(Material.FLINT)));
+master.entities().register(this, "expedition:guide", EntityType.ARMOR_STAND,
+    entity -> entity.setCustomName("向导"));
+master.events().listenForFunction("expedition", "server", "status",
+    (player, args) -> Map.of("world", player.getWorld().getName()));
+```
+
+用 `master.items().create("expedition:sample")` 取副本，或用 `/galgive @s expedition:sample 1` 领取，权限为 `mastergal.give`。示例燧石只演示注册。正式物品要设置唯一模型 ID 和 PDC，用 register 的第三个参数传入模型读取器，才能把创造栏提交的模型还原为服务端原型。实体可用 `master.entities().spawn(id, location)` 生成、用 `identify(entity)` 查询。这里保留原版载体与服务端身份，`/minecraft:give` 和 `/minecraft:summon` 仍按服务端原版注册表解析。
+
+事件接口沿用命名空间、系统、事件名三段地址。`listenForEvent` 对应 `notifyPeer`，`listenForFunction` 对应返回 CompletableFuture 的 `callFunction`。只有已注册匹配处理器的对端才能执行对应动作。异步返回需处理超时、断线及异常，不要在服务器主线程用 join 等待。具体映射见[事件迁移矩阵](EventCompatibility.md)。
+
+### 增强模式
+
+在 SpigotMasterGAL 的 config.yml 中设置下列配置，重启后生效。不要混淆独立的 `master.enabled` 控制服务。
+
+```yaml
+client-sdk:
+  enabled: true
+```
+
+| 26.2 和 26.3 的客户端 | 物品与配方展示 | 缺少可选依赖时 |
+| --- | --- | --- |
+| FabricMasterGAL + Fabric API | 服务器创造栏、JEI 和 REI 适配 | 使用创造栏或服务端入口 |
+| ForgeMaster | `/galcontent` 目录 | 暂无 JEI、REI 或专用创造栏适配 |
+| NeoForgeMaster | `/galcontent`、JEI 和 REI 适配 | 目录或服务端入口，暂无专用创造栏 |
+| 原版、旧适配器 | 按已协商的事件和菜单能力选择 | Bukkit 原版库存、动作栏、命令 |
+| 基岩版 | BungeeMasterGAL、Floodgate 表单 | Geyser 映射、基岩包和命令 |
+
+前三者支持通用状态行。JEI、REI 仅在客户端实际装有兼容版本时可用。此表反映代码适配范围。当前验证包括协议测试、Fabric 模拟 JEI 调用、三端构建和 Spigot 启动，实机搜索、取物、换服、拒绝资源包与基岩交互仍需验收。
+
+```java
+// 注册一次，full 和 subset 为本插件生成的 UTF-8 JSON 字节数组。
+master.sdk().content().onReadyCatalog(full, subset, player -> player.hasPermission("expedition.use"));
+
+// 在主线程按需调用。sprite 名称来自服务器资源包。
+var sprites = Map.of("full", "expedition:air/full", "half", "expedition:air/half",
+                     "empty", "expedition:air/empty");
+if (!master.sdk().content().row(player, "expedition:air", 10, air, 0, sprites)) {
+    showVanillaStatus(player, air);
+}
+master.sdk().menu(player, menu, button -> handleButton(player, button),
+    () -> openInventoryMenu(player));
+```
+
+`showVanillaStatus`、`handleButton` 和 `openInventoryMenu` 由玩法插件提供。离开玩法区域时用 `hide(player, "expedition:air")` 清除状态行。发包失败时应执行回退。`master.sdk().client(player).supports(GalSdk.Capability.JEI)` 查询当前快照，`refresh(player)` 异步查询加载器、游戏版本、SDK 版本与可选能力。`mastergal:sdk_profile_v1` 返回最多 256 字节的 `loader|mc|sdk|features`。客户端自报数据只能用于界面选择。
+
+### API 索引和可执行动作
+
+完整包记录 25 个 Fabric、12 个 Forge 和 2 个 NeoForge 版本组合。`versions()` 返回加载器、游戏版本、依赖版本、文件、记录数及依赖 SHA-256。`inventory("fabric", "26.2")` 等返回按行读取的 TSV，记录所扫描包内的公开类型及可见成员签名。两者需开启增强功能并安装带索引的构建，在后台线程用 try-with-resources 关闭读取器。遇到缺失文件时降级。
+
+索引不能描述注册时机、线程和跨端状态语义。新增能力需在公共接口定义输入、结果与回退，再由每个加载器实现并声明处理器。客户端只调用本地已安装的处理器。协议没有下载并执行任意 .class 的入口。需要初始化阶段注册的新类型须提前安装并协调服务端 ID、存档和网络编码。
+
+## 构建与测试
+
+从 crossplay 目录执行，使用 JDK 25 和 Python 3。基础版只需传入 Spigot API。下列路径变量由构建者设置。
+
+```powershell
+./build-server.ps1 -Component SpigotMaster-GAL -SpigotJar $spigot112
+# 可选，先按下文构建所有适配器，备齐 Gradle 缓存，再生成索引
+python sdk/generate.py
+./build-server.ps1 -Component SpigotMaster-GAL -SpigotJar $spigot26 -JavaRelease 25 -WithApiIndex
+```
+
+索引生成器读取 GRADLE_USER_HOME 下的缓存。更换依赖后重跑生成器。未加 `-WithApiIndex` 的包仍支持所有已实现的通用动作，查询签名文件会抛出 FileNotFoundException。
+
+Fabric 先为 26.2、26.3 分别构建单版 Master，再编译两个适配器。下例中 `$deps` 指向按游戏版本分目录准备的依赖。`classpath.args` 只需两行，第一行 `-cp`，第二行为对应游戏、Loader 和依赖的完整类路径。无需提供启动令牌。每个目录另外放入本版的 fabric-api.jar、jei.jar 和 rei.jar。
+
+```powershell
+foreach ($mc in '26.2','26.3') {
+    gradle -p fabric "-PminecraftTarget=$mc" build
+    if ($LASTEXITCODE) { throw "Fabric $mc failed" }
+    python client-sdk/fabric/build.py --minecraft $mc --game-args "$deps/$mc/classpath.args" --fabric-api "$deps/$mc/fabric-api.jar" --master "fabric/build/$mc/libs/FabricMasterGAL-0.4.7+$mc.jar" --jei "$deps/$mc/jei.jar" --rei "$deps/$mc/rei.jar"
+    if ($LASTEXITCODE) { throw "SDK $mc failed" }
+}
+python fabric/build-universal.py --sdk-adapter client-sdk/build/MasterGALClientSDK-Fabric-0.1.3+26.2.jar client-sdk/build/MasterGALClientSDK-Fabric-0.1.3+26.3.jar
+```
+
+Forge 构建见[契约](../../CONTRACT.md)。[NeoForge 构建](../neoforge/README.md)的 viewerApiDir 指向含 `jei-neoforge-26.2.jar`、`rei-neoforge-26.2.jar` 及对应 26.3 文件的目录。JEI 和 REI 用作编译依赖，不随 Master 分发。
+
+测试入口在 common/src/test、spigot/src/test 和 client-sdk/fabric/tests。GalContentTest 需要一个超过 8192 字节、压缩后能装入单帧的目录文件。构建 Fabric 适配器时传入 `--probe-catalog` 和 `--second-catalog` 可验证两份目录是否能并存。开发服只通过对应 start.bat 启动。
+
+## 协议字段
+
+单帧正文最多 8192 字节。大目录使用 `mastergal:content_catalog_gzip_v1`，压缩前最多 65536 字节，压缩后仍需放入单帧。旧客户端仅接收调用方提供的小目录。没有小目录时保留服务器入口。
+
+## `mastergal:content_catalog_v1`
+
+JSON 包含 `version: 1`、`namespace`、`items` 和 `recipes`。同一命名空间的新快照覆盖旧快照，空快照清除此目录。多个命名空间的目录可以同时存在。
+
+- 物品用 `item` 指定客户端已有的原版载体 ID。自定义条目还需要该目录命名空间内的 `id` 和 `name`。可选 `name_color`、`count`、`max_stack`、`potion` 及 `pdc`。`pdc` 的键必须属于同一命名空间，值为整数或字符串。
+- 配方由 `id`、`label`、`inputs` 及 `output` 描述。`inputs` 是最多九个槽位的数组，每个槽位列出可替换原料。服务器的实际判定仍由已注册的配方和玩法插件处理。
+- Fabric 26.2 和 26.3 把目录送进「服务器物品」创造栏。有 JEI 时，按自定义模型 ID 注册条目并关联「服务器配方」类别。目录里的同一载体可以存在多个独立条目。
+
+## `mastergal:status_row_v1`
+
+JSON 包含命名空间内的 `id`、`visible`、`slots`、`value`、`reserve` 和 `sprites`。这是一排最多十格的状态指示，每格两点。`sprites` 提供同一命名空间的 `full`、`half`、`empty` 以及可选的 `marker`。资源位于 Java 资源包的 `textures/gui/sprites`。状态由服务端定期刷新，断开连接或三秒没有更新后清除。

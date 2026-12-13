@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "mastergal_clientsdk_fabric",
+  "version": "0.1.3",
+  "name": "MasterGAL Fabric Client SDK Adapter",
+  "environment": "client",
+  "entrypoints": {
+    "main": ["top.luotiany1.mcqq.clientsdk.ContentCreativeTab"],
+    "client": ["top.luotiany1.mcqq.clientsdk.ClientContent"],
+    "rei_common": ["top.luotiany1.mcqq.clientsdk.ContentReiComparators"],
+    "rei_client": ["top.luotiany1.mcqq.clientsdk.ContentReiPlugin"],
+    "jei_mod_plugin": ["top.luotiany1.mcqq.clientsdk.ContentJeiPlugin"]
+  },
+  "depends": {
+    "java": ">=25",
+    "minecraft": "=26.3",
+    "fabricloader": ">=0.19.5",
+    "fabric-api": "*",
+    "fabricmastergal": ">=0.4.7"
+  },
+  "suggests": {"jei": ">=31.16.0"}
+}

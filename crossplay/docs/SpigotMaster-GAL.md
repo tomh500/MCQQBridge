@@ -1,18 +1,20 @@
 # SpigotMaster-GAL 开发者文档
 
+[通用客户端能力、示例与构建](../docs/ClientContent.md)
+
 参阅 [SpigotMaster 事件迁移矩阵](EventCompatibility.md) 了解三段地址和结构化事件入口。
 
 ## 适用版本
 
-本文对应 **SpigotMasterGAL 0.4.1**。后端已用 Spigot **1.12.2** 和 **26.2** 完成 Java 协议往返测试。JAR 使用 Java 8 字节码，运行时仍须符合所选 Spigot 核心的要求，测试中分别使用了 Java 8 和 Java 25。Fabric 提供多版本单 JAR 和 **26.2、26.3** 专用构建，接入旧后端时仍需能转换对应 Minecraft 协议的 Via 组件。Bedrock 表单经 BungeeMasterGAL **0.3.3**、Geyser 和 Floodgate 转接，实机按钮验收仍待完成。代理每次进服或换服都重新确认基岩表单能力。
+本文对应 **SpigotMasterGAL 0.4.5**。后端已用 Spigot **1.12.2** 和 **26.2** 完成 Java 协议往返测试。JAR 使用 Java 8 字节码，运行时仍须符合所选 Spigot 核心的要求，测试中分别使用了 Java 8 和 Java 25。Fabric 提供多版本单 JAR 和 **26.2、26.3** 专用构建，接入旧后端时仍需能转换对应 Minecraft 协议的 Via 组件。Bedrock 表单经 BungeeMasterGAL **0.3.3**、Geyser 和 Floodgate 转接，实机按钮验收仍待完成。代理每次进服或换服都重新确认基岩表单能力。
 
 ## 安装与编译依赖
 
-将 `SpigotMasterGAL-0.4.1.jar` 放入每个需要接入的后端 `plugins/`。业务插件编译时依赖发行 JAR，运行时由 Bukkit 加载已安装的插件，避免把 MasterGAL 打进业务插件 JAR。
+将 `SpigotMasterGAL-0.4.5.jar` 放入每个需要接入的后端 `plugins/`。业务插件编译时依赖发行 JAR，运行时由 Bukkit 加载已安装的插件，避免把 MasterGAL 打进业务插件 JAR。
 
 ```groovy
 dependencies {
-    compileOnly files('libs/SpigotMasterGAL-0.4.1.jar')
+    compileOnly files('libs/SpigotMasterGAL-0.4.5.jar')
 }
 ```
 
@@ -40,6 +42,8 @@ dependencies {
 每条消息的业务正文最多 8 KiB，每个会话最多 32 个待完成请求。请求时限为 5 秒，由服务端定时检查，因此失败回调可稍晚执行。需要正文为空时传 `new byte[0]`。使用 `whenComplete` 等非阻塞回调，避免在游戏线程上调用 `get()` 或 `join()`。请求处理器适合快速操作。耗时业务可以先回任务编号，异步处理后再通过事件发送结果，发消息及修改 Bukkit 状态前切回主线程。
 
 ## 示例插件
+
+[探险手册示例](../demo/README.md) 可构建为完整插件，演示 GAL 菜单、基岩表单、原版界面及双向事件和请求。 [示例事件协议](../demo/EVENTS.md)
 
 以下示例与 [Fabric 示例](FabricMaster-GAL.md#示例-mod) 配对。Fabric 查询目录并接收通知，Spigot 也会主动查询 Fabric 模组状态。
 
@@ -137,6 +141,8 @@ public final class ExampleGalCatalog extends JavaPlugin {
 
 在 Bukkit 主线程调用 `isClientReady(player)` 可查询 GAL 会话是否已完成握手。发送某项业务事件前，仍通过 `api().canSendEvent(player, action)` 检查对端公布的具体能力。注册接收动作应在业务插件启用时完成。原版玩家用 Bukkit 现有事件和界面完成交互。
 
+服务端玩法插件持有物品、配方、界面状态及资源包配置。Master 的客户端适配只提供可复用的任务和能力，按加载器调用 Fabric API、Forge API 或 NeoForge API。可选集成如 JEI 按客户端实际能力启用。新增 HUD、物品目录或 JEI 功能时，应由玩法插件发送数据，并由通用客户端处理器执行。玩法专用处理器、贴图和规则属于玩法工程。
+
 `showMenu(player, menu, onResult, nativeMenu)` 在增强界面无法派发时同步打开调用方的原版界面。派发成功后由 `onResult` 接收选择或关闭结果。业务插件应在两条路径调用同一套任务、商店或机器逻辑。
 
 例如，一个任务插件可以让两个界面共用领取入口。
@@ -158,7 +164,7 @@ gal.showMenu(player, menu, index -> {
 
 使用 JDK 25 构建。服务端构建脚本的 `-JavaRelease 8` 生成 Java 8 字节码，`-JavaRelease 25` 生成带 `-java25` 文件名的 Java 25 字节码。每个 Bukkit 或 Bungee 进程只安装其中一份，并使用该核心要求的 Java。Java 字节码兼容范围与游戏协议覆盖范围需要分别验证。
 
-`python crossplay/fabric/build-universal.py --gradle <Gradle 9.8 可执行路径>` 生成一份 Fabric JAR。启动时选取当前游戏的适配器。Fabric Loader 和适配游戏版本的 Fabric API 由客户端提供。26.4 正式版的声明暂复用 26.4-rc-1 的适配，正式客户端发布后仍需验证。26.2 与 26.3 的专用 JAR 可用 Gradle 的 `-PminecraftTarget` 各自构建。
+`python crossplay/fabric/build-universal.py --gradle <Gradle 9.8 可执行路径> --sdk-adapter <Fabric 26.3 通用 SDK 适配器 JAR>` 生成一份 Fabric JAR。启动时选取当前游戏的适配器。Fabric Loader 和适配游戏版本的 Fabric API 由客户端提供。26.4 正式版的声明暂复用 26.4-rc-1 的适配，正式客户端发布后仍需验证。26.2 与 26.3 的专用 JAR 可用 Gradle 的 `-PminecraftTarget` 各自构建。
 
 SpigotMaster 和 BungeeMaster 各自的 `config.yml` 支持 `master.enabled` 和 `master.port`。启用后，有 `mastergal.status` 权限的管理员可执行 `/mastergalstatus`，通过回环地址查询 C++ Master 的 `/readyz`。真实实例的端口以部署为准。代理控制台运行命令检查代理端，Bukkit 控制台运行命令检查游戏端。
 

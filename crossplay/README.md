@@ -1,13 +1,17 @@
-# SpigotMaster-GAL、BungeeMaster-GAL 与 FabricMaster-GAL
+# Crossplay · MasterGAL 跨端开发
 
-三个 Minecraft 组件可从 MCQQBridge 分别构建，与 C++ `luo-master` 独立。Spigot 插件与 Fabric Mod 可以注册各自接收的事件和请求、查询对端能力，并双向收发。兼容客户端可接收服务端驱动的 Fabric 自定义菜单；基岩玩家通过代理上的 Floodgate 表单接入。菜单只传回按钮编号，商品操作始终由服务端插件执行。
+从 [开发指南与能力矩阵](docs/ClientContent.md) 开始。服务端只安装 Spigot 插件。Java 玩家按自己的加载器选择一份 Master。玩法资源由服务器资源包提供，基岩版使用 Geyser 和 Floodgate。
+
+- [Spigot 玩法示例](demo/README.md) · [月面与供氧](../spigotmod/dimensions/README.md) · [饮水](../spigotmod/GALThirst/README.md)
+- [NeoForgeMaster](neoforge/README.md) · [ForgeMaster](../CONTRACT.md)
 
 ## 开发者文档
 
 - [SpigotMaster-GAL](docs/SpigotMaster-GAL.md)
+- [探险手册示例与开发步骤](demo/README.md) · [示例事件协议](demo/EVENTS.md)
 - [BungeeMaster-GAL](docs/BungeeMaster-GAL.md)
 - [FabricMaster-GAL](docs/FabricMaster-GAL.md)
-- [ForgeMaster（1.12.2）](../CONTRACT.md)
+- [ForgeMaster 版本与构建](../CONTRACT.md)
 - [BedrockPack](docs/BedrockPack.md)
 - [界面映射与验收](docs/MenuMapping.md)
 - [SpigotMaster 事件迁移矩阵](docs/EventCompatibility.md)
@@ -33,6 +37,8 @@
 
 ## 构建与安装
 
+下方 Gradle 命令只编译单版 Fabric 通信层。打包通用组件与生成可选 API 索引请按[完整构建说明](docs/ClientContent.md#构建与测试)。
+
 从本目录使用 JDK 25、Gradle 9.8 和 Python 3 构建。服务端插件默认编译为 Java 8 字节码，可用 `-JavaRelease 25` 构建 Java 25 专用包。
 
 ```powershell
@@ -48,12 +54,11 @@ python bedrock/build-pack.py
 
 源码和构建脚本保留在 `crossplay/`，现有 JAR 文件名、Bukkit/Bungee 加载名、Fabric 模组 ID、Java 包名、命令、协议通道和配置路径可继续使用。三个带连字符的名称用于文档、构建组件选项和产品展示。
 
-- 表单部署使用配套的 BungeeMaster-GAL 0.3.3 与 SpigotMaster-GAL 0.4.1。
+- 表单部署使用配套的 BungeeMaster-GAL 0.3.3 与 SpigotMaster-GAL 0.4.5。
 - `build/BungeeMasterGAL-0.3.3.jar` 放到 `proxy/plugins/`。
-- `build/SpigotMasterGAL-0.4.1.jar` 放到需要接入的 Spigot 后端的 `plugins/`。
+- `build/SpigotMasterGAL-0.4.5.jar` 放到需要接入的 Spigot 后端的 `plugins/`。
 - 当本地 BedWars1058 21.11.2 构建依赖存在时，脚本也生成 `build/MasterGALMenus-0.4.0.jar`。它是可选适配器，不属于 MasterGAL 核心。
-- 将 `fabric/build/libs/FabricMasterGAL-0.4.1-universal.jar` 和对应版本的 Fabric API 放到客户端 `mods/`，并移除旧版 FabricMasterGAL。
-- 换服后，FabricMasterGAL 会在已完成过 GAL 握手的同一条代理连接上重新协商，GalVoice 0.2.0 可继续使用。第一人称剑格挡动作需要当前后端公布格挡能力并确认状态。
+- `fabric/build/libs/FabricMasterGAL-0.4.7-universal.jar` 与对应的 Fabric API 一起放到客户端 `mods/`。
 - `build/MasterGAL.mcpack` 放到 `proxy/plugins/Geyser-BungeeCord/packs/`。Geyser 会在基岩玩家连接时下发，更新资源包内容时提升清单版本。
 
 ## Spigot 与 Fabric 扩展 API

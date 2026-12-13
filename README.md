@@ -8,7 +8,7 @@ QQ 官方机器人与 Minecraft 群服互通框架。Java 包与构建 Group ID 
 - `plugin`：BungeeCord 代理插件 MCQQBridge；聊天需要 BungeeChat，基岩关联需要 Floodgate。
 - `spigot`：Spigot 1.12.2+ 子服插件 MCQQSpigot；保留 `/said`，支持按群注册命令，提供异步存取接口。
 - `fabric`：可选图片客户端，[通用 Fabric 源码与构建说明](fabric/universal/README.md)；26.2、26.3 为重点支持版本，旧版为 legacy support。另有 [Forge 1.12.2 客户端](multiloader/forge112/README.md) 和 [Forge／NeoForge 26.x 实验版本](multiloader/README.md)。
-- [SpigotMaster-GAL、BungeeMaster-GAL、FabricMaster-GAL](crossplay/README.md) 提供 Minecraft 跨端事件、请求与界面能力，各组件可独立构建和安装。
+- [Crossplay · Spigot、BungeeCord、Fabric、Forge、NeoForge](crossplay/README.md) 提供 Minecraft 跨端事件、请求与界面能力，各组件可独立构建和安装。
 
 ## 源码目录
 
@@ -18,8 +18,9 @@ QQ 官方机器人与 Minecraft 群服互通框架。Java 包与构建 Group ID 
 | `plugin/`、`spigot/` | QQ 桥的 BungeeCord 和 Spigot 插件 |
 | `fabric/`、`multiloader/` | QQ 桥客户端及各加载器的构建工程 |
 | `floodgate/` | Floodgate 账号关联集成 |
+| [Crossplay 开发指南](crossplay/docs/ClientContent.md) | 通信、客户端 SDK、跨端回退及[示例](crossplay/demo/README.md) |
 | `crossplay/common/` | MasterGAL 共享协议、能力协商和协议测试 |
-| `crossplay/{bungee,spigot,fabric,menus,bedrock}/` | Minecraft 插件、Mod、菜单适配器与资源包源码 |
+| `crossplay/{bungee,spigot,fabric,forge,neoforge,menus,bedrock}/` | Minecraft 插件、Mod、菜单适配器与资源包源码 |
 | `docs/`、`deploy/` | 运维说明与部署脚本 |
 
 ## QQ 桥快速启动
