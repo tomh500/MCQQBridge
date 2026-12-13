@@ -27,6 +27,21 @@ public final class GalEventApi<Peer> {
         return api.canSendEvent(peer, action) && api.sendEvent(peer, action, GalEventData.encode(data));
     }
 
+    public void listenForFunction(String namespace, String system, String function,
+            java.util.function.BiFunction<Peer, Map<String, Object>, Map<String, Object>> handler) {
+        Objects.requireNonNull(handler);
+        api.onRequest(action(namespace, system, function), (peer, bytes) -> {
+            Map<String, Object> result = handler.apply(peer, GalEventData.decode(bytes));
+            return result == null ? null : GalEventData.encode(result);
+        });
+    }
+
+    public java.util.concurrent.CompletableFuture<Map<String, Object>> callFunction(
+            Peer peer, String namespace, String system, String function, Map<String, Object> args) {
+        return api.request(peer, action(namespace, system, function),
+                GalEventData.encode(args)).thenApply(GalEventData::decode);
+    }
+
     private static String action(String namespace, String system, String event) {
         String action = "galevent:" + segment(namespace) + "/" + segment(system) + "/" + segment(event);
         if (!GalPacket.validAction(action)) {

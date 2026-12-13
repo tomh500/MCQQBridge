@@ -15,7 +15,7 @@ BUILD = ROOT / "build"
 COMMON = ROOT.parent / "common/src/main/java"
 PACKAGE = "top/luotiany1/mcqq/crossplay/"
 REPO = ROOT.parent.parent
-VERSION = "0.4.1"
+VERSION = "0.4.7"
 LOADER_VERSION = "0.19.5"
 LOADER_SHA256 = "93044e4dd46de5d8136701292f05e868da096d2c9fddb4793e4fdbcc63efc695"
 
@@ -84,7 +84,41 @@ def loader_versions(version):
     return list(dict.fromkeys((version, normalized)))
 
 
-def package(targets, gradle, offline):
+def sdk_entries(adapters):
+    result = {}
+    for game, path, suffix in (("26.2", adapters[0], "_262"), ("26.3", adapters[1], "")):
+        with zipfile.ZipFile(path) as archive:
+            sdk = json.loads(archive.read("fabric.mod.json"))
+        if sdk["id"] != "mastergal_clientsdk_fabric" + suffix or sdk["depends"]["minecraft"] != "=" + game:
+            raise ValueError(f"Invalid client adapter {path}")
+        result[f"META-INF/jars/mastergal-client-sdk-fabric-{game}.jar"] = path.read_bytes()
+    return result
+
+
+def package(targets, gradle, offline, sdk_adapters, transport=None):
+    sdks = sdk_entries(sdk_adapters)
+    if transport:
+        # Only the SDK changed. Pin the audited full transport by digest before reusing its classes.
+        if hashlib.sha256(transport.read_bytes()).hexdigest() != "62c901c3a5513615fd397bd9c744d67d2937d0ad0b226a47ef66a1887045cd38":
+            raise ValueError("Unrecognized transport baseline")
+        output = BUILD / "libs" / f"FabricMasterGAL-{VERSION}-universal.jar"
+        output.parent.mkdir(exist_ok=True, parents=True)
+        with tempfile.TemporaryDirectory(dir=BUILD) as stage:
+            subprocess.run(["javac", "--release", "17", "-proc:none", "-cp", str(transport), "-d", stage,
+                            str(COMMON / PACKAGE / "GalEventApi.java")], check=True)
+            rpc = (Path(stage) / PACKAGE / "GalEventApi.class").read_bytes()
+        with zipfile.ZipFile(transport) as old, zipfile.ZipFile(output, "w") as jar:
+            metadata = json.loads(old.read("fabric.mod.json"))
+            metadata["version"] = VERSION
+            metadata["jars"] = [{"file": name} for name in sdks]
+            for info in old.infolist():
+                if info.filename not in sdks and info.filename != "fabric.mod.json":
+                    jar.writestr(info, rpc if info.filename == PACKAGE + "GalEventApi.class" else old.read(info))
+            jar.writestr(zipfile.ZipInfo("fabric.mod.json"), json.dumps(metadata, indent=2) + "\n")
+            for name, data in sdks.items():
+                jar.writestr(zipfile.ZipInfo(name), data, compress_type=zipfile.ZIP_STORED)
+        print(output)
+        return
     BUILD.mkdir(exist_ok=True)
     index = {}
     adapters = {}
@@ -139,6 +173,7 @@ def package(targets, gradle, offline):
         metadata["depends"]["fabricloader"] = f">={LOADER_VERSION}"
         # Fabric checks the union; only the adapter for the running game is loaded.
         metadata["depends"]["minecraft"] = [f"={version}" for version in index]
+        metadata.setdefault("jars", []).extend({"file": name} for name in sdks)
         output = BUILD / "libs" / f"FabricMasterGAL-{VERSION}-universal.jar"
         output.parent.mkdir(exist_ok=True)
         temporary = Path(folder) / output.name
@@ -157,6 +192,8 @@ def package(targets, gradle, offline):
                 jar.writestr(zipfile.ZipInfo(name), (REPO / name).read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
             jar.writestr(zipfile.ZipInfo("fabric.mod.json"), json.dumps(metadata, indent=2) + "\n",
                          compress_type=zipfile.ZIP_DEFLATED)
+            for name, data in sdks.items():
+                jar.writestr(zipfile.ZipInfo(name), data, compress_type=zipfile.ZIP_STORED)
             jar.writestr(zipfile.ZipInfo("mastergal-clients.properties"), "".join(
                 f"{version}={name}\n" for version, name in index.items()
             ), compress_type=zipfile.ZIP_DEFLATED)
@@ -169,5 +206,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gradle", default="gradle", help="Gradle executable or wrapper")
     parser.add_argument("--offline", action="store_true", help="Only use Gradle's existing dependency cache")
+    parser.add_argument("--sdk-adapter", nargs=2, type=Path, required=True, help="26.2 and 26.3 adapters, in order")
+    parser.add_argument("--transport", type=Path, help="Reuse verified 0.4.5 unchanged transports")
     args = parser.parse_args()
-    package(json.loads((ROOT / "versions.json").read_text()), args.gradle, args.offline)
+    package(json.loads((ROOT / "versions.json").read_text()), args.gradle, args.offline, args.sdk_adapter, args.transport)

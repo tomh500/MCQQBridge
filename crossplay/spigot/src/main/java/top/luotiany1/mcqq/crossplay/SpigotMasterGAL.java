@@ -43,6 +43,14 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        boolean enabled = getConfig().getBoolean("client-sdk.enabled", false);
+        sdk.setEnabled(enabled);
+        items.setCreativeSync(enabled);
+        if (!enabled) gal.filterOutbound(action -> !GalSdk.extensionAction(action));
+        getCommand("galgive").setExecutor(items);
+        getServer().getPluginManager().registerEvents(items, this);
+        getServer().getPluginManager().registerEvents(entities, this);
+        getLogger().info("Client SDK extensions " + (enabled ? "enabled" : "disabled"));
         if (getConfig().getBoolean("master.enabled")) {
             try {
                 controlMaster = new ControlMaster(getConfig().getInt("master.port", 18776));
@@ -76,6 +84,25 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
         menus.clear();
         getServer().getOnlinePlayers().forEach(gal::close);
     }
+
+    private final GalSdk sdk = new GalSdk(this);
+    public GalSdk sdk() { return sdk; }
+
+    private final GalEntities entities = new GalEntities();
+    public GalEntities entities() { return entities; }
+
+    private final GalItems items = new GalItems();
+
+    public GalItems items() { return items; }
+
+    private final GalContent<Player> content = new GalContent<>(gal);
+
+    /** Per-peer capability checks for server-authored catalogs and HUDs. */
+    public GalContent<Player> content() {
+        return content;
+    }
+
+    public GalEventApi<Player> events() { return events; }
 
     public GalApi<Player> api() {
         return gal;
@@ -274,6 +301,7 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
     public void onPlayerQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
         gal.close(player);
+        sdk.forget(player);
         bedrockPlayers.remove(player.getUniqueId());
         discardMenus(player.getUniqueId());
     }
@@ -317,12 +345,18 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
             return false;
         }
         Player player = (Player) sender;
+        if (command.getName().equals("mastergalsdk")) {
+            sdk.refresh(player).thenAccept(profile -> {
+                if (player.isOnline()) player.sendMessage("MasterGAL " + profile);
+            });
+            return true;
+        }
         if (command.getName().equals("mastergalclient")) {
             gal.request(player, "mastergal:client_info", new byte[0]).whenComplete((version, failure) -> {
                 if (player.isOnline()) {
                     player.sendMessage(failure == null
-                            ? "Fabric 响应版本：" + new String(version, StandardCharsets.UTF_8)
-                            : "当前连接未返回 Fabric 客户端版本。");
+                            ? "客户端响应版本：" + new String(version, StandardCharsets.UTF_8)
+                            : "当前连接未返回客户端版本。");
                 }
             });
             return true;

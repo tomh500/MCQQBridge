@@ -1,0 +1,16 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="Apache-2.0"
+
+[[mods]]
+modId="neoforgemaster"
+version="${version}"
+displayName="NeoForgeMaster"
+description="Master-GAL client for SpigotMasterGAL and BungeeMasterGAL"
+
+[[dependencies.neoforgemaster]]
+modId="minecraft"
+type="required"
+versionRange="[26.2],[26.3]"
+ordering="NONE"
+side="CLIENT"

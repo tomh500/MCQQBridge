@@ -32,8 +32,7 @@ public final class FabricMasterGAL implements MasterClient {
     private static final long TIMEOUT = TimeUnit.SECONDS.toNanos(6);
     private static final GalEndpoint<Minecraft> GAL = new GalEndpoint<>(true,
             (client, bytes) -> sendGal(bytes),
-            failure -> LoggerFactory.getLogger("FabricMasterGAL")
-                    .warn("MasterGAL handler failed: {}", failure.getClass().getSimpleName()));
+            failure -> LoggerFactory.getLogger("FabricMasterGAL").warn("MasterGAL handler failed", failure));
     private static final GalEventApi<Minecraft> EVENTS = new GalEventApi<>(GAL);
     private int nextId;
     private long nextHello;
@@ -77,6 +76,7 @@ public final class FabricMasterGAL implements MasterClient {
             }
         });
         GAL.onEvent("mastergal:menu_open", this::openMenu);
+        GAL.onRequest("mastergal:menu_render_version", (client, payload) -> payload.length == 0 ? new byte[] {2} : null);
         swordGuard.register();
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
             dispatcher.register(LiteralArgumentBuilder.<FabricClientCommandSource>literal("crossplayprobe")
@@ -107,7 +107,7 @@ public final class FabricMasterGAL implements MasterClient {
             if (client.player != null && play && !GAL.isReady(client)
                     && (nextHello == 0 || now - nextHello >= 0)
                     // Reconfiguration can clear Fabric's Play advertisement on the same proxy socket.
-                    && (canSendGal() || handler.getConnection() == negotiatedConnection)) {
+                    && (canSendGal() || handler.getConnection() == negotiatedConnection || isLocalDevelopmentConnection(handler.getConnection()))) {
                 nextHello = now + TimeUnit.SECONDS.toNanos(2);
                 GAL.begin(client);
             }
@@ -119,13 +119,19 @@ public final class FabricMasterGAL implements MasterClient {
         });
     }
 
+    private static boolean isLocalDevelopmentConnection(Connection connection) {
+        // The loopback Bungee route can lose channel advertisement across its mixed-version backends.
+        return connection.getRemoteAddress() instanceof java.net.InetSocketAddress address
+                && address.getAddress() != null && address.getAddress().isLoopbackAddress();
+    }
+
     private void resetSession(Minecraft client) {
         swordGuard.reset();
         pending = null;
         nextHello = 0;
         GAL.close(client);
         if (client.gui.screen() instanceof GalMenuScreen) {
-            client.setScreenAndShow(null);
+            client.gui.setScreen(null);
         }
     }
 
@@ -134,7 +140,8 @@ public final class FabricMasterGAL implements MasterClient {
         if (frame == null || frame.menu == null) {
             return;
         }
-        client.setScreenAndShow(new GalMenuScreen(client, frame.id, frame.menu));
+        // Draw the menu during the ordinary frame instead of forcing a render inside the network callback.
+        client.gui.setScreen(new GalMenuScreen(client, frame.id, frame.menu));
     }
 
     private int sendEvent(FabricClientCommandSource source) {
@@ -241,7 +248,7 @@ public final class FabricMasterGAL implements MasterClient {
 
         private void choose(int result) {
             reply(result);
-            client.setScreenAndShow(null);
+            client.gui.setScreen(null);
         }
 
         private void reply(int result) {

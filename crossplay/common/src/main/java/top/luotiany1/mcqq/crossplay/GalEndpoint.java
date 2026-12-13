@@ -35,6 +35,11 @@ final class GalEndpoint<P> implements GalApi<P> {
     private final Set<P> negotiating = new HashSet<>();
     private final List<Consumer<P>> ready = new ArrayList<>();
     private int nextId;
+    private java.util.function.Predicate<String> outbound = action -> true;
+
+    void filterOutbound(java.util.function.Predicate<String> filter) {
+        outbound = Objects.requireNonNull(filter);
+    }
 
     GalEndpoint(boolean client, BiConsumer<P, byte[]> transport, Consumer<RuntimeException> onHandlerError) {
         this.client = client;
@@ -81,7 +86,7 @@ final class GalEndpoint<P> implements GalApi<P> {
 
     private boolean supports(P peer, String action, int capability) {
         Session session = peers.get(peer);
-        return session != null && (session.capabilities.getOrDefault(action, 0) & capability) != 0;
+        return session != null && outbound.test(action) && (session.capabilities.getOrDefault(action, 0) & capability) != 0;
     }
 
     @Override

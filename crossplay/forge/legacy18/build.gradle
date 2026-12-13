@@ -1,0 +1,105 @@
+buildscript {
+    repositories {
+        maven { url = 'https://maven.minecraftforge.net/' }
+        maven { url = 'https://repo.maven.apache.org/maven2/' }
+    }
+    dependencies { classpath 'net.minecraftforge.gradle:ForgeGradle:2.1-SNAPSHOT' }
+}
+apply plugin: 'net.minecraftforge.gradle.forge'
+
+group = 'top.luotiany1'
+version = '0.3.5'
+def game = project.hasProperty('minecraftTarget') ? project.property('minecraftTarget') : '1.8.9'
+def targets = [
+    '1.8':   [forge: '1.8-11.14.4.1577',       mappings: 'stable_18', implementation: '18'],
+    '1.8.8': [forge: '1.8.8-11.15.0.1655',     mappings: 'stable_20', implementation: '188'],
+    '1.8.9': [forge: '1.8.9-11.15.1.2318-1.8.9', mappings: 'stable_20', implementation: '189']
+]
+if (!targets.containsKey(game)) {
+    throw new GradleException("Unsupported Minecraft target: ${game}")
+}
+def target = targets[game]
+archivesBaseName = "ForgeMaster-${game}"
+buildDir = file("build/${game}")
+sourceCompatibility = targetCompatibility = '1.8'
+
+minecraft {
+    version = target.forge
+    mappings = target.mappings
+    runDir = 'run'
+    makeObfSourceJar = false
+}
+repositories {
+    maven { url = 'https://maven.minecraftforge.net/' }
+    maven { url = 'https://repo.maven.apache.org/maven2/' }
+}
+sourceSets.main.java {
+    srcDir '../../common/src/main/java'
+    exclude '**/BedrockForm.java', '**/SwordGuardSession.java'
+}
+tasks.withType(JavaCompile) { options.encoding = 'UTF-8' }
+jar { from '../../../LICENSE', '../../../NOTICE' }
+
+def packagePath = 'top/luotiany1/mcqq/crossplay'
+def generated = file("$buildDir/generated/legacy18")
+def sharedSources = ['ForgeClient.java', 'ForgeLegacyClient.java', 'ForgeMasterMenu.java']
+def clientName = 'ForgeLegacy' + target.implementation
+def menuName = 'ForgeMenu' + target.implementation
+def sourceRoot = "src/main/java/${packagePath}"
+tasks.processResources {
+    inputs.property 'minecraftTarget', game
+    inputs.property 'modVersion', project.version
+    filesMatching('mcmod.info') { expand(minecraftTarget: game, version: project.version) }
+}
+task generateLegacy18 {
+    def sources = sharedSources.collect { file("../src/main/java/${packagePath}/${it}") } + file("${sourceRoot}/ForgeMaster.java")
+    inputs.property 'minecraftTarget', game
+    inputs.files sources
+    inputs.file project.buildFile
+    outputs.dir generated
+    doLast {
+        def destination = new File(generated, packagePath)
+        destination.mkdirs()
+        sources.each { source ->
+            def lines = source.readLines('UTF-8').collect { line ->
+                if (line.contains('swordGuard') || line == 'import net.minecraft.server.MinecraftServer;') {
+                    return null
+                }
+                if (game == '1.8' && line.trim() == 'public String getName() {') {
+                    return '''        public int compareTo(Object other) {
+            return getCommandName().compareTo(((net.minecraft.command.ICommand) other).getCommandName());
+        }
+
+        @Override
+        public String getCommandName() {'''
+                }
+                return line.replace('ForgeLegacyClient', clientName)
+                        .replace('ForgeMasterMenu', menuName)
+                        .replace('CPacketCustomPayload', 'C17PacketCustomPayload')
+                        .replace('TextComponentString', 'ChatComponentText')
+                        .replace('net.minecraft.util.text.ChatComponentText', 'net.minecraft.util.ChatComponentText')
+                        .replace('net.minecraftforge.common.MinecraftForge;', 'net.minecraftforge.fml.common.FMLCommonHandler;')
+                        .replace('MinecraftForge.EVENT_BUS.register(this)', 'FMLCommonHandler.instance().bus().register(this)')
+                        .replace('event.getSide()', 'event.side')
+                        .replace('event.getOperation()', 'event.operation')
+                        .replace('event.getManager()', 'event.manager')
+                        .replace('event.getRegistrations()', 'event.registrations')
+                        .replace('event.getPacket()', 'event.packet')
+                        .replace('client.getConnection()', 'client.getNetHandler()')
+                        .replace('handler.sendPacket(', 'handler.addToSendQueue(')
+                        .replace('client.player', 'client.thePlayer')
+                        .replace('.sendMessage(new ChatComponentText', '.addChatMessage(new ChatComponentText')
+                        .replace('getName()', 'getCommandName()')
+                        .replace('getUsage(ICommandSender', 'getCommandUsage(ICommandSender')
+                        .replace('execute(MinecraftServer server, ICommandSender', 'processCommand(ICommandSender')
+                        .replace('fontRenderer', 'fontRendererObj')
+                        .replace('"1.12.2"', '"' + game + '"')
+                        .replace('[1.8.9]', '[' + game + ']')
+            }.findAll { it != null }
+            def name = source.name.replace('ForgeLegacyClient', clientName).replace('ForgeMasterMenu', menuName)
+            new File(destination, name).setText(lines.join('\n') + '\n', 'UTF-8')
+        }
+    }
+}
+sourceSets.main.java.setSrcDirs([generated, '../../common/src/main/java'])
+compileJava.dependsOn generateLegacy18
