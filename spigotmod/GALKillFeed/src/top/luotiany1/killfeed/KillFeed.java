@@ -69,9 +69,55 @@ public final class KillFeed extends JavaPlugin implements Listener {
         return LABELS.get(setting(p,mode)) + " · " + LABELS.get(setting(p,display));
     }
 
+    // Player data is authoritative on this server, including changes made while SQL was down.
+    @EventHandler public void join(org.bukkit.event.player.PlayerJoinEvent event) {
+        Player p = event.getPlayer();
+        if (hasPreferences()) Sync.restore(this,p);
+    }
+
+    private boolean hasPreferences() {
+        var master = Bukkit.getPluginManager().getPlugin("SpigotMasterGAL");
+        if (master == null || !master.isEnabled()) return false;
+        try { master.getClass().getMethod("preferences"); return true; }
+        catch (NoSuchMethodException oldVersion) { return false; }
+    }
+
+    private static class Sync {
+        private static GalPreferences store() {
+            return ((SpigotMasterGAL)Bukkit.getPluginManager().getPlugin("SpigotMasterGAL")).preferences();
+        }
+        static void save(KillFeed feed,Player p,NamespacedKey key) {
+            store().put(p.getUniqueId(),"killfeed:" + key.getKey(),OPTIONS.get(feed.setting(p,key)))
+                .exceptionally(error -> {
+                    feed.getLogger().warning("Preference backup unavailable, retained player data");
+                    return null;
+                });
+        }
+        static void restore(KillFeed feed,Player p) {
+            UUID id = p.getUniqueId();
+            for (NamespacedKey key : List.of(feed.mode,feed.display)) {
+                store().get(id,"killfeed:" + key.getKey()).thenAccept(value -> {
+                    if (!feed.isEnabled()) return;
+                    Bukkit.getScheduler().runTask(feed,() -> {
+                        if (Bukkit.getPlayer(id) != p) return;
+                        var data = p.getPersistentDataContainer();
+                        if (data.has(key,PersistentDataType.INTEGER)) {
+                            if (!OPTIONS.get(feed.setting(p,key)).equals(value)) save(feed,p,key);
+                            return;
+                        }
+                        int index = value == null ? -1 : OPTIONS.indexOf(value);
+                        if (index >= 0 && (index < 3) == (key == feed.mode))
+                            data.set(key,PersistentDataType.INTEGER,index);
+                    });
+                });
+            }
+        }
+    }
+
     private void select(Player p,int i) {
         if (!p.isOnline() || i < 0 || i >= OPTIONS.size()) return;
         p.getPersistentDataContainer().set(i < 3 ? mode : display,PersistentDataType.INTEGER,i);
+        if (hasPreferences()) Sync.save(this,p,i < 3 ? mode : display);
         clear(p.getUniqueId());
         p.sendMessage("§a击杀广播 §f" + status(p));
     }
@@ -109,6 +155,23 @@ public final class KillFeed extends JavaPlugin implements Listener {
         return mode == 1 || (mode == 0 && important);
     }
 
+    static boolean validOwner(String id) {
+        if (id == null || id.length() != 36) return false;
+        try { return UUID.fromString(id).toString().equalsIgnoreCase(id); }
+        catch (IllegalArgumentException invalid) { return false; }
+    }
+
+    private boolean ownedPet(LivingEntity victim) {
+        if (victim instanceof Tameable pet) {
+            AnimalTamer owner = pet.getOwner();
+            return owner != null && owner.getUniqueId() != null;
+        }
+        if (!(victim instanceof Fox)) return false;
+        var data = victim.getPersistentDataContainer();
+        return data.getOrDefault(NamespacedKey.fromString("neteasepets:summoned_by_plugin"),PersistentDataType.BYTE,(byte)0) == 1
+            && validOwner(data.get(NamespacedKey.fromString("neteasepets:fox_owner"),PersistentDataType.STRING));
+    }
+
     @EventHandler(priority=EventPriority.MONITOR)
     public void death(EntityDeathEvent event) throws IllegalAccessException {
         LivingEntity victim = event.getEntity();
@@ -116,7 +179,7 @@ public final class KillFeed extends JavaPlugin implements Listener {
         if (killer == null || !global.getBoolean(protect)) return;
         String custom = victim.getCustomName();
         boolean named = custom != null && !custom.isBlank();
-        boolean owned = victim instanceof Tameable pet && pet.getOwner() != null && pet.getOwner().getUniqueId() != null;
+        boolean owned = ownedPet(victim);
         boolean important = victim instanceof Player || named || owned;
         String target = victim instanceof Player ? victim.getName()
             : names.getProperty(victim.getType().getTranslationKey(),victim.getName());

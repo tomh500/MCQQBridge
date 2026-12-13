@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 $workspace = (Resolve-Path -LiteralPath "$PSScriptRoot/../../../..").Path
 $output = (New-Item -ItemType Directory -Path "$PSScriptRoot/../build" -Force).FullName
 if (!$SpigotApi) { $SpigotApi = Join-Path $workspace 'server/survival/bundler/libraries/spigot-api-26.2-R0.1-SNAPSHOT.jar' }
-if (!$MasterJar) { $MasterJar = Join-Path $workspace 'server/survival/plugins/SpigotMasterGAL-0.4.6.jar' }
+if (!$MasterJar) { $MasterJar = Join-Path $workspace 'server/survival/plugins/SpigotMasterGAL-0.4.7.jar' }
 if (!$MultiverseJar) { $MultiverseJar = Join-Path $output 'multiverse-core-5.8.2.jar' }
 
 if (!$GsonJar) { $GsonJar = (Get-ChildItem "$workspace/server/survival/bundler/libraries/gson-*.jar" | Sort-Object Name | Select-Object -Last 1).FullName }

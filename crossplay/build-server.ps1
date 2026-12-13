@@ -34,7 +34,7 @@ $common = @(Get-ChildItem -LiteralPath "$PSScriptRoot/common/src/main/java" -Rec
     Where-Object { $_.Name -ne 'SwordGuardSession.java' } |
     ForEach-Object { $_.FullName })
 $suffix = if ($JavaRelease -eq '25') { '-java25' } else { '' }
-$spigotName = "SpigotMasterGAL-0.4.6$suffix"
+$spigotName = "SpigotMasterGAL-0.4.7$suffix"
 $artifactNames = @{ spigot = $spigotName; bungee = "BungeeMasterGAL-0.3.3$suffix" }
 
 try {
