@@ -8,6 +8,7 @@ import org.bukkit.command.*;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -43,6 +44,14 @@ public final class Hub extends JavaPlugin implements Listener {
     }
 
     @EventHandler public void quit(PlayerQuitEvent e) { tokens.remove(e.getPlayer().getUniqueId()); }
+
+    @EventHandler(priority=EventPriority.HIGH,ignoreCancelled=true)
+    public void bareRequest(PlayerCommandPreprocessEvent event) {
+        String command=event.getMessage().trim();
+        if (!Rules.bareRequest(command) || !enabled("LuoTP") || !connected(event.getPlayer())) return;
+        event.setCancelled(true);
+        request(event.getPlayer(),true,"/tpb".equalsIgnoreCase(command));
+    }
 
     @Override public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
         if (!(sender instanceof Player)) sender.sendMessage("请在游戏中使用 /cd");
@@ -95,6 +104,7 @@ public final class Hub extends JavaPlugin implements Listener {
         if (enabled("BedWars1058")) page.add("起床战争",IRON_SWORD,()->bedwars(p));
         if (enabled("NeteasePets")) page.add("狐狸伙伴",BONE,()->run(p,"NeteasePets","neteasepets:npets menu"));
         if (enabled("GALThirst")) page.add("饮水状态",GLASS_BOTTLE,()->run(p,"GALThirst","galthirst:thirst"));
+        if (touch(p)) page.add(combatLabel(p),DIAMOND_SWORD,()->combatPage(p));
         if (enabled("GALDevice") || enabled("GALKillFeed") || enabled("SpigotMasterGAL"))
             page.add("显示设置",PAPER,()->settings(p));
         page.add("关闭",BARRIER,()->{});
@@ -128,6 +138,30 @@ public final class Hub extends JavaPlugin implements Listener {
         if (device==null || !device.isEnabled() || !enabled("GALTouchCombat")) return false;
         try { return Boolean.TRUE.equals(device.getClass().getMethod("eligible",Player.class).invoke(device,p)); }
         catch (ReflectiveOperationException unsupported) { return false; }
+    }
+
+    private String combatLabel(Player p) {
+        Plugin plugin=Bukkit.getPluginManager().getPlugin("GALTouchCombat");
+        if (plugin!=null && plugin.isEnabled()) {
+            try {
+                Object java=plugin.getClass().getMethod("selectedJava",Player.class).invoke(plugin,p);
+                if (java instanceof Boolean) return "战斗模式 · "+((Boolean)java?"Java":"基岩触屏");
+            } catch (ReflectiveOperationException unavailable) {
+                // Older builds do not expose a mode getter.
+            }
+        }
+        return "战斗模式";
+    }
+
+    private void combatPage(Player p) {
+        if (!touch(p)) {
+            p.sendMessage("§e当前输入设备不支持触屏战斗切换。");
+            return;
+        }
+        Page page=new Page(combatLabel(p),"选择近战模式，切换输入设备后将重新检查资格");
+        page.add("Java 战斗",IRON_SWORD,()->combat(p,"java"))
+            .add("触屏战斗",DIAMOND_SWORD,()->combat(p,"bedrock"));
+        show(p,page.back(()->home(p)));
     }
 
     private void combat(Player p,String mode) {

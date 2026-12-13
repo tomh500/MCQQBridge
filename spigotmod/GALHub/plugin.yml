@@ -1,6 +1,6 @@
 name: GALHub
 main: top.luotiany1.galhub.Hub
-version: 0.1.1
+version: 0.1.2
 api-version: '1.13'
 softdepend: [SpigotMasterGAL, GALInput, GALDevice, GALTouchCombat, Essentials, EssentialsSpawn, LuoTP, GALKillFeed, NeteasePets, GALThirst, BedWars1058, Minigames]
 commands:

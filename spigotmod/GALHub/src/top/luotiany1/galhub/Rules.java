@@ -6,6 +6,10 @@ final class Rules {
     static final int PAGE_SIZE = 10;
     static final int BODY_LIMIT = 180;
 
+    static boolean bareRequest(String command) {
+        return "/tpa".equalsIgnoreCase(command.trim()) || "/tpb".equalsIgnoreCase(command.trim());
+    }
+
     static String texture(String label, String material) {
         return "textures/ui/galhub/" + icon(label, material) + ".png";
     }
@@ -13,6 +17,7 @@ final class Rules {
     // Menu labels are constants, except for validated usernames on PAPER buttons.
     // Never interpolate user-provided text into resource paths.
     private static String icon(String label, String material) {
+        if (label.equals("战斗模式") || label.startsWith("战斗模式 · ")) return "combat";
         switch (label) {
             case "切换服务器": case "生存服": return "server";
             case "大厅": case "回家": case "设置家": case "返回出生点": return "home";

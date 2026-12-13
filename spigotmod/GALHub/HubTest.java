@@ -4,6 +4,10 @@ import java.util.*;
 
 public final class HubTest {
     public static void main(String[] ignored) {
+        assert Rules.bareRequest("/tpa") && Rules.bareRequest("/TPB   ");
+        assert !Rules.bareRequest("/tpa Player") && !Rules.bareRequest("/tpab agree")
+            && !Rules.bareRequest("/other:tpb") && !Rules.bareRequest("/tpaccept");
+        assert Rules.texture("战斗模式 · 基岩触屏","DIAMOND_SWORD").endsWith("/combat.png");
         assert Rules.lastPage(0)==0 && Rules.lastPage(10)==0 && Rules.lastPage(11)==1;
         assert Rules.lastPage(21)==2 && Rules.lastPage(30)==2;
         for (String name:Arrays.asList("A","Alex_333",".Bedrock_Player","Steve-123"))
