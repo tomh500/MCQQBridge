@@ -1,0 +1,13 @@
+name: GALExpeditionDemo
+main: top.luotiany1.galdemo.ExpeditionDemo
+version: '1.1.0'
+depend: [SpigotMasterGAL]
+description: SpigotMasterGAL expedition guide and API demo
+commands:
+  galdemo:
+    description: Open the expedition guide or inspect the active transport
+    usage: /galdemo [inspect]
+permissions:
+  galdemo.use:
+    description: Use the demonstration guide and events
+    default: true
