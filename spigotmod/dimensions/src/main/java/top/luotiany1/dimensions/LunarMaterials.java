@@ -1,0 +1,559 @@
+package top.luotiany1.dimensions;
+
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
+import org.bukkit.GameMode;
+import org.bukkit.Keyed;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.block.Block;
+import org.bukkit.block.Crafter;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockDropItemEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.block.BlockPistonExtendEvent;
+import org.bukkit.event.block.BlockPistonRetractEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.block.CrafterCraftEvent;
+import org.bukkit.event.entity.EntityChangeBlockEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.inventory.CraftItemEvent;
+import org.bukkit.event.inventory.PrepareItemCraftEvent;
+import org.bukkit.event.world.ChunkPopulateEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.Recipe;
+import org.bukkit.inventory.RecipeChoice;
+import org.bukkit.inventory.ShapelessRecipe;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/** Server-side identities for lunar blocks and items carried by vanilla materials. */
+final class LunarMaterials implements Listener {
+    enum Mineral {
+        COPPER(1, Material.COPPER_ORE, Material.RAW_COPPER, "月面铜矿", "月面粗铜", "lunar_copper_sample"),
+        TIN(2, Material.DEEPSLATE_IRON_ORE, Material.RAW_IRON, "月面锡矿", "月面粗锡", "lunar_tin_sample"),
+        CRYSTAL(3, Material.DEEPSLATE_LAPIS_ORE, Material.AMETHYST_SHARD, "辉月晶矿", "辉月晶屑", "lunar_crystal_shard");
+
+        private final int id;
+        private final Material carrier;
+        private final Material sampleCarrier;
+        private final String oreName;
+        private final String sampleName;
+        private final String sampleModel;
+
+        Mineral(int id, Material carrier, Material sampleCarrier, String oreName, String sampleName, String sampleModel) {
+            this.id = id;
+            this.carrier = carrier;
+            this.sampleCarrier = sampleCarrier;
+            this.oreName = oreName;
+            this.sampleName = sampleName;
+            this.sampleModel = sampleModel;
+        }
+
+        Material carrier() {
+            return carrier;
+        }
+    }
+
+    private static final int LAMP_ID = 4;
+    private static final int ROCK_ID = 5;
+    static final Material LAMP = Material.PEARLESCENT_FROGLIGHT;
+    private static final String LAMP_NAME = "月面勘测灯";
+    private static final int ID_BITS = 3;
+    private static final int ID_MASK = (1 << ID_BITS) - 1;
+
+    private final JavaPlugin plugin;
+    private final NamespacedKey blockKey;
+    private final NamespacedKey itemKey;
+    private final NamespacedKey lampRecipeKey;
+    private final java.util.Map<NamespacedKey, List<ItemStack>> inputs = new java.util.LinkedHashMap<>();
+    private final boolean packEnabled;
+
+    LunarMaterials(JavaPlugin plugin, boolean packEnabled) {
+        this.plugin = plugin;
+        this.packEnabled = packEnabled;
+        blockKey = new NamespacedKey(plugin, "lunar_blocks_v1");
+        itemKey = new NamespacedKey(plugin, "lunar_material");
+        lampRecipeKey = new NamespacedKey(plugin, "survey_lamp");
+    }
+
+    void register() {
+        var recipe = new ShapelessRecipe(lampRecipeKey, lampItem());
+        for (Mineral mineral : Mineral.values()) {
+            recipe.addIngredient(new RecipeChoice.ExactChoice(sampleItem(mineral)));
+        }
+        if (!Bukkit.addRecipe(recipe)) {
+            throw new IllegalStateException("Cannot register " + lampRecipeKey);
+        }
+        inputs.put(lampRecipeKey, Arrays.stream(Mineral.values()).map(this::sampleItem).toList());
+        for (Part part : Part.values()) {
+            var key = new NamespacedKey(plugin, part.id());
+            var crafting = new ShapelessRecipe(key, partItem(part));
+            List<ItemStack> ingredients = new java.util.ArrayList<>();
+            for (String ingredient : part.recipe.split(" ")) {
+                ItemStack stack = ingredient.startsWith("#") ? item(ingredient.substring(1), 1)
+                        : new ItemStack(Material.valueOf(ingredient));
+                ingredients.add(java.util.Objects.requireNonNull(stack, ingredient));
+                crafting.addIngredient(new RecipeChoice.ExactChoice(stack));
+            }
+            if (!Bukkit.addRecipe(crafting)) throw new IllegalStateException("Cannot register " + key);
+            inputs.put(key, List.copyOf(ingredients));
+        }
+        Bukkit.getPluginManager().registerEvents(this, plugin);
+    }
+
+    void unregister() {
+        HandlerList.unregisterAll(this);
+        inputs.keySet().forEach(Bukkit::removeRecipe);
+        inputs.clear();
+    }
+
+    @EventHandler
+    public void onChunkPopulate(ChunkPopulateEvent event) {
+        Chunk chunk = event.getChunk();
+        if (!(chunk.getWorld().getGenerator() instanceof LunarGenerator)) {
+            if (chunk.getWorld().getName().equals(plugin.getConfig().getString("prospecting.world-name", ""))) {
+                populateOverworldOre(chunk);
+            }
+            return;
+        }
+        Map<Integer, Integer> positions = new HashMap<>();
+        for (int marker : readMarkers(chunk)) {
+            positions.put(marker >> ID_BITS, marker);
+        }
+        LunarGenerator.MineralVisitor mark = (localX, y, localZ, mineral) -> {
+            if (chunk.getBlock(localX, y, localZ).getType() == mineral.carrier()) {
+                int position = position(localX, y, localZ);
+                positions.put(position, encode(position, mineral.id));
+            }
+        };
+        long seed = chunk.getWorld().getSeed();
+        LunarGenerator.visitNaturalMinerals(seed, chunk.getX(), chunk.getZ(), mark);
+        LunarGenerator.visitExposedMinerals(chunk.getWorld().getName(), seed, chunk.getX(), chunk.getZ(), mark);
+        writeMarkers(chunk, positions.values().stream().mapToInt(Integer::intValue).toArray());
+    }
+
+    private void populateOverworldOre(Chunk chunk) {
+        long seed = chunk.getWorld().getSeed() ^ (chunk.getX() * 341873128712L) ^ (chunk.getZ() * 132897987541L);
+        var random = new java.util.SplittableRandom(seed);
+        if (random.nextInt(4) != 0) {
+            return;
+        }
+        int x = random.nextInt(3, 13);
+        int y = random.nextInt(-38, -10);
+        int z = random.nextInt(3, 13);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (Math.abs(dx) + Math.abs(dz) > 1) {
+                    continue;
+                }
+                Block block = chunk.getBlock(x + dx, y, z + dz);
+                if (block.getType() == Material.DEEPSLATE) {
+                    block.setType(Mineral.TIN.carrier(), false);
+                    setMarker(block, Mineral.TIN.id);
+                }
+            }
+        }
+    }
+
+    List<Block> markedTin(Chunk chunk) {
+        return Arrays.stream(readMarkers(chunk)).filter(marker -> (marker & ID_MASK) == Mineral.TIN.id)
+                .mapToObj(marker -> {
+                    int position = marker >> ID_BITS;
+                    return chunk.getBlock(position & 15, position >> 8, (position >> 4) & 15);
+                }).filter(block -> block.getType() == Mineral.TIN.carrier()).toList();
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPlace(BlockPlaceEvent event) {
+        Block block = event.getBlockPlaced();
+        int carrierId = carrierId(block.getType());
+        if (carrierId == 0 || !event.canBuild()) {
+            return;
+        }
+        int itemId = itemId(event.getItemInHand());
+        if (carrierId == ROCK_ID && itemId == ROCK_ID) {
+            block.setBlockData(Bukkit.createBlockData(LunarGenerator.ROCK_STATE), false);
+        }
+        setMarker(block, itemId == carrierId ? carrierId : 0);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onRockBreak(BlockBreakEvent event) {
+        Block block = event.getBlock();
+        if (!block.getBlockData().getAsString().equals(LunarGenerator.ROCK_STATE)
+                || (!(block.getWorld().getGenerator() instanceof LunarGenerator) && !isMarked(block))) {
+            return;
+        }
+        if (event.isDropItems() && event.getPlayer().getGameMode() != GameMode.CREATIVE
+                && event.getPlayer().getInventory().getItemInMainHand().getType().name().endsWith("_PICKAXE")) {
+            block.getWorld().dropItemNaturally(block.getLocation().add(0.5, 0.5, 0.5), rockItem());
+        }
+        event.setDropItems(false);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBreakWithoutDrops(BlockBreakEvent event) {
+        if ((!event.isDropItems() || event.getPlayer().getGameMode() == GameMode.CREATIVE)
+                && markedId(event.getBlock(), event.getBlock().getType()) != 0) {
+            setMarker(event.getBlock(), 0);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onDrop(BlockDropItemEvent event) {
+        Block block = event.getBlock();
+        Material formerType = event.getBlockState().getType();
+        int id = markedId(block, formerType);
+        if (id == 0 || block.getType() == formerType) {
+            return;
+        }
+        setMarker(block, 0);
+        if (event.isCancelled()) {
+            return;
+        }
+        for (var entity : event.getItems()) {
+            ItemStack original = entity.getItemStack();
+            if (id == ROCK_ID) {
+                continue;
+            }
+            if (id == LAMP_ID) {
+                if (original.getType() == LAMP) {
+                    entity.setItemStack(lampItem());
+                }
+                continue;
+            }
+            Mineral mineral = mineralById(id);
+            if (original.getType() == mineral.carrier()) {
+                entity.setItemStack(oreItem(mineral));
+            } else if (original.getType() == vanillaDrop(mineral)) {
+                ItemStack sample = sampleItem(mineral);
+                sample.setAmount(original.getAmount());
+                entity.setItemStack(sample);
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onBlockExplosion(BlockExplodeEvent event) {
+        event.blockList().removeIf(this::isMarked);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onEntityExplosion(EntityExplodeEvent event) {
+        event.blockList().removeIf(this::isMarked);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPistonExtend(BlockPistonExtendEvent event) {
+        if (event.getBlocks().stream().anyMatch(this::isMarked)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPistonRetract(BlockPistonRetractEvent event) {
+        if (event.getBlocks().stream().anyMatch(this::isMarked)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onEntityMoveBlock(EntityChangeBlockEvent event) {
+        if (isMarked(event.getBlock())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onPrepareCraft(PrepareItemCraftEvent event) {
+        if (isManaged(event.getRecipe()) && !matches(event.getRecipe(), event.getInventory().getMatrix())) {
+            event.getInventory().setResult(null);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onCraft(CraftItemEvent event) {
+        if (isManaged(event.getRecipe()) && !matches(event.getRecipe(), event.getInventory().getMatrix())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onCrafter(CrafterCraftEvent event) {
+        if (isManaged(event.getRecipe()) && (!(event.getBlock().getState() instanceof Crafter crafter)
+                || !matches(event.getRecipe(), crafter.getInventory().getContents()))) {
+            event.setCancelled(true);
+        }
+    }
+
+    private boolean isManaged(Recipe recipe) {
+        return recipe instanceof Keyed keyed && inputs.containsKey(keyed.getKey());
+    }
+
+    private boolean matches(Recipe recipe, ItemStack[] slots) {
+        // Match one slot at a time, including duplicate materials. A vanilla carrier is insufficient.
+        var remaining = new java.util.ArrayList<>(inputs.get(((Keyed) recipe).getKey()));
+        for (ItemStack item : slots) {
+            if (item == null || item.getType().isAir()) continue;
+            int index = 0;
+            while (index < remaining.size() && !remaining.get(index).isSimilar(item)) index++;
+            if (index == remaining.size()) return false;
+            remaining.remove(index);
+        }
+        return remaining.isEmpty();
+    }
+
+    enum Part {
+        PLATE(10, "压缩金属板", "IRON_INGOT IRON_INGOT COPPER_INGOT"),
+        CIRCUIT(11, "基础晶圆", "REDSTONE GOLD_NUGGET REPEATER"),
+        NOSE(12, "火箭鼻锥", "#plate REDSTONE_TORCH"),
+        FIN(13, "火箭尾翼", "#plate IRON_NUGGET IRON_NUGGET"),
+        ENGINE(14, "一级火箭引擎", "#plate #circuit PISTON FLINT_AND_STEEL"),
+        ROCKET(15, "一级火箭", "#nose #engine #plate #plate #plate #fin #fin #fin #fin"),
+        FUEL(16, "燃料罐", "COAL CHARCOAL GLASS_BOTTLE"),
+        LIGHT_TANK(17, "轻型氧气罐", "GLASS_BOTTLE #plate LIME_WOOL"),
+        MEDIUM_TANK(18, "中型氧气罐", "#light_tank #lunar_tin_sample ORANGE_WOOL"),
+        HEAVY_TANK(19, "重型氧气罐", "#medium_tank #lunar_copper_sample RED_WOOL"),
+        MASK(20, "氧气面罩", "GLASS_PANE IRON_HELMET"),
+        GEAR(21, "供氧装置", "#circuit #plate LEATHER");
+
+        final int code;
+        final String name;
+        final String recipe;
+        Part(int code, String name, String recipe) {
+            this.code = code;
+            this.name = name;
+            this.recipe = recipe;
+        }
+        String id() { return name().toLowerCase(java.util.Locale.ROOT); }
+    }
+
+    ItemStack partItem(Part part) {
+        return taggedItem(Material.PAPER, part.code, part.name, "航天部件 · /space guide", part.id());
+    }
+
+    int find(Player player, Part part) {
+        ItemStack[] items = player.getInventory().getStorageContents();
+        ItemStack expected = partItem(part);
+        for (int i = 0; i < items.length; i++) if (expected.isSimilar(items[i])) return i;
+        return -1;
+    }
+
+    void discover(Player player) {
+        player.discoverRecipes(inputs.keySet());
+    }
+
+    byte[] catalog(boolean compact, Map<String, ItemStack> templates) {
+        var items = templates.values().stream().limit(compact ? 8 : Long.MAX_VALUE).map(this::describe).toList();
+        var recipes = inputs.keySet().stream().filter(key -> !compact || key.equals(lampRecipeKey)).map(key -> {
+            var registered = (ShapelessRecipe) java.util.Objects.requireNonNull(Bukkit.getRecipe(key));
+            var choices = registered.getChoiceList().stream().map(choice -> {
+                if (choice instanceof RecipeChoice.ExactChoice exact) {
+                    return exact.getChoices().stream().map(this::describe).toList();
+                }
+                throw new IllegalStateException("Unexpected material-only recipe " + key);
+            }).toList();
+            return Map.of("id", key.toString(), "label", "工作台 · 无序",
+                    "inputs", choices, "output", describe(registered.getResult()));
+        }).toList();
+        return new com.google.gson.Gson().toJson(Map.of("version", 1, "namespace", itemKey.getNamespace(),
+                "items", items, "recipes", recipes)).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private Map<String, Object> describe(ItemStack stack) {
+        var meta = stack.getItemMeta();
+        String carrier = stack.getType().getKey().toString();
+        if (meta == null || !meta.hasItemModel()) return Map.of("item", carrier);
+        var tags = meta.getPersistentDataContainer();
+        var pdc = new java.util.LinkedHashMap<String, Object>();
+        for (var key : tags.getKeys()) {
+            if (!key.getNamespace().equals(itemKey.getNamespace())) continue;
+            if (tags.has(key, PersistentDataType.STRING)) pdc.put(key.toString(), tags.get(key, PersistentDataType.STRING));
+            if (tags.has(key, PersistentDataType.INTEGER)) pdc.put(key.toString(), tags.get(key, PersistentDataType.INTEGER));
+        }
+        return Map.of("item", carrier, "id", meta.getItemModel().toString(),
+                "name", meta.getDisplayName(), "pdc", pdc);
+    }
+
+    private int itemId(ItemStack item) {
+        var meta = item.getItemMeta();
+        return meta == null ? 0
+                : meta.getPersistentDataContainer().getOrDefault(itemKey, PersistentDataType.INTEGER, 0);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onSamplePickup(EntityPickupItemEvent event) {
+        if (event.getEntity() instanceof Player player) {
+            ItemStack stack = event.getItem().getItemStack();
+            int id = -itemId(stack);
+            if (id >= 1 && id <= 3 && stack.getType() == mineralById(id).sampleCarrier
+                    && event.getRemaining() < stack.getAmount()) {
+                player.discoverRecipe(lampRecipeKey);
+            }
+        }
+    }
+
+    private ItemStack sampleItem(Mineral mineral) {
+        return taggedItem(mineral.sampleCarrier, -mineral.id, mineral.sampleName,
+                "三种月面原料各一份，无序合成月面勘测灯。", mineral.sampleModel);
+    }
+
+    private ItemStack lampItem() {
+        return taggedItem(LAMP, LAMP_ID, LAMP_NAME, "放置后持续照明，拆下可回收。", "survey_lamp");
+    }
+
+    private ItemStack rockItem() {
+        return taggedItem(Material.BROWN_MUSHROOM_BLOCK, ROCK_ID, "月壤角砾岩", "用镐开采。", "lunar_breccia");
+    }
+
+    static List<String> itemIds() {
+        var ids = new java.util.ArrayList<>(List.of("lunar_breccia", "lunar_copper_sample", "lunar_tin_sample", "lunar_crystal_shard",
+                "lunar_copper_ore", "lunar_tin_ore", "lunar_crystal_ore", "survey_lamp"));
+        for (Part part : Part.values()) ids.add(part.id());
+        return List.copyOf(ids);
+    }
+
+    ItemStack item(String id, int amount) {
+        ItemStack item = switch (id) {
+            case "lunar_breccia" -> rockItem();
+            case "survey_lamp" -> lampItem();
+            case "lunar_copper_sample" -> sampleItem(Mineral.COPPER);
+            case "lunar_tin_sample" -> sampleItem(Mineral.TIN);
+            case "lunar_crystal_shard" -> sampleItem(Mineral.CRYSTAL);
+            case "lunar_copper_ore" -> oreItem(Mineral.COPPER);
+            case "lunar_tin_ore" -> oreItem(Mineral.TIN);
+            case "lunar_crystal_ore" -> oreItem(Mineral.CRYSTAL);
+            default -> Arrays.stream(Part.values()).filter(part -> part.id().equals(id))
+                    .findFirst().map(this::partItem).orElse(null);
+        };
+        if (item != null) {
+            item.setAmount(amount);
+        }
+        return item;
+    }
+
+    private ItemStack oreItem(Mineral mineral) {
+        return taggedItem(mineral.carrier(), mineral.id, mineral.oreName, "可放置。用非精准采集镐获得原料。",
+                "lunar_" + mineral.name().toLowerCase(java.util.Locale.ROOT) + "_ore");
+    }
+
+    private ItemStack taggedItem(Material carrier, int id, String name, String lore) {
+        return taggedItem(carrier, id, name, lore, null);
+    }
+
+    private ItemStack taggedItem(Material carrier, int id, String name, String lore, String model) {
+        var item = new ItemStack(carrier);
+        var meta = item.getItemMeta();
+        meta.setDisplayName(name);
+        meta.setLore(List.of(lore));
+        if (packEnabled && model != null) {
+            meta.setItemModel(new NamespacedKey(plugin, model));
+        }
+        meta.getPersistentDataContainer().set(itemKey, PersistentDataType.INTEGER, id);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private static Material vanillaDrop(Mineral mineral) {
+        return switch (mineral) {
+            case COPPER -> Material.RAW_COPPER;
+            case TIN -> Material.RAW_IRON;
+            case CRYSTAL -> Material.LAPIS_LAZULI;
+        };
+    }
+
+    private static Mineral mineralById(int id) {
+        return switch (id) {
+            case 1 -> Mineral.COPPER;
+            case 2 -> Mineral.TIN;
+            case 3 -> Mineral.CRYSTAL;
+            default -> throw new IllegalArgumentException("Unknown mineral ID " + id);
+        };
+    }
+
+    private static int carrierId(Material carrier) {
+        return switch (carrier) {
+            case COPPER_ORE -> Mineral.COPPER.id;
+            case DEEPSLATE_IRON_ORE -> Mineral.TIN.id;
+            case DEEPSLATE_LAPIS_ORE -> Mineral.CRYSTAL.id;
+            case PEARLESCENT_FROGLIGHT -> LAMP_ID;
+            case BROWN_MUSHROOM_BLOCK -> ROCK_ID;
+            default -> 0;
+        };
+    }
+
+    private boolean isMarked(Block block) {
+        return markedId(block, block.getType()) != 0;
+    }
+
+    private int markedId(Block block, Material material) {
+        int id = carrierId(material);
+        if (id == 0) {
+            return 0;
+        }
+        int expected = encode(position(block.getX(), block.getY(), block.getZ()), id);
+        for (int marker : readMarkers(block.getChunk())) {
+            if (marker == expected) {
+                return marker & ID_MASK;
+            }
+        }
+        return 0;
+    }
+
+    private void setMarker(Block block, int id) {
+        Chunk chunk = block.getChunk();
+        int position = position(block.getX(), block.getY(), block.getZ());
+        int[] markers = readMarkers(chunk);
+        for (int i = 0; i < markers.length; i++) {
+            if ((markers[i] >> ID_BITS) == position) {
+                if (id == 0) {
+                    markers[i] = markers[markers.length - 1];
+                    writeMarkers(chunk, Arrays.copyOf(markers, markers.length - 1));
+                } else {
+                    markers[i] = encode(position, id);
+                    writeMarkers(chunk, markers);
+                }
+                return;
+            }
+        }
+        if (id != 0) {
+            int[] updated = Arrays.copyOf(markers, markers.length + 1);
+            updated[markers.length] = encode(position, id);
+            writeMarkers(chunk, updated);
+        }
+    }
+
+    private int[] readMarkers(Chunk chunk) {
+        int[] markers = chunk.getPersistentDataContainer().get(blockKey, PersistentDataType.INTEGER_ARRAY);
+        return markers == null ? new int[0] : markers;
+    }
+
+    private void writeMarkers(Chunk chunk, int[] markers) {
+        var data = chunk.getPersistentDataContainer();
+        if (markers.length == 0) {
+            data.remove(blockKey);
+        } else {
+            data.set(blockKey, PersistentDataType.INTEGER_ARRAY, markers);
+        }
+    }
+
+    private static int position(int x, int y, int z) {
+        // X and Z are chunk-local. Arithmetic right shift preserves negative heights.
+        return (y << 8) | ((z & 15) << 4) | (x & 15);
+    }
+
+    private static int encode(int position, int id) {
+        return (position << ID_BITS) | id;
+    }
+}

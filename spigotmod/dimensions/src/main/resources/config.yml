@@ -1,0 +1,11 @@
+dimension:
+  world-name: shenggala_lunar_field
+prospecting:
+  world-name: ''
+testing:
+  allow-item-claims: false
+resource-pack:
+  bundled: false
+  url: ''
+  sha1: ''
+  required: false
