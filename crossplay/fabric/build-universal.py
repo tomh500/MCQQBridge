@@ -15,7 +15,7 @@ BUILD = ROOT / "build"
 COMMON = ROOT.parent / "common/src/main/java"
 PACKAGE = "top/luotiany1/mcqq/crossplay/"
 REPO = ROOT.parent.parent
-VERSION = "0.4.7"
+VERSION = "0.4.8"
 LOADER_VERSION = "0.19.5"
 LOADER_SHA256 = "93044e4dd46de5d8136701292f05e868da096d2c9fddb4793e4fdbcc63efc695"
 
@@ -105,7 +105,8 @@ def package(targets, gradle, offline, sdk_adapters, transport=None):
         output.parent.mkdir(exist_ok=True, parents=True)
         with tempfile.TemporaryDirectory(dir=BUILD) as stage:
             subprocess.run(["javac", "--release", "17", "-proc:none", "-cp", str(transport), "-d", stage,
-                            str(COMMON / PACKAGE / "GalEventApi.java")], check=True)
+                            str(COMMON / PACKAGE / "GalEventApi.java"), str(COMMON / PACKAGE / "GalProgram.java")], check=True)
+            programs = {PACKAGE + f.name: f.read_bytes() for f in (Path(stage) / PACKAGE).glob("GalProgram*.class")}
             rpc = (Path(stage) / PACKAGE / "GalEventApi.class").read_bytes()
         with zipfile.ZipFile(transport) as old, zipfile.ZipFile(output, "w") as jar:
             metadata = json.loads(old.read("fabric.mod.json"))
@@ -115,6 +116,8 @@ def package(targets, gradle, offline, sdk_adapters, transport=None):
                 if info.filename not in sdks and info.filename != "fabric.mod.json":
                     jar.writestr(info, rpc if info.filename == PACKAGE + "GalEventApi.class" else old.read(info))
             jar.writestr(zipfile.ZipInfo("fabric.mod.json"), json.dumps(metadata, indent=2) + "\n")
+            for name, data in programs.items():
+                jar.writestr(zipfile.ZipInfo(name), data)
             for name, data in sdks.items():
                 jar.writestr(zipfile.ZipInfo(name), data, compress_type=zipfile.ZIP_STORED)
         print(output)

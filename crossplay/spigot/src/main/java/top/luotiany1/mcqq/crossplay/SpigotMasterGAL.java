@@ -32,6 +32,8 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
     private final GalEndpoint<Player> gal = new GalEndpoint<>(false,
             (player, bytes) -> player.sendPluginMessage(this, GalPacket.BACKEND_CHANNEL, bytes),
             failure -> getLogger().warning("MasterGAL handler failed: " + failure.getClass().getSimpleName()));
+    private final GalPrograms programs = new GalPrograms(gal);
+    public GalPrograms programs() { return programs; }
     private final GalEventApi<Player> events = new GalEventApi<>(gal);
     private final Set<UUID> bedrockPlayers = new HashSet<>();
     private final Map<UUID, PendingForm> forms = new HashMap<>();
@@ -45,6 +47,11 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
         saveDefaultConfig();
         boolean enabled = getConfig().getBoolean("client-sdk.enabled", false);
         sdk.setEnabled(enabled);
+        if (enabled && getConfig().getBoolean("client-sdk.dynamic-extensions", false)) {
+            programs.enable();
+            getServer().getPluginManager().registerEvents(programs, this);
+            getLogger().info("Opt-in display programs enabled");
+        }
         items.setCreativeSync(enabled);
         if (!enabled) gal.filterOutbound(action -> !GalSdk.extensionAction(action));
         getCommand("galgive").setExecutor(items);
@@ -302,6 +309,7 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
         Player player = event.getPlayer();
         gal.close(player);
         sdk.forget(player);
+        programs.forget(player);
         bedrockPlayers.remove(player.getUniqueId());
         discardMenus(player.getUniqueId());
     }

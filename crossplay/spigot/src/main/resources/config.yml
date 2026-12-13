@@ -2,6 +2,7 @@
 # Base events, RPC and ordinary menu dispatch do not require this.
 client-sdk:
   enabled: false
+  dynamic-extensions: false
 
 master:
   enabled: false

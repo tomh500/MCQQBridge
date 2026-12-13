@@ -48,11 +48,17 @@ def main():
                     nested.append(str(dest))
         classpath = os.pathsep.join([game_classpath, str(options.master.resolve()), str(options.jei.resolve()), str(options.rei.resolve()), *nested])
         args = temporary / "javac.args"
+        package = "top/luotiany1/mcqq/crossplay"
+        shared = ROOT.parent / "modern/src/main/java" / package
+        program = ROOT.parents[1] / "common/src/main/java" / package / "GalProgram.java"
         values = ["--release", "25", "-encoding", "UTF-8", "-proc:none", "-classpath", classpath,
-                  "-d", str(classes), *map(str, sorted(ROOT.glob("*.java")))]
+                  "-d", str(classes), *map(str, sorted(ROOT.glob("*.java"))), str(shared / "GalTrust.java"), str(shared / "GalDisplay.java"), str(program)]
         args.write_text("\n".join(json.dumps(arg.replace("\\", "/"), ensure_ascii=False) for arg in values),
                         encoding="utf-8")
         subprocess.run(["javac", f"@{args}"], check=True)
+        # The parent universal JAR supplies GalProgram.
+        for compiled in (classes / package).glob("GalProgram*.class"):
+            compiled.unlink()
         subprocess.run(["jar", "--create", "--date=2000-01-01T00:00:00Z", "--file", str(output),
                         "-C", str(classes), ".", "-C", str(temporary), "fabric.mod.json"], check=True)
         if options.probe_catalog:

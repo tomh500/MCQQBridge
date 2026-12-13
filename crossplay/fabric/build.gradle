@@ -21,7 +21,7 @@ def loaderVersion = target.startsWith('26.4') ? '0.20.0' : '0.19.5'
 def loaderTarget = target.replaceFirst(/-(rc|pre)-(\d+)$/, '$1.$2')
 layout.buildDirectory.set(layout.projectDirectory.dir("build/${target}"))
 group = 'top.luotiany1'
-version = "0.4.7+${target}"
+version = "0.4.8+${target}"
 base { archivesName = adapter == 'FabricMasterGAL' ? 'FabricMasterGAL' : 'FabricMasterGAL-adapter' }
 repositories { mavenCentral() }
 

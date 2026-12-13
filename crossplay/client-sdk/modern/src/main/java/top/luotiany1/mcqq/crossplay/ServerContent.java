@@ -49,14 +49,20 @@ final class ServerContent {
         }
     }
 
+    private final GalDisplay display;
     ServerContent(GalApi<Minecraft> api) {
+        display = new GalDisplay(api);
         api.onEvent("mastergal:content_catalog_v1", (client, bytes) -> receiveCatalog(bytes));
         api.onEvent("mastergal:content_catalog_gzip_v1", (client, bytes) -> receiveCatalog(inflate(bytes)));
         api.onEvent("mastergal:status_row_v1", (client, bytes) -> receiveRow(bytes));
-        api.onReady(this::reset);
+        api.onReady(this::resetRows);
     }
 
     void reset(Minecraft client) {
+        display.reset(client);
+        resetRows(client);
+    }
+    private void resetRows(Minecraft client) {
         rows.clear();
         catalogs.clear();
         viewer.accept(null);
@@ -228,6 +234,7 @@ final class ServerContent {
     }
 
     public void render(GuiGraphicsExtractor graphics) {
+        display.render(graphics);
         Minecraft client = Minecraft.getInstance();
         rows.values().removeIf(row -> System.nanoTime() - row.updated > 3_000_000_000L);
         if (rows.isEmpty() || client.player == null || client.gameMode == null

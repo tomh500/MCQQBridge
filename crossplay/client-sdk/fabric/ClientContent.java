@@ -55,6 +55,7 @@ public final class ClientContent implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         GalApi<Minecraft> api = FabricMasterGAL.api();
+        var display = new top.luotiany1.mcqq.crossplay.GalDisplay(api);
         api.onRequest("mastergal:sdk_profile_v1", (client, bytes) -> {
             if (bytes.length != 0) return null;
             String sdk = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("fabric-api")
@@ -69,10 +70,13 @@ public final class ClientContent implements ClientModInitializer {
         api.onReady(client -> reset());
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> reset());
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
-            if (client.getConnection() == null || client.getConnection() == handler) reset();
+            if (client.getConnection() == null || client.getConnection() == handler) {
+                display.reset(client);
+                reset();
+            }
         }));
         HudElementRegistry.attachElementBefore(VanillaHudElements.FOOD_BAR, id("server_status_rows"),
-                (graphics, delta) -> render(graphics));
+                (graphics, delta) -> { display.render(graphics); render(graphics); });
     }
 
     private void reset() {
