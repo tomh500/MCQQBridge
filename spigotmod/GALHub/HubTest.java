@@ -20,6 +20,21 @@ public final class HubTest {
         assert Rules.message(body);
         List<String> parts=Rules.pages(body);
         assert parts.size()==2 && parts.get(0).endsWith("🙂") && String.join("",parts).equals(body);
+        String[][] icons={
+            {"切换服务器","COMPASS","server"},{"我的邮箱","BOOK","mail"},{"传送与家","ENDER_PEARL","travel"},
+            {"双人","IRON_SWORD","game"},{"狐狸伙伴","BONE","pet"},{"饮水状态","GLASS_BOTTLE","water"},
+            {"显示设置","PAPER","settings"},{"取消","BARRIER","close"},{"返回","ARROW","back"},
+            {"下一段","ARROW","next"},{".Player","PAPER","player"},{"回家","CHEST","home"},
+            {"输入收件人","PAPER","write"},{"清空邮箱","BARRIER","delete"},{"确认发送","EMERALD","check"},
+            {"搜索玩家","COMPASS","search"},{"我的设备","COMPASS","device"},{"触屏战斗","DIAMOND_SWORD","combat"},
+            {"击杀广播","PAPER","chat"},{"刷新","NETHER_STAR","star"}
+        };
+        for (String[] item:icons) {
+            String path=Rules.texture(item[0],item[1]);
+            assert path.equals("textures/ui/galhub/"+item[2]+".png");
+            new top.luotiany1.mcqq.crossplay.GalMenu.Button(item[0],path);
+        }
+        assert Rules.texture("../../user","PAPER").equals("textures/ui/galhub/player.png");
         System.out.println("GALHub validation, visibility, pagination and Unicode preview tests passed");
     }
 }

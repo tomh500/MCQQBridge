@@ -53,7 +53,7 @@ final class Menus implements Listener {
     private static final class Master {
         static void show(Player p, Page page, IntConsumer choose, Runnable fallback) {
             List<GalMenu.Button> buttons = new ArrayList<>();
-            for (Option item : page.options) buttons.add(new GalMenu.Button(item.label));
+            for (Option item : page.options) buttons.add(new GalMenu.Button(item.label,Rules.texture(item.label,item.icon.name())));
             SpigotMasterGAL master=(SpigotMasterGAL)Bukkit.getPluginManager().getPlugin("SpigotMasterGAL");
             master.showMenu(p,new GalMenu(page.title,page.hint,buttons),choose,fallback);
         }
