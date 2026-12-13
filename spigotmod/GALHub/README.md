@@ -1,0 +1,17 @@
+# GALHub
+
+`/cd` 与 `/galhub` 打开同一个服务器菜单。使用玩家本人的身份执行原插件命令，功能按本服插件及权限显示。服务器按钮连接 `lobby`、`survival`、`bw`、`minigames`，使用 BungeeCord 的 Connect 子通道。
+
+## 接入
+
+1. 在四个子服分别安装 GALHub。移除 ChestCommands 菜单文件中 commands 下的 `cd` 别名，原有 `menu` 和 `lobbymenu` 可保留。
+2. SpigotMasterGAL 提供 Java 客户端菜单和基岩表单。没有客户端支持时自动回落到背包，`/galmenu native` 也可选用背包。GALInput 负责文本输入，缺少它时仍能阅读、清空邮件和按页选择在线玩家。
+3. `galhub.open`、`galhub.switch` 默认允许。邮箱要求 `essentials.mail`，写信另需 `essentials.mail.send`。本插件不会授予原插件权限，也不会代替用户执行控制台命令。
+4. 开发工作区运行 `./build.ps1` 编译并执行规则测试。编译依赖 Spigot 1.12.2、SpigotMasterGAL 0.4.7 和 EssentialsX 2.22.0，不把这些服务端依赖打包。
+
+## 玩家流程
+
+- 邮箱沿用本服 Essentials 用户数据，收件人可从可见在线玩家中选择或输入完整名字，包括基岩名前缀。正文限 180 字的单行文本，最后一段预览才显示发送按钮。取消、退出和重新打开菜单会使旧确认失效。阅读仍由 Essentials 在聊天栏展示，输入页码可翻页。按编号删除和清空都要确认，邮箱变化时要求重新核对。
+- 生存服前往与邀请分别使用 LuoTP 的 `tpa`、`tpb`。菜单也提供 `tpab agree|deny|location|cancel`。选择列表每页 10 人，支持姓名搜索，发送前再次检查 UUID、可见性和在线状态。未安装 LuoTP 且启用 Essentials 的子服使用其传送命令。
+- 起床战争按现有五类房间使用 `bw gui`，小游戏使用 `mg menu`。生存服还提供狐狸伙伴、饮水状态和击杀广播入口。
+- 显示设置提供设备信息和菜单偏好。只有 GALDevice 当前确认符合条件且本服启用 GALTouchCombat 时，才显示触屏与 Java 战斗切换，执行时仍需通过两插件的资格校验。
