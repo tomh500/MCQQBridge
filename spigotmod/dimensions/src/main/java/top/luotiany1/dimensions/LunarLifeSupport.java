@@ -1,6 +1,7 @@
 package top.luotiany1.dimensions;
 
 import java.util.Map;
+import top.luotiany1.mcqq.crossplay.GalProgram;
 import org.bukkit.GameMode;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
@@ -10,6 +11,9 @@ import static top.luotiany1.dimensions.LunarMaterials.Part;
 
 /** Personal reserve survives reconnects. The landing platform always supplies air. */
 final class LunarLifeSupport {
+    static final GalProgram TELEMETRY = new GalProgram("shenggaladimensions:telemetry",
+            "MAX 180\nLE 0 FF4141 氧气耗尽 紧急返航\nLE 15 FF8152 氧气告急 立即返回\n"
+            + "LE 60 FFD966 氧气偏低\nLE 180 65DFEA 随身氧气");
     private static final int CAPACITY = 180;
     private static final String ROW = "shenggaladimensions:oxygen";
     private static final Map<String,String> SPRITES = Map.of(
@@ -37,6 +41,7 @@ final class LunarLifeSupport {
     void leave(Player player) {
         player.getPersistentDataContainer().remove(reserve);
         master.sdk().content().hide(player, ROW);
+        master.programs().update(player, TELEMETRY, -1);
     }
 
     static int next(int seconds, boolean pad, int refill) {
@@ -53,6 +58,7 @@ final class LunarLifeSupport {
         int refill = !pad && previous <= 1 ? useTank(player) : 0;
         int seconds = next(previous, pad, refill);
         if (previous != seconds) player.getPersistentDataContainer().set(reserve, PersistentDataType.INTEGER, seconds);
+        master.programs().update(player, TELEMETRY, seconds);
         boolean hud = master.sdk().content().row(player, ROW, 10,
                 (seconds * 20 + CAPACITY - 1) / CAPACITY, 0, SPRITES);
         if ((!hud && previous == CAPACITY && !pad) || (!hud && seconds % 30 == 0 && !pad)

@@ -1,6 +1,8 @@
 package top.luotiany1.dimensions;
 
 public final class OxygenTest {
+    public static top.luotiany1.mcqq.crossplay.GalProgram program() { return LunarLifeSupport.TELEMETRY; }
+
     public static void main(String[] args) {
         int oxygen = LunarLifeSupport.next(0, true, 0);
         for (int i = 180; i > 0; i--) {

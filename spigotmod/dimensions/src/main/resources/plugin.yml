@@ -1,6 +1,6 @@
 name: ShengGalaDimensions
 main: top.luotiany1.dimensions.DimensionPlugin
-version: '0.2.8'
+version: '0.2.9'
 api-version: '26.2'
 depend: [Multiverse-Core, SpigotMasterGAL]
 commands:

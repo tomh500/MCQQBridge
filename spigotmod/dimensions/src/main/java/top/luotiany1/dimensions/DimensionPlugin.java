@@ -100,6 +100,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
             getLogger().info("Lunar catalog " + templates.size() + " items, "
                     + (1 + LunarMaterials.Part.values().length) + " recipes, " + catalog.length + " bytes");
         }
+        master.programs().register(this, LunarLifeSupport.TELEMETRY, player -> player.hasPermission(ACCESS));
         lifeSupport = new LunarLifeSupport(this, master, materials);
         Bukkit.getScheduler().runTaskTimer(this, () -> {
             if (lunar != null) for (Player player : lunar.getPlayers()) {
