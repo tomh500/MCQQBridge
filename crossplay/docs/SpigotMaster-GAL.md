@@ -6,15 +6,15 @@
 
 ## 适用版本
 
-本文对应 **SpigotMasterGAL 0.4.5**。后端已用 Spigot **1.12.2** 和 **26.2** 完成 Java 协议往返测试。JAR 使用 Java 8 字节码，运行时仍须符合所选 Spigot 核心的要求，测试中分别使用了 Java 8 和 Java 25。Fabric 提供多版本单 JAR 和 **26.2、26.3** 专用构建，接入旧后端时仍需能转换对应 Minecraft 协议的 Via 组件。Bedrock 表单经 BungeeMasterGAL **0.3.3**、Geyser 和 Floodgate 转接，实机按钮验收仍待完成。代理每次进服或换服都重新确认基岩表单能力。
+本文对应 **SpigotMasterGAL 0.4.6**。后端已用 Spigot **1.12.2** 和 **26.2** 完成 Java 协议往返测试。JAR 使用 Java 8 字节码，运行时仍须符合所选 Spigot 核心的要求，测试中分别使用了 Java 8 和 Java 25。Fabric 提供多版本单 JAR 和 **26.2、26.3** 专用构建，接入旧后端时仍需能转换对应 Minecraft 协议的 Via 组件。Bedrock 表单经 BungeeMasterGAL **0.3.3**、Geyser 和 Floodgate 转接，实机按钮验收仍待完成。代理每次进服或换服都重新确认基岩表单能力。
 
 ## 安装与编译依赖
 
-将 `SpigotMasterGAL-0.4.5.jar` 放入每个需要接入的后端 `plugins/`。业务插件编译时依赖发行 JAR，运行时由 Bukkit 加载已安装的插件，避免把 MasterGAL 打进业务插件 JAR。
+将 `SpigotMasterGAL-0.4.6.jar` 放入每个需要接入的后端 `plugins/`。业务插件编译时依赖发行 JAR，运行时由 Bukkit 加载已安装的插件，避免把 MasterGAL 打进业务插件 JAR。
 
 ```groovy
 dependencies {
-    compileOnly files('libs/SpigotMasterGAL-0.4.5.jar')
+    compileOnly files('libs/SpigotMasterGAL-0.4.6.jar')
 }
 ```
 

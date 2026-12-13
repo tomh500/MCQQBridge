@@ -4,10 +4,10 @@
 
 ## 安装与 API
 
-- 通用包位于 `crossplay/forge/build/libs/ForgeMaster-0.3.5-universal.jar`。实际目标见下表。
+- 通用包位于 `crossplay/forge/build/libs/ForgeMaster-0.3.6-universal.jar`。实际目标见下表。
 - 模组 ID 为 `forgemaster`。旧版依赖模组声明 `required-after:forgemaster@[0.3.1,)`。现代 Forge 在 `mods.toml` 声明 `modId="forgemaster"`、`mandatory=true`、`versionRange="[0.3.1,)"`、`ordering="AFTER"`、`side="CLIENT"`。
 - 入口为 `top.luotiany1.mcqq.crossplay.ForgeMaster`。`api()` 提供 `GalApi<Minecraft>`，`events()` 提供 `GalEventApi<Minecraft>`，`onSessionClosed(Consumer<Minecraft>)` 通知其他模组清理旧会话。客户端初始化阶段注册请求、事件和 `onReady` 回调。游戏状态与 API 均在客户端线程访问。
-- 1.12.2 的 MCP 开发包为 `crossplay/forge/build/libs/ForgeMaster-0.3.5-dev.jar`。现代 Forge 可用 `compileOnly files(...)` 引用通用包。发行时安装独立的 ForgeMaster 客户端依赖。
+- 1.12.2 的 MCP 开发包为 `crossplay/forge/build/libs/ForgeMaster-0.3.6-dev.jar`。现代 Forge 可用 `compileOnly files(...)` 引用通用包。发行时安装独立的 ForgeMaster 客户端依赖。
 
 | Minecraft | Forge 构建 | Java | 安装包 |
 | --- | --- | --- | --- |

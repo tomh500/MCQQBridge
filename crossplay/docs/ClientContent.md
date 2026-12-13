@@ -1,6 +1,6 @@
 # Crossplay 开发指南
 
-适用于 SpigotMasterGAL 0.4.5、FabricMasterGAL 0.4.7、ForgeMaster 0.3.5 和 NeoForgeMaster 0.1.2。先构建[探险手册](../demo/README.md)了解通信，再看[供氧](../../spigotmod/dimensions/README.md)与[饮水](../../spigotmod/GALThirst/README.md)如何共用 HUD 和配方目录。所有玩法均在独立 Spigot 插件中维护。
+适用于 SpigotMasterGAL 0.4.6、FabricMasterGAL 0.4.8、ForgeMaster 0.3.6 和 NeoForgeMaster 0.1.3。先构建[探险手册](../demo/README.md)了解通信，再看[供氧](../../spigotmod/dimensions/README.md)与[饮水](../../spigotmod/GALThirst/README.md)如何共用 HUD 和配方目录。所有玩法均在独立 Spigot 插件中维护。
 
 ## 从一个插件到多个客户端
 
@@ -61,6 +61,35 @@ master.sdk().menu(player, menu, button -> handleButton(player, button),
 
 `showVanillaStatus`、`handleButton` 和 `openInventoryMenu` 由玩法插件提供。离开玩法区域时用 `hide(player, "expedition:air")` 清除状态行。发包失败时应执行回退。`master.sdk().client(player).supports(GalSdk.Capability.JEI)` 查询当前快照，`refresh(player)` 异步查询加载器、游戏版本、SDK 版本与可选能力。`mastergal:sdk_profile_v1` 返回最多 256 字节的 `loader|mc|sdk|features`。客户端自报数据只能用于界面选择。
 
+### 动态显示扩展
+
+此能力默认关闭。它只允许在客户端执行显示指令，现支持 Fabric、Forge、NeoForge 的 26.2 和 26.3 适配器。服务器中的 SpigotMasterGAL/config.yml 需要同时启用两个开关并重启。
+
+```yaml
+client-sdk:
+  enabled: true
+  dynamic-extensions: true
+```
+
+首次握手时，客户端收到扩展名和 SHA-256 摘要。玩家在本地界面选择“拒绝”“仅本次”或“记住信任”。按 Esc 仅拒绝本次。拒绝后原有 HUD、指令、Bukkit 游戏规则仍有效。允许后才发起程序请求，客户端重新计算摘要、解析并校验全部指令。后续只同步数值。
+
+- 记住的允许和拒绝绑定到玩家实际连接的服务器地址、程序 ID、协议版本和完整内容摘要。修改程序、换地址均须重新授权。代理后的后端共用入口地址，相同程序共用已保存的决定。摘要用于核对内容，不能证明服务器身份。
+- 进服后用 Ctrl + F8 清除此连接收到的扩展授权和拒绝记录，立即停用，重连再选。也可以在关闭游戏后清除客户端 config/mastergal-display.properties 中的全部决定。写入失败时界面会提醒玩家。
+- 每次会话最多接受 4 个扩展。每个程序最多 8 条分支，整数上限 99999。首个满足“当前值小于等于阈值”的分支绘制一行文字和进度条。阈值严格递增，末项等于最大值。没有循环、文件访问、任意方法调用或 Java 字节码加载指令。客户端执行路径固定在本地 HUD 回调中。
+- `mastergal:program_offer_v1` 只公布 ID 和摘要。`mastergal:program_fetch_v1` 是授权后的单次请求，服务端重新校验资格。`mastergal:program_state_v1` 携带摘要和数值，-1 隐藏。三秒没有更新会停止绘制。`mastergal:program_stop_v1` 终止订阅。服务端不得以客户端发起请求为权限凭据。
+
+在插件的 onEnable 阶段注册。下例以插件名 Expedition 为前提。不要依赖 HUD 作为唯一提示，保留服务端回退。
+
+```java
+var air = new GalProgram("expedition:air",
+    "MAX 180\nLE 15 FF8152 氧气告急\nLE 180 65DFEA 随身氧气");
+master.programs().register(this, air, p -> p.hasPermission("expedition.use"));
+// 在主线程每秒更新，退出玩法时用 -1 隐藏。
+master.programs().update(player, air, seconds);
+```
+
+[月面供氧](../../spigotmod/dimensions/src/main/java/top/luotiany1/dimensions/LunarLifeSupport.java) 是首个用例。程序定义在玩法插件中。Master 只解析通用规则。[协议回归测试](../../spigotmod/dimensions/src/test/java/top/luotiany1/mcqq/crossplay/LunarProgramTest.java) 通过真实 GAL 数据帧连接模拟玩家和服务端，覆盖默认关闭、同意、拒绝、摘要变更、重放、篡改、权限丢失、撤销与四档读数。尚未在三端游戏窗口中操作这些按钮。
+
 ### API 索引和可执行动作
 
 完整包记录 25 个 Fabric、12 个 Forge 和 2 个 NeoForge 版本组合。`versions()` 返回加载器、游戏版本、依赖版本、文件、记录数及依赖 SHA-256。`inventory("fabric", "26.2")` 等返回按行读取的 TSV，记录所扫描包内的公开类型及可见成员签名。两者需开启增强功能并安装带索引的构建，在后台线程用 try-with-resources 关闭读取器。遇到缺失文件时降级。
@@ -86,13 +115,15 @@ Fabric 先为 26.2、26.3 分别构建单版 Master，再编译两个适配器�
 foreach ($mc in '26.2','26.3') {
     gradle -p fabric "-PminecraftTarget=$mc" build
     if ($LASTEXITCODE) { throw "Fabric $mc failed" }
-    python client-sdk/fabric/build.py --minecraft $mc --game-args "$deps/$mc/classpath.args" --fabric-api "$deps/$mc/fabric-api.jar" --master "fabric/build/$mc/libs/FabricMasterGAL-0.4.7+$mc.jar" --jei "$deps/$mc/jei.jar" --rei "$deps/$mc/rei.jar"
+    python client-sdk/fabric/build.py --minecraft $mc --game-args "$deps/$mc/classpath.args" --fabric-api "$deps/$mc/fabric-api.jar" --master "fabric/build/$mc/libs/FabricMasterGAL-0.4.8+$mc.jar" --jei "$deps/$mc/jei.jar" --rei "$deps/$mc/rei.jar"
     if ($LASTEXITCODE) { throw "SDK $mc failed" }
 }
-python fabric/build-universal.py --sdk-adapter client-sdk/build/MasterGALClientSDK-Fabric-0.1.3+26.2.jar client-sdk/build/MasterGALClientSDK-Fabric-0.1.3+26.3.jar
+python fabric/build-universal.py --sdk-adapter client-sdk/build/MasterGALClientSDK-Fabric-0.1.4+26.2.jar client-sdk/build/MasterGALClientSDK-Fabric-0.1.4+26.3.jar
 ```
 
 Forge 构建见[契约](../../CONTRACT.md)。[NeoForge 构建](../neoforge/README.md)的 viewerApiDir 指向含 `jei-neoforge-26.2.jar`、`rei-neoforge-26.2.jar` 及对应 26.3 文件的目录。JEI 和 REI 用作编译依赖，不随 Master 分发。
+
+从本目录用 JDK 25 运行 `./test-programs.ps1 -SpigotJar $spigot112`，传入完整 Spigot 1.12.2 JAR 作为 Bukkit 测试接口。脚本从三端通用包分别加载扩展代码，使用已构建的月面插件，不会启动服务器。
 
 测试入口在 common/src/test、spigot/src/test 和 client-sdk/fabric/tests。GalContentTest 需要一个超过 8192 字节、压缩后能装入单帧的目录文件。构建 Fabric 适配器时传入 `--probe-catalog` 和 `--second-catalog` 可验证两份目录是否能并存。开发服只通过对应 start.bat 启动。
 

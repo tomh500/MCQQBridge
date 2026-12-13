@@ -1,6 +1,6 @@
 # 圣旮旯维度底座与月面材料
 
-用 Spigot 26.2、SpigotMasterGAL 0.4.5 和 Multiverse-Core 5.8.2 运行月面试验区。兼容状态抽取了旧版维度参数和世界生命周期的设计思路，使用现代 Bukkit 重力属性和新生成的地形。旧版行星的重力参数通过 `WorldUtil` 参与运算，试验区采用 Bukkit 重力乘数 0.40 作为初值。
+用 Spigot 26.2、SpigotMasterGAL 0.4.6 和 Multiverse-Core 5.8.2 运行月面试验区。兼容状态抽取了旧版维度参数和世界生命周期的设计思路，使用现代 Bukkit 重力属性和新生成的地形。旧版行星的重力参数通过 `WorldUtil` 参与运算，试验区采用 Bukkit 重力乘数 0.40 作为初值。
 
 ## 入口
 
@@ -16,7 +16,9 @@
 
 工作区的 Multiverse-Core 2.5.0 和 `ArenaWorlds` 属于 1.12.2 小游戏后端。本地生存服插件目录和启动日志中没有 Multiverse。此模块采用独立的 Multiverse-Core 5.8.2 在 26.2 测试，使用 `WorldManager` 的公开接口。[Multiverse-Core 5.8.2](https://modrinth.com/plugin/multiverse-core/version/de7TbcZG)
 
-## 0.2.8 登月与供氧
+## 0.2.9 登月与供氧
+
+可选的[动态显示扩展](../../crossplay/docs/ClientContent.md#动态显示扩展)由插件下发氧气显示程序。默认关闭。启用后首次进入时选择授权，在月面离开补给区，观察 180、60、15、0 秒读数。分别显示随身氧气、氧气偏低、氧气告急、紧急返航。携带完整供氧装备时，会优先消耗气瓶。验证耗尽分支要先移除备用气瓶。拒绝或撤销授权不影响耗氧及返航。
 
 用 /space guide 查看材料。站在露天 3×3 铁块平台中心，携带可复用的火箭和一份燃料，用 /space launch 发射。用 /space oxygen 检查氧气。月面出生点附近 9×9 补给区可恢复氧气，离开后需要面罩、供氧装备和一次性气瓶。三种气瓶分别补给 60、120、180 秒。保留 /space enter 直接进入的开发入口，正式生存服需限制这个入口。
 
@@ -24,14 +26,14 @@
 
 ## 构建
 
-使用 Java 25，在本目录运行。变量分别指向 Spigot 26.2 API、SpigotMasterGAL 0.4.5、Multiverse-Core 5.8.2 以及 Gson。
+使用 Java 25，在本目录运行。变量分别指向 Spigot 26.2 API、SpigotMasterGAL 0.4.6、Multiverse-Core 5.8.2 以及 Gson。
 
 ~~~powershell
 ./build.ps1 -SpigotApi $api -MasterJar $master -MultiverseJar $multiverse -GsonJar $gson
 python packs/build_packs.py
 ~~~
 
-产物为 ../build/ShengGalaDimensions-0.2.8.jar。资源包见 [packs](packs/README.md)。已合并服务器资源包时将 resource-pack.bundled 设为 true，避免重复请求。联调只通过现有开发服的 start.bat 启动。
+产物为 ../build/ShengGalaDimensions-0.2.9.jar。资源包见 [packs](packs/README.md)。已合并服务器资源包时将 resource-pack.bundled 设为 true，避免重复请求。联调只通过现有开发服的 start.bat 启动。
 
 ## 首批月面材料
 
