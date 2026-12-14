@@ -319,6 +319,43 @@ final class ForgeModernClient implements ForgeClient {
         }
     }
 
+    static final class MenuGrid {
+        final int count, columns, gap, inner, height, left, top, lineCount, tileWidth, tileHeight, buttonTop;
+
+        static int innerWidth(int width, int count) {
+            return Math.min(width - 32, count == 1 ? 240 : count <= 4 ? 360 : 496);
+        }
+
+        MenuGrid(int width, int screenHeight, int count, int lines) {
+            this.count = count;
+            inner = innerWidth(width, count);
+            gap = screenHeight < 260 ? 3 : 5;
+            int preferred = count <= 2 ? count : count <= 4 ? 2 : count <= 9 ? 3 : 4;
+            int fitting = Math.max(1, (inner + gap) / 94);
+            int minimum = (count + 5) / 6;
+            columns = Math.min(count, Math.max(minimum, Math.min(preferred, fitting)));
+            int rows = (count + columns - 1) / columns;
+            int space = screenHeight - 32 - 21 - gap * (rows - 1);
+            lineCount = Math.min(lines, Math.max(1, Math.min(5, (space - rows * 24) / 11)));
+            tileWidth = (inner - gap * (columns - 1)) / columns;
+            tileHeight = Math.min(38, (space - lineCount * 11) / rows);
+            height = 21 + lineCount * 11 + rows * tileHeight + (rows - 1) * gap;
+            left = (width - inner) / 2;
+            top = (screenHeight - height) / 2;
+            buttonTop = top + 21 + lineCount * 11;
+        }
+
+        int x(int index) {
+            int rowItems = Math.min(columns, count - index / columns * columns);
+            int rowWidth = rowItems * tileWidth + (rowItems - 1) * gap;
+            return left + (inner - rowWidth) / 2 + index % columns * (tileWidth + gap);
+        }
+
+        int y(int index) {
+            return buttonTop + index / columns * (tileHeight + gap);
+        }
+    }
+
     private final class MenuScreen extends Screen {
         private final Minecraft client;
         private final int id;
@@ -332,27 +369,112 @@ final class ForgeModernClient implements ForgeClient {
             this.menu = menu;
         }
 
+        private final List<Button> controls = new ArrayList<>();
+        private final List<Identifier> icons = new ArrayList<>();
+        private List<net.minecraft.util.FormattedCharSequence> lines;
+        private MenuGrid grid;
+        private int firstLine;
+        private String heading;
+
+        private String clip(String value, int space) {
+            return font.width(value) <= space ? value
+                    : font.plainSubstrByWidth(value, Math.max(0, space - font.width("…"))) + "…";
+        }
+
+        private Identifier panel,banner,card,hover;
+        private Identifier artwork(String file) {
+            String path=menu.buttons.get(0).texture;
+            int split=path.lastIndexOf('/');
+            return split<0?null:texture(path.substring(0,split+1)+file+".png");
+        }
+        private void image(GuiGraphicsExtractor g,Identifier id,int x,int y,int w,int h) {
+            if (id!=null) g.blit(id,x,y,x+w,y+h,0F,1F,0F,1F);
+        }
+        private Identifier texture(String path) {
+            if (path == null || path.isEmpty()) return null;
+            Identifier location = Identifier.tryParse("minecraft:" + (path.endsWith(".png") ? path : path + ".png"));
+            return location != null && client.getResourceManager().getResource(location).isPresent() ? location : null;
+        }
+
         @Override
         protected void init() {
-            int columns = 4;
-            int gap = 6;
-            int buttonWidth = Math.min(160, Math.max(24, (width - 32 - gap * (columns - 1)) / columns));
-            int left = (width - columns * buttonWidth - (columns - 1) * gap) / 2;
-            int top = Math.max(64, (height - 4 * 36) / 2);
-            for (int i = 0; i < menu.buttons.size(); i++) {
+            panel=artwork("panel");
+            banner=artwork("banner");
+            card=artwork("card");
+            hover=artwork("hover");
+            controls.clear();
+            icons.clear();
+            int count = menu.buttons.size();
+            int inner = MenuGrid.innerWidth(width, count);
+            lines = font.split(Component.literal(menu.content), inner - 12);
+            grid = new MenuGrid(width, height, count, lines.size());
+            firstLine = Math.max(0, Math.min(firstLine, lines.size() - grid.lineCount));
+            heading = clip(menu.title, grid.inner - 8);
+            for (int i = 0; i < count; i++) {
                 int selected = i;
-                addRenderableWidget(Button.builder(Component.literal(menu.buttons.get(i).label),
-                                button -> reply(selected))
-                        .bounds(left + i % columns * (buttonWidth + gap), top + i / columns * 36,
-                                buttonWidth, 30).build());
+                GalMenu.Button option = menu.buttons.get(i);
+                icons.add(texture(option.texture));
+                // Keep native focus, keyboard, narration, hit testing and confirmation sound.
+                controls.add(addWidget(Button.builder(Component.literal(option.label), button -> reply(selected))
+                        .bounds(grid.x(i), grid.y(i), grid.tileWidth, grid.tileHeight).build()));
             }
+        }
+
+        @Override
+        public boolean mouseScrolled(double x, double y, double dx, double dy) {
+            if (dy == 0 || lines.size() <= grid.lineCount) return super.mouseScrolled(x, y, dx, dy);
+            firstLine = Math.max(0, Math.min(lines.size() - grid.lineCount, firstLine + (dy < 0 ? 1 : -1)));
+            return true;
         }
 
         @Override
         public void extractRenderState(GuiGraphicsExtractor graphics, int x, int y, float delta) {
             super.extractRenderState(graphics, x, y, delta);
-            graphics.centeredText(font, title, width / 2, 24, 0xFFFFFFFF);
-            graphics.centeredText(font, Component.literal(menu.content), width / 2, 44, 0xFFC8C8C8);
+            int l = grid.left, t = grid.top, r = l + grid.inner, b = t + grid.height;
+            graphics.fill(l - 11, t - 9, r + 11, b + 13, 0x62040B18);
+            graphics.fill(l - 9, t - 9, r + 9, b + 9, 0xFF294660);
+            graphics.fill(l - 8, t - 8, r + 8, b + 8, 0xFF102039);
+            graphics.fill(width / 2 - 17, t - 9, width / 2 + 17, t - 7, 0xFF56E0C4);
+            image(graphics,panel,l-8,t-8,r-l+16,b-t+16);
+            image(graphics,banner,l-6,t-6,r-l+12,grid.y(0)-t+3);
+            graphics.centeredText(font, heading, width / 2, t + 2, 0xFFFFFFFF);
+            for (int n = 0; n < grid.lineCount; n++) {
+                graphics.centeredText(font, lines.get(firstLine + n), width / 2, t + 17 + n * 11, 0xFFC7D9E9);
+            }
+            if (lines.size() > grid.lineCount) {
+                int track = grid.lineCount * 11;
+                int thumb = Math.max(3, track * grid.lineCount / lines.size());
+                int start = t + 16 + (track - thumb) * firstLine / (lines.size() - grid.lineCount);
+                graphics.fill(r - 2, t + 16, r, t + 16 + track, 0xFF344B67);
+                graphics.fill(r - 2, start, r, start + thumb, 0xFF56E0C4);
+            }
+            for (int i = 0; i < controls.size(); i++) {
+                Button button = controls.get(i);
+                int bx = grid.x(i), by = grid.y(i), bw = grid.tileWidth, bh = grid.tileHeight;
+                boolean highlighted = button.isMouseOver(x, y) || button.isFocused();
+                graphics.fill(bx, by, bx + bw, by + bh, highlighted ? 0xFF56E0C4 : 0xFF304D69);
+                graphics.fill(bx + 1, by + 1, bx + bw - 1, by + bh - 1, highlighted ? 0xFF185160 : 0xFF192F4C);
+                image(graphics,highlighted?hover:card,bx,by,bw,bh);
+                Identifier icon = icons.get(i);
+                int side = Math.min(20, bh - 4);
+                boolean artwork = icon != null && side >= 10 && bw > side + 36;
+                int textLeft = bx + 4;
+                if (artwork) {
+                    image(graphics,icon,bx+5,by+(bh-side)/2,side,side);
+                    textLeft += side + 4;
+                }
+                String label = menu.buttons.get(i).label;
+                int available = bx + bw - 4 - textLeft;
+                int center = textLeft + available / 2;
+                if (bh >= 24 && font.width(label) > available) {
+                    String first = font.plainSubstrByWidth(label, available);
+                    graphics.centeredText(font, first, center, by + bh / 2 - 10, 0xFFFFFFFF);
+                    graphics.centeredText(font, clip(label.substring(first.length()), available),
+                            center, by + bh / 2 + 1, 0xFFFFFFFF);
+                } else {
+                    graphics.centeredText(font, clip(label, available), center, by + (bh - 8) / 2, 0xFFFFFFFF);
+                }
+            }
         }
 
         @Override

@@ -20,6 +20,7 @@ if ($Component -in 'All', 'SpigotMaster-GAL', 'MasterGALMenus') {
 if ($Component -in 'All', 'BungeeMaster-GAL') {
     $classpaths.bungee = @(
         (Resolve-Path -LiteralPath $BungeeJar).Path
+        (Join-Path $ServerRoot 'proxy/bundler/libraries/*')
         (Resolve-Path -LiteralPath $FloodgateJar).Path
     ) -join [IO.Path]::PathSeparator
 }
@@ -34,8 +35,8 @@ $common = @(Get-ChildItem -LiteralPath "$PSScriptRoot/common/src/main/java" -Rec
     Where-Object { $_.Name -ne 'SwordGuardSession.java' } |
     ForEach-Object { $_.FullName })
 $suffix = if ($JavaRelease -eq '25') { '-java25' } else { '' }
-$spigotName = "SpigotMasterGAL-0.4.5$suffix"
-$artifactNames = @{ spigot = $spigotName; bungee = "BungeeMasterGAL-0.3.3$suffix" }
+$spigotName = "SpigotMasterGAL-0.4.7$suffix"
+$artifactNames = @{ spigot = $spigotName; bungee = "BungeeMasterGAL-0.3.4$suffix" }
 
 try {
     foreach ($module in $classpaths.Keys) {

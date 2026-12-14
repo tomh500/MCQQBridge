@@ -1,0 +1,304 @@
+package top.luotiany1.galhub;
+
+import java.io.*;
+import java.util.*;
+import java.util.function.Consumer;
+import org.bukkit.*;
+import org.bukkit.command.*;
+import org.bukkit.entity.Player;
+import org.bukkit.event.*;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import static org.bukkit.Material.*;
+import static top.luotiany1.galhub.Menus.Page;
+
+public final class Hub extends JavaPlugin implements Listener {
+    private final Map<UUID,Object> tokens=new HashMap<>();
+    private final Menus menus=new Menus(this);
+
+    @Override public void onEnable() {
+        getServer().getMessenger().registerOutgoingPluginChannel(this,"BungeeCord");
+        getServer().getPluginManager().registerEvents(this,this);
+        getServer().getPluginManager().registerEvents(menus,this);
+    }
+
+    @Override public void onDisable() {
+        tokens.clear();
+        getServer().getMessenger().unregisterOutgoingPluginChannel(this,"BungeeCord");
+    }
+
+    boolean enabled(String name) { return Bukkit.getPluginManager().isPluginEnabled(name); }
+    boolean connected(Player p) {
+        return isEnabled() && p.isOnline() && Bukkit.getPlayer(p.getUniqueId())==p && p.hasPermission("galhub.open");
+    }
+    Object begin(Player p) {
+        Object token=new Object();
+        tokens.put(p.getUniqueId(),token);
+        return token;
+    }
+    boolean consume(Player p,Object token) {
+        return connected(p) && tokens.remove(p.getUniqueId(),token);
+    }
+
+    @EventHandler public void quit(PlayerQuitEvent e) { tokens.remove(e.getPlayer().getUniqueId()); }
+
+    @EventHandler(priority=EventPriority.HIGH,ignoreCancelled=true)
+    public void bareRequest(PlayerCommandPreprocessEvent event) {
+        String command=event.getMessage().trim();
+        if (!Rules.bareRequest(command) || !enabled("LuoTP") || !connected(event.getPlayer())) return;
+        event.setCancelled(true);
+        request(event.getPlayer(),true,"/tpb".equalsIgnoreCase(command));
+    }
+
+    @Override public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
+        if (!(sender instanceof Player)) sender.sendMessage("请在游戏中使用 /cd");
+        else home((Player)sender);
+        return true;
+    }
+
+    @Override public List<String> onTabComplete(CommandSender sender, Command cmd, String label, String[] args) {
+        return Collections.emptyList();
+    }
+
+    void prompt(Player p,String title,String hint,Consumer<String> accept,Runnable cancel) {
+        if (!connected(p)) return;
+        Plugin input=Bukkit.getPluginManager().getPlugin("GALInput");
+        Object token=begin(p);
+        if (input!=null && input.isEnabled()) {
+            try {
+                Consumer<String> reply=raw -> Bukkit.getScheduler().runTask(this,()-> {
+                    if (!consume(p,token)) return;
+                    if (raw==null) cancel.run();
+                    else accept.accept(raw.trim());
+                });
+                input.getClass().getMethod("prompt",Player.class,String.class,String.class,Consumer.class)
+                    .invoke(input,p,title,hint,reply);
+                return;
+            } catch (ReflectiveOperationException unavailable) {
+                getLogger().warning("GALInput prompt not available: "+unavailable.getClass().getSimpleName());
+            }
+        }
+        tokens.remove(p.getUniqueId(),token);
+        p.sendMessage("§e输入暂不可用，请使用原命令。");
+    }
+
+    void run(Player p,String plugin,String command) {
+        if (!connected(p) || !enabled(plugin)) return;
+        if (!p.performCommand(command)) p.sendMessage("§e此功能暂不可用，请检查命令权限或联系管理员。");
+    }
+
+    private void home(Player p) {
+        Page page=new Page("Friends SMP · 主菜单","选择服务或打开本服功能");
+        if (p.hasPermission("galhub.switch")) page.add("切换服务器",COMPASS,()->servers(p));
+        if (enabled("EssentialsSpawn") && p.hasPermission("essentials.spawn"))
+            page.add("返回出生点",NETHER_STAR,()->run(p,"EssentialsSpawn","spawn"));
+        if (enabled("Essentials") && p.hasPermission("essentials.mail"))
+            page.add("我的邮箱",BOOK,()->new Mail(this,p).open());
+        if (enabled("LuoTP") || enabled("Essentials"))
+            page.add("传送与家",ENDER_PEARL,()->travel(p));
+        if (enabled("Minigames") && p.hasPermission("minigames.play"))
+            page.add("每日小游戏",TNT,()->run(p,"Minigames","minigames:mg menu"));
+        if (enabled("BedWars1058")) page.add("起床战争",IRON_SWORD,()->bedwars(p));
+        if (enabled("NeteasePets")) page.add("狐狸伙伴",BONE,()->run(p,"NeteasePets","neteasepets:npets menu"));
+        if (enabled("GALThirst")) page.add("饮水状态",GLASS_BOTTLE,()->run(p,"GALThirst","galthirst:thirst"));
+        if (touch(p)) page.add(combatLabel(p),DIAMOND_SWORD,()->combatPage(p));
+        if (enabled("GALDevice") || enabled("GALKillFeed") || enabled("SpigotMasterGAL"))
+            page.add("显示设置",PAPER,()->settings(p));
+        page.add("关闭",BARRIER,()->{});
+        show(p,page);
+    }
+
+    void show(Player p,Page page) { menus.show(p,page); }
+    void back(Player p) { home(p); }
+
+    private void servers(Player p) {
+        Page page=new Page("切换服务器","点击目标服务器即可连接");
+        page.add("大厅",COMPASS,()->connect(p,"lobby"))
+            .add("生存服",IRON_PICKAXE,()->connect(p,"survival"))
+            .add("起床战争",IRON_SWORD,()->connect(p,"bw"))
+            .add("每日小游戏",TNT,()->connect(p,"minigames"))
+            .back(()->home(p));
+        show(p,page);
+    }
+
+    private void connect(Player p,String id) {
+        if (!connected(p) || !p.hasPermission("galhub.switch")) return;
+        ByteArrayOutputStream buffer=new ByteArrayOutputStream();
+        try (DataOutputStream data=new DataOutputStream(buffer)) {
+            data.writeUTF("Connect"); data.writeUTF(id);
+        } catch (IOException impossible) { throw new IllegalStateException(impossible); }
+        p.sendPluginMessage(this,"BungeeCord",buffer.toByteArray());
+    }
+
+    private boolean touch(Player p) {
+        Plugin device=Bukkit.getPluginManager().getPlugin("GALDevice");
+        if (device==null || !device.isEnabled() || !enabled("GALTouchCombat")) return false;
+        try { return Boolean.TRUE.equals(device.getClass().getMethod("eligible",Player.class).invoke(device,p)); }
+        catch (ReflectiveOperationException unsupported) { return false; }
+    }
+
+    private String combatLabel(Player p) {
+        Plugin plugin=Bukkit.getPluginManager().getPlugin("GALTouchCombat");
+        if (plugin!=null && plugin.isEnabled()) {
+            try {
+                Object java=plugin.getClass().getMethod("selectedJava",Player.class).invoke(plugin,p);
+                if (java instanceof Boolean) return "战斗模式 · "+((Boolean)java?"Java":"基岩触屏");
+            } catch (ReflectiveOperationException unavailable) {
+                // Older builds do not expose a mode getter.
+            }
+        }
+        return "战斗模式";
+    }
+
+    private void combatPage(Player p) {
+        if (!touch(p)) {
+            p.sendMessage("§e当前输入设备不支持触屏战斗切换。");
+            return;
+        }
+        Page page=new Page(combatLabel(p),"选择近战模式，切换输入设备后将重新检查资格");
+        page.add("Java 战斗",IRON_SWORD,()->combat(p,"java"))
+            .add("触屏战斗",DIAMOND_SWORD,()->combat(p,"bedrock"));
+        show(p,page.back(()->home(p)));
+    }
+
+    private void combat(Player p,String mode) {
+        if (touch(p)) run(p,"GALTouchCombat","galtouchcombat:touchcombat "+mode);
+        else p.sendMessage("§e当前输入设备不支持触屏战斗切换。");
+    }
+
+    private void settings(Player p) {
+        Page page=new Page("显示设置","菜单偏好仅影响提供原生备选界面的功能");
+        if (enabled("SpigotMasterGAL")) {
+            page.add("自动选菜单",COMPASS,()->run(p,"SpigotMasterGAL","spigotmastergal:galmenu auto"))
+                .add("原生菜单",CHEST,()->run(p,"SpigotMasterGAL","spigotmastergal:galmenu native"));
+        }
+        if (enabled("GALDevice")) page.add("我的设备",COMPASS,()->run(p,"GALDevice","galdevice:device"));
+        if (touch(p)) {
+            page.add("Java 战斗",IRON_SWORD,()->combat(p,"java"))
+                .add("触屏战斗",DIAMOND_SWORD,()->combat(p,"bedrock"));
+        }
+        if (enabled("GALKillFeed")) {
+            page.add("击杀广播",PAPER,()->run(p,"GALKillFeed","galkillfeed:killfeed"));
+        }
+        show(p,page.back(()->home(p)));
+    }
+
+    private void bedwars(Player p) {
+        Page page=new Page("起床战争","按模式选房，或离开当前对局");
+        String[] groups={"Solo","Double","3v3v3v3","4v4v4v4","4v4"};
+        String[] labels={"单人","双人","三人四队","四人四队","四人对战"};
+        for (int i=0;i<groups.length;i++) {
+            String group=groups[i];
+            page.add(labels[i],IRON_SWORD,()->run(p,"BedWars1058","bw gui "+group));
+        }
+        page.add("离开对局",BARRIER,()->confirm(p,"离开对局","确认离开当前对局？",
+                ()->run(p,"BedWars1058","bw leave"),()->bedwars(p)));
+        show(p,page.back(()->home(p)));
+    }
+
+    private String pending(Player p,boolean outgoing) {
+        Plugin plugin=Bukkit.getPluginManager().getPlugin("LuoTP");
+        try {
+            Object token=plugin.getClass().getMethod("pendingToken",Player.class,boolean.class).invoke(plugin,p,outgoing);
+            return token==null ? null : " "+UUID.fromString(token.toString());
+        } catch (NoSuchMethodException oldPlugin) {
+            return "";
+        } catch (ReflectiveOperationException | IllegalArgumentException unavailable) {
+            return null;
+        }
+    }
+
+    private void travel(Player p) {
+        boolean luo=enabled("LuoTP");
+        Page page=new Page("传送与家",luo ? "LuoTP · 选择玩家发出请求，等待对方同意" : "选择本服传送方式");
+        if (luo || p.hasPermission("essentials.tpa")) {
+            page.add("前往玩家",ENDER_PEARL,()->request(p,luo,false));
+        }
+        if (luo || p.hasPermission("essentials.tpahere")) {
+            page.add("邀请玩家",COMPASS,()->request(p,luo,true));
+        }
+        if (luo) {
+            String incoming=pending(p,false), outgoing=pending(p,true);
+            if (incoming!=null) {
+                page.add("同意请求",EMERALD,()->run(p,"LuoTP","luotp:tpab agree"+incoming))
+                    .add("拒绝请求",BARRIER,()->run(p,"LuoTP","luotp:tpab deny"+incoming));
+                if (!incoming.isEmpty()) page.add("拒绝并分享坐标",COMPASS,()->
+                    confirm(p,"分享你的位置","拒绝此请求，并将你当前的世界和坐标发给请求者？",
+                        ()->run(p,"LuoTP","luotp:tpab location"+incoming),()->travel(p)));
+            }
+            if (outgoing!=null) page.add("撤回请求",ARROW,()->run(p,"LuoTP","luotp:tpab cancel"+outgoing));
+        } else {
+            essentials(page,p,"同意请求","tpaccept",EMERALD);
+            essentials(page,p,"拒绝请求","tpdeny",BARRIER);
+            essentials(page,p,"撤回请求","tpacancel",ARROW);
+        }
+        if (enabled("Essentials")) {
+            essentials(page,p,"回家","home",CHEST);
+            essentials(page,p,"返回上次位置","back",COMPASS);
+            if (p.hasPermission("essentials.warp.list")) essentials(page,p,"查看地标","warp",MAP);
+            if (p.hasPermission("essentials.sethome"))
+                page.add("设置家",NETHER_STAR,()->confirm(p,"设置家","将当前位置设为默认家，可能覆盖原位置。",
+                    ()->run(p,"Essentials","essentials:sethome"),()->travel(p)));
+        }
+        show(p,page.back(()->home(p)));
+    }
+
+    private void essentials(Page page,Player p,String title,String cmd,Material icon) {
+        if (p.hasPermission("essentials."+cmd))
+            page.add(title,icon,()->run(p,"Essentials","essentials:"+cmd));
+    }
+
+    void confirm(Player p,String title,String details,Runnable yes,Runnable no) {
+        show(p,new Page(title,details).add("确认",EMERALD,yes).add("取消",BARRIER,no));
+    }
+
+    private void request(Player p,boolean luo,boolean here) {
+        String command=luo ? (here?"luotp:tpb":"luotp:tpa") : (here?"essentials:tpahere":"essentials:tpa");
+        String title=here?"邀请玩家":"前往玩家";
+        players(p,title,"",0,target -> {
+            UUID id=target.getUniqueId();
+            String name=target.getName();
+            confirm(p,title,here?"邀请 "+name+" 到你身边？":"请求前往 "+name+" 身边？",()->{
+                Player current=Bukkit.getPlayer(id);
+                if (!targetable(p,current,"") || !name.equals(current.getName())) {
+                    p.sendMessage("§e玩家已离线或当前不可见。");
+                    return;
+                }
+                run(p,luo?"LuoTP":"Essentials",command+" "+name);
+            },()->request(p,luo,here));
+        },()->travel(p));
+    }
+
+    private boolean targetable(Player p,Player t,String filter) {
+        return t!=null && t.isOnline() && Rules.visible(t.getName(),t.getUniqueId().equals(p.getUniqueId()),p.canSee(t),filter);
+    }
+
+    void players(Player p,String title,String filter,int requested,Consumer<Player> action,Runnable back) {
+        List<Player> online=new ArrayList<>();
+        for (Player t:Bukkit.getOnlinePlayers()) if (targetable(p,t,filter)) online.add(t);
+        online.sort(Comparator.comparing(Player::getName,String.CASE_INSENSITIVE_ORDER));
+        int last=Rules.lastPage(online.size()), page=Math.min(requested,last);
+        Page menu=new Page(title+" · "+(page+1)+"/"+(last+1),online.isEmpty() ? "暂无可选玩家" : "本服可选玩家 · "+online.size()+" 人");
+        for (int i=page*Rules.PAGE_SIZE;i<Math.min(online.size(),(page+1)*Rules.PAGE_SIZE);i++) {
+            Player target=online.get(i);
+            UUID id=target.getUniqueId();
+            menu.add(target.getName(),PAPER,()->{
+                Player now=Bukkit.getPlayer(id);
+                if (targetable(p,now,filter)) action.accept(now);
+                else {
+                    p.sendMessage("§e该玩家已离线或当前不可见。");
+                    players(p,title,filter,page,action,back);
+                }
+            });
+        }
+        if (page>0) menu.add("上一页",ARROW,()->players(p,title,filter,page-1,action,back));
+        if (page<last) menu.add("下一页",ARROW,()->players(p,title,filter,page+1,action,back));
+        if (enabled("GALInput")) menu.add("搜索玩家",COMPASS,()->prompt(p,"搜索玩家","输入名字的一部分",
+            name->players(p,title,name,0,action,back),()->players(p,title,filter,page,action,back)));
+        menu.add(filter.isEmpty()?"刷新":"清除搜索",NETHER_STAR,()->players(p,title,"",page,action,back));
+        show(p,menu.back(back));
+    }
+}

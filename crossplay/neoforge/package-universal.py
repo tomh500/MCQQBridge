@@ -5,7 +5,7 @@ import shutil
 from zipfile import ZipFile
 
 BUILD = Path(__file__).resolve().parent / "build"
-VERSION = "0.1.2"
+VERSION = "0.1.4"
 TARGETS = ("26.2", "26.3")
 
 

@@ -1,0 +1,4 @@
+name: GALDeviceProxy
+version: 0.1.1
+main: top.luotiany1.device.DeviceProxy
+depends: [floodgate, Geyser-BungeeCord]

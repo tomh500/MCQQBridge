@@ -1,0 +1,12 @@
+name: GALDoudizhu
+main: top.luotiany1.ddz.Ddz
+version: 0.1.1
+depend: [SpigotMasterGAL]
+commands:
+  ddz:
+    aliases: [doudizhu, 斗地主]
+    description: 加入橡木牌桌，围桌斗地主
+permissions:
+  ddz.admin:
+    default: op
+softdepend: [ViaVersion]

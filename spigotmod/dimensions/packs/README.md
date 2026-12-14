@@ -13,6 +13,28 @@ python .\build_packs.py
 | `shenggala-lunar.mcpack` | 基岩贴图包，对应 `proxy/plugins/Geyser-BungeeCord/packs/`。 |
 | `shenggala-lunar.json` | Geyser v2 物品映射，对应 `proxy/plugins/Geyser-BungeeCord/custom_mappings/`。 |
 
+## 0.2.10 本地 Legacy 素材候选包
+
+从 `spigotmod/dimensions` 构建到独立的本地输出目录。可选流程需要 Python Pillow，默认构建沿用项目素材。候选包的贴图数据由构建器从提供的官方源码工作树读取，Git 中只维护来源、映射和哈希。
+
+```powershell
+python .\packs\build_packs.py --legacy-source '..\期望还原\星系主体-1.7.10\参考源码仓库' --output '..\build\dimensions-0.2.10-legacy-pack'
+.\build.ps1
+```
+
+| 使用位置 | 来源与范围 |
+| --- | --- |
+| 月壤角砾岩 | 使用旧版月球表层的顶面、侧面、底面贴图。Java 世界中的专用载体状态也会使用这套模型。 |
+| 月面铜矿、锡矿与月岩砖楼梯 | 采用字节一致的旧版贴图，供物品模型使用。世界里的铜锡矿和楼梯当前仍由各自的原版载体状态绘制。 |
+| 压缩板、芯片、鼻锥、尾翼、引擎、燃料和氧气面罩 | 使用与 1.7.10 字节一致的物品贴图。粗铜、粗锡借用对应金属锭图标，仍是各自的粗矿物品。 |
+| 氧气背具和三种气瓶 | 使用官方 Legacy 的后续版本贴图。与旧版 JAR 的像素存在差异。 |
+| `/space` 菜单 | 使用独立的芯片、月球和地球图标。通用菜单和原版后备入口继续提供三个操作，地球图标采用 Legacy 版本。 |
+| Java 氧气 HUD | 从官方 `gui.png` 取气瓶轮廓和容量填充，裁剪区域与 1.7.10 的 RGBA 像素一致。适配当前通用 HUD 的空、半、满三种状态。 |
+
+辉月晶屑、辉月晶矿、月面勘测灯沿用项目贴图。旧版火箭是带贴图的三维模型，候选包沿用现有火箭物品图标。旧版整屏 UI、三维实体模型、文字、声音和地图均未纳入候选包。基岩包提供物品图标和表单图标，氧气 HUD 仍由现有服务端后备入口提供。
+
+`legacy-textures.json` 记录逐项来源及对照结果。构建读取官方固定提交的文件，逐项校验 SHA-256，并在生成的 ZIP 和 MCPACK 内附上 MIT 声明。旧 JAR 仅用来比对，JAR 内的独立许可未作为打包授权。候选包请单独使用，现有组合脚本只合并 `assets/`，会丢掉包内的许可文件。 [官方固定提交的 MIT 许可](https://github.com/TeamGalacticraft/Galacticraft-Legacy/blob/acec4429525eb30452298c2034d1e5d5d4b41046/LICENSE) · [官方仓库保留的历史许可](https://github.com/TeamGalacticraft/Galacticraft-Legacy/blob/acec4429525eb30452298c2034d1e5d5d4b41046/etc/OLD_LICENSE.txt)
+
 Java 包支持资源格式 88.0–97.1，全部物品模型位于 `shenggaladimensions` 命名空间。更新对外下载地址时可沿用 DuiliSauce 的 SHA-1 文件名约定。Bedrock 更新需保留清单 UUID，同步递增 `header.version` 和 `modules[0].version`。Geyser 通过 `gameplay.enable-custom-content` 启用映射，通过 `gameplay.force-resource-packs` 要求客户端接受基岩包。 [Java 26.2](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-2) · [Java 26.3](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-3) · [Geyser 物品映射](https://geysermc.org/wiki/geyser/custom-items/) · [Geyser 资源包](https://geysermc.org/wiki/geyser/packs/)
 
 0.2.8 目录现有 32 件物品。附加素材和形状同时参考 blocks.json、building-items.json 和 build_packs.py。

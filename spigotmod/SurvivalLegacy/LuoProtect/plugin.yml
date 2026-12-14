@@ -1,0 +1,13 @@
+name: LuoProtect
+version: 1.1.1
+main: top.luotiany1.survival.LuoProtect
+api-version: '26.2'
+author: LuoTiany1
+commands:
+  luoprotect:
+    aliases: [lp]
+    permission: luoprotect.admin
+    usage: /luoprotect <pets|player|named|shoot>
+permissions:
+  luoprotect.admin:
+    default: op

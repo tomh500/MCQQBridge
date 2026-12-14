@@ -21,7 +21,7 @@ def loaderVersion = target.startsWith('26.4') ? '0.20.0' : '0.19.5'
 def loaderTarget = target.replaceFirst(/-(rc|pre)-(\d+)$/, '$1.$2')
 layout.buildDirectory.set(layout.projectDirectory.dir("build/${target}"))
 group = 'top.luotiany1'
-version = "0.4.7+${target}"
+version = "0.4.9+${target}"
 base { archivesName = adapter == 'FabricMasterGAL' ? 'FabricMasterGAL' : 'FabricMasterGAL-adapter' }
 repositories { mavenCentral() }
 
@@ -103,6 +103,11 @@ tasks.register('generateClient', Sync) {
                 return null
             }
             if (legacy) {
+                if (line.contains('graphics.blit(') && (pre121 || target in ['1.21','1.21.1'])) {
+                    line = line.replace('net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,','')
+                } else if (line.contains('graphics.blit(') && target in ['1.21.2','1.21.3','1.21.4','1.21.5']) {
+                    line = line.replace('net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED','net.minecraft.client.renderer.RenderType::guiTextured')
+                }
                 if (line.trim().startsWith('this.extractBackground(')) {
                     if (!drawsOwnBackground) {
                         return null
@@ -128,6 +133,7 @@ tasks.register('generateClient', Sync) {
                 }
             }
             if (target.startsWith('26.4')) {
+                line = line.replace('tile.isMouseOver(mouseX,mouseY)', 'tile.isHovered()').replace('net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED', 'net.minecraft.client.gui.GuiPipeline.TEXTURED')
                 // The screen renderer extracts backgrounds separately from widget state.
                 line = line.replace('GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta',
                                     'GuiGraphicsExtractor graphics')

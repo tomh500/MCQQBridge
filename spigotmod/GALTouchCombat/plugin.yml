@@ -1,0 +1,10 @@
+name: GALTouchCombat
+version: 0.1.2
+main: top.luotiany1.touchcombat.TouchCombat
+api-version: '26.2'
+depend: [GALDevice]
+commands:
+  touchcombat:
+    aliases: [触屏战斗]
+    description: 查看或切换触屏近战模式
+    usage: /touchcombat [bedrock|java]

@@ -1,0 +1,9 @@
+name: GALDevice
+version: 0.1.1
+main: top.luotiany1.device.DevicePlugin
+commands:
+  device:
+    description: 查看当前设备及输入方式
+permissions:
+  galdevice.inspect:
+    default: op

@@ -23,6 +23,7 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.block.CauldronLevelChangeEvent;
 import org.bukkit.event.entity.EntityExhaustionEvent;
 import org.bukkit.event.entity.EntityRegainHealthEvent;
+import org.bukkit.event.inventory.BrewEvent;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.*;
 import org.bukkit.inventory.meta.PotionMeta;
@@ -39,6 +40,8 @@ import top.luotiany1.mcqq.crossplay.SpigotMasterGAL;
 
 public final class ThirstPlugin extends JavaPlugin implements Listener {
     private static final int FULL = 20;
+    private static final int CANTEEN_SERVINGS = 5;
+    private static final int EXHAUSTION_STEP = 5000;
     private static final int[] NAUSEA = {100, 50, 5, 0};
     private static final int[] POISON = {30, 10, 0, 0};
     private static final String[] QUALITY = {"污水", "微浊水", "可饮用水", "净化水"};
@@ -52,6 +55,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     private NamespacedKey purityKey;
     private NamespacedKey itemKey;
     private NamespacedKey servingsKey;
+    private NamespacedKey filterUsesKey;
     private final List<NamespacedKey> recipes = new ArrayList<>();
     private byte[] catalog;
     private SpigotMasterGAL bridge;
@@ -63,6 +67,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         purityKey = new NamespacedKey(this, "purity");
         itemKey = new NamespacedKey(this, "item_id");
         servingsKey = new NamespacedKey(this, "servings");
+        filterUsesKey = key("filter_uses");
         bridge = (SpigotMasterGAL) getServer().getPluginManager().getPlugin("SpigotMasterGAL");
         api = bridge.api();
         registerRecipes();
@@ -109,10 +114,28 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
                 .addIngredient(3, Material.CLAY_BALL));
         add(new FurnaceRecipe(key("terracotta_bowl"), ceramic("terracotta_bowl", -1, 0),
                 new RecipeChoice.ExactChoice(ceramic("clay_bowl", -1, 0)), 0, 200));
-        add(new ShapelessRecipe(key("canteen"), ceramic("canteen", -1, 0))
-                .addIngredient(4, Material.LEATHER).addIngredient(Material.STRING));
-        add(new ShapelessRecipe(key("sand_filter"), ceramic("sand_filter", -1, 0))
-                .addIngredient(Material.SAND).addIngredient(Material.GRAVEL).addIngredient(Material.PAPER));
+        add(new ShapedRecipe(key("canteen"), ceramic("canteen", -1, 0))
+                .shape("L L", " L ").setIngredient('L', Material.LEATHER));
+        add(new ShapedRecipe(key("cup"), ceramic("cup", -1, 0))
+                .shape("P P", "P P", " P ").setIngredient('P', new RecipeChoice.MaterialChoice(Tag.PLANKS)));
+        add(filterRecipe("sand_filter", Material.STRING));
+        add(filterRecipe("charcoal_filter", Material.CHARCOAL));
+        add(new ShapelessRecipe(key("restore_filter"), ceramic("sand_filter", -1, 0))
+                .addIngredient(Material.STRING)
+                .addIngredient(new RecipeChoice.ExactChoice(ceramic("dirty_filter", -1, 0))));
+        var freshFilters = new RecipeChoice.ExactChoice(
+                ceramic("sand_filter", -1, 0), ceramic("charcoal_filter", -1, 0));
+        add(new ShapelessRecipe(key("filter_water_bottle"), bottle(3))
+                .addIngredient(water).addIngredient(freshFilters));
+        var filledCups = new RecipeChoice.ExactChoice(
+                ceramic("cup", 0, 1), ceramic("cup", 1, 1), ceramic("cup", 2, 1));
+        add(new ShapelessRecipe(key("filter_water_cup"), ceramic("cup", 3, 1))
+                .addIngredient(filledCups).addIngredient(freshFilters));
+    }
+
+    private ShapedRecipe filterRecipe(String id, Material center) {
+        return new ShapedRecipe(key(id), ceramic(id, -1, 0)).shape(" S ", "SCS", " S ")
+                .setIngredient('S', Material.STICK).setIngredient('C', center);
     }
 
     private NamespacedKey key(String id) {
@@ -130,6 +153,10 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         List<Map<String, Object>> entries = new ArrayList<>();
         for (NamespacedKey id : recipes) {
             Recipe recipe = Objects.requireNonNull(getServer().getRecipe(id), id.toString());
+            // The current generic client catalog only renders shapeless and cooking recipes.
+            if (recipe instanceof ShapedRecipe || id.getKey().startsWith("filter_water_")) {
+                continue;
+            }
             List<RecipeChoice> choices;
             String type;
             int ticks = 0;
@@ -168,9 +195,10 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         for (int purity = 0; purity <= 3; purity++) {
             items.add(bottle(purity));
             items.add(ceramic("terracotta_bowl", purity, 1));
-            items.add(ceramic("canteen", purity, 3));
+            items.add(ceramic("cup", purity, 1));
+            items.add(ceramic("canteen", purity, CANTEEN_SERVINGS));
         }
-        for (String id : List.of("clay_bowl", "terracotta_bowl", "canteen", "sand_filter")) {
+        for (String id : List.of("clay_bowl", "terracotta_bowl", "cup", "canteen", "sand_filter", "charcoal_filter", "dirty_filter")) {
             items.add(ceramic(id, -1, 0));
         }
         return items;
@@ -220,7 +248,19 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         return data;
     }
 
-    private record Hydration(int thirst, int reserve, int exhaustion) {}
+    record Hydration(int thirst, int reserve, int exhaustion) {
+        Hydration spend(int millipoints) {
+            int total = exhaustion + millipoints;
+            int spent = total / EXHAUSTION_STEP;
+            return new Hydration(Math.max(0, thirst - Math.max(0, spent - reserve)),
+                    Math.max(0, reserve - spent), total % EXHAUSTION_STEP);
+        }
+
+        Hydration restore(int amount, int reserveGain) {
+            int restored = Math.min(FULL, thirst + amount);
+            return new Hydration(restored, Math.min(restored, reserve + reserveGain), exhaustion);
+        }
+    }
 
     private Hydration read(Player player) {
         int[] saved = player.getPersistentDataContainer().get(stateKey, PersistentDataType.INTEGER_ARRAY);
@@ -228,7 +268,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
             return new Hydration(FULL, 5, 0);
         }
         int thirst = Math.clamp(saved[0], 0, FULL);
-        return new Hydration(thirst, Math.clamp(saved[1], 0, thirst), Math.clamp(saved[2], 0, 3999));
+        return new Hydration(thirst, Math.clamp(saved[1], 0, thirst), Math.clamp(saved[2], 0, EXHAUSTION_STEP - 1));
     }
 
     private void write(Player player, Hydration state) {
@@ -321,13 +361,16 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         }
         Hydration state = read(player);
         double multiplier = player.getWorld().getEnvironment() == World.Environment.NETHER ? 3.6 : 1.2;
+        if (player.getWorld().getTime() >= 13000) {
+            multiplier *= 0.9;
+        }
+        if (!player.isInWater() && player.getLocation().getBlock().getBiome().getKey().equals(NamespacedKey.minecraft("desert"))) {
+            multiplier *= 2;
+        }
         if (player.hasPotionEffect(PotionEffectType.FIRE_RESISTANCE)) {
             multiplier *= 0.5;
         }
-        int total = state.exhaustion() + (int) Math.round(Math.min(80, amount * multiplier) * 1000);
-        int spent = total / 4000;
-        int thirst = Math.max(0, state.thirst() - Math.max(0, spent - state.reserve()));
-        write(player, new Hydration(thirst, Math.max(0, state.reserve() - spent), total % 4000));
+        write(player, state.spend((int) Math.round(Math.min(80, amount * multiplier) * 1000)));
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -356,34 +399,38 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         Player player = event.getPlayer();
         Action action = event.getAction();
         ItemStack held = event.getItem();
-        if (!active(player) || event.getHand() != EquipmentSlot.HAND
+        EquipmentSlot hand = event.getHand();
+        if (!active(player) || hand == null
                 || (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK)
                 || held == null || event.useItemInHand() == Event.Result.DENY) {
             return;
         }
-        // A region plugin may veto block interaction independently from item use.
-        if (action == Action.RIGHT_CLICK_BLOCK && event.useInteractedBlock() == Event.Result.DENY) return;
         String container = identity(held);
         ItemStack offhand = player.getInventory().getItemInOffHand();
-        boolean reusable = "terracotta_bowl".equals(container) || "canteen".equals(container);
+        boolean reusable = "terracotta_bowl".equals(container) || "cup".equals(container) || "canteen".equals(container);
         int servings = reusable ? held.getItemMeta().getPersistentDataContainer()
                 .getOrDefault(servingsKey, PersistentDataType.INTEGER, 0) : 0;
         boolean waterBottle = held.getType() == Material.POTION && held.getItemMeta() instanceof PotionMeta potion
                 && potion.getBasePotionType() == PotionType.WATER;
-        if ((waterBottle || servings > 0) && "sand_filter".equals(identity(offhand))) {
+        String filter = identity(offhand);
+        boolean charcoal = "charcoal_filter".equals(filter);
+        if (hand == EquipmentSlot.HAND && player.isSneaking()
+                && (waterBottle || servings > 0) && (charcoal || "sand_filter".equals(filter))) {
             event.setCancelled(true);
-            int purity = purity(held.getItemMeta(), 2);
+            int purity = purity(held.getItemMeta(), 0);
             if (purity < 3) {
-                replaceOne(player, held, waterBottle ? bottle(purity + 1) : ceramic(container, purity + 1, servings));
+                int improved = Math.min(3, purity + (charcoal ? 2 : 1));
+                replaceOne(player, hand, waterBottle ? bottle(improved) : ceramic(container, improved, servings));
+                useFilter(player, offhand);
             }
             return;
         }
         if (servings > 0) {
             event.setCancelled(true);
-            int purity = purity(held.getItemMeta(), 2);
-            replaceOne(player, held, ceramic(container, servings == 1 ? -1 : purity, servings - 1));
+            int purity = purity(held.getItemMeta(), 0);
+            replaceOne(player, hand, ceramic(container, servings == 1 ? -1 : purity, servings - 1));
             player.playSound(player.getLocation(), Sound.ENTITY_GENERIC_DRINK, 1, 1);
-            drinkWater(player, purity, "canteen".equals(container) ? 6 : 4);
+            drinkWater(player, purity, "canteen".equals(container) ? 3 : 4);
             return;
         }
         if (!reusable && held.getType() != Material.GLASS_BOTTLE) {
@@ -396,8 +443,13 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         }
         int purity = water.getY() >= 100 || water.getY() <= 48 ? 1 : 0;
         if (water.getType() == Material.WATER_CAULDRON) {
+            if (action == Action.RIGHT_CLICK_BLOCK && event.useInteractedBlock() == Event.Result.DENY) {
+                event.setCancelled(true);
+                return;
+            }
             Levelled level = (Levelled) water.getBlockData();
-            purity = 2;
+            // Vanilla cauldrons cannot store bottle components. Treat their output as untreated.
+            purity = 0;
             BlockState replacement = water.getState();
             if (level.getLevel() == 1) {
                 replacement.setType(Material.CAULDRON);
@@ -407,8 +459,13 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
             }
             var change = new CauldronLevelChangeEvent(water, player,
                     CauldronLevelChangeEvent.ChangeReason.BOTTLE_FILL, replacement);
+            ItemStack expectedHand = held.clone();
+            int expectedLevel = ((Levelled) water.getBlockData()).getLevel();
             getServer().getPluginManager().callEvent(change);
             if (change.isCancelled() || water.getType() != Material.WATER_CAULDRON
+                    || ((Levelled) water.getBlockData()).getLevel() != expectedLevel
+                    || !expectedHand.equals(player.getInventory().getItem(hand))
+                    || change.getNewLevel() != expectedLevel - 1
                     || !replacement.update(true)) {
                 event.setCancelled(true);
                 return;
@@ -417,17 +474,37 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
             purity++;
         }
         event.setCancelled(true);
-        ItemStack filled = reusable ? ceramic(container, purity, "canteen".equals(container) ? 3 : 1) : bottle(purity);
-        replaceOne(player, held, filled);
+        ItemStack filled = reusable ? ceramic(container, purity, "canteen".equals(container) ? CANTEEN_SERVINGS : 1) : bottle(purity);
+        replaceOne(player, hand, filled);
         player.playSound(player.getLocation(), Sound.ITEM_BOTTLE_FILL, 1, 1);
     }
 
-    private void replaceOne(Player player, ItemStack held, ItemStack filled) {
-        if (held.getAmount() == 1) {
-            player.getInventory().setItemInMainHand(filled);
+    private void useFilter(Player player, ItemStack filter) {
+        ItemMeta meta = filter.getItemMeta();
+        var data = meta.getPersistentDataContainer();
+        int uses = data.getOrDefault(filterUsesKey, PersistentDataType.INTEGER, 0) + 1;
+        ItemStack worn = filter.clone();
+        worn.setAmount(1);
+        if (uses == 4) {
+            worn = ceramic("dirty_filter", -1, 0);
         } else {
-            held.setAmount(held.getAmount() - 1);
-            player.getInventory().addItem(filled).values().forEach(
+            data.set(filterUsesKey, PersistentDataType.INTEGER, uses);
+            meta.setMaxStackSize(1);
+            worn.setItemMeta(meta);
+        }
+        replaceOne(player, EquipmentSlot.OFF_HAND, worn);
+    }
+
+    private void replaceOne(Player player, EquipmentSlot hand, ItemStack filled) {
+        PlayerInventory inventory = player.getInventory();
+        ItemStack held = inventory.getItem(hand);
+        if (held.getAmount() == 1) {
+            inventory.setItem(hand, filled);
+        } else {
+            ItemStack remainder = held.clone();
+            remainder.setAmount(held.getAmount() - 1);
+            inventory.setItem(hand, remainder);
+            inventory.addItem(filled).values().forEach(
                     item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
         }
     }
@@ -445,8 +522,11 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         String name = switch (id) {
             case "clay_bowl" -> "生陶碗";
             case "terracotta_bowl" -> "陶碗";
+            case "cup" -> "木杯";
             case "canteen" -> "水壶";
-            case "sand_filter" -> "沙滤器";
+            case "sand_filter" -> "滤网";
+            case "charcoal_filter" -> "木炭滤网";
+            case "dirty_filter" -> "脏滤网";
             default -> throw new IllegalArgumentException(id);
         };
         ItemStack item = new ItemStack(Material.BRICK);
@@ -479,6 +559,21 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
                 purityKey, PersistentDataType.INTEGER, fallback), 0, 3);
     }
 
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBrew(BrewEvent event) {
+        for (int slot = 0; slot < Math.min(3, event.getResults().size()); slot++) {
+            ItemStack source = event.getContents().getItem(slot);
+            ItemStack result = event.getResults().get(slot);
+            if (source == null || result == null || source.getType() == result.getType()
+                    || !(source.getItemMeta() instanceof PotionMeta input) || input.getBasePotionType() != PotionType.WATER
+                    || !(result.getItemMeta() instanceof PotionMeta output) || output.getBasePotionType() != PotionType.WATER) {
+                continue;
+            }
+            output.getPersistentDataContainer().set(purityKey, PersistentDataType.INTEGER, purity(input, 0));
+            result.setItemMeta(output);
+        }
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDrink(PlayerItemConsumeEvent event) {
         Player player = event.getPlayer();
@@ -488,7 +583,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         }
         if (item.getType() == Material.POTION && item.getItemMeta() instanceof PotionMeta meta
                 && meta.getBasePotionType() == PotionType.WATER) {
-            drinkWater(player, purity(meta, 2), 6);
+            drinkWater(player, purity(meta, 0), 6);
         } else if (item.getType() == Material.MILK_BUCKET) {
             drink(player, 5, 3);
         } else if (item.getType() == Material.MELON_SLICE) {
@@ -497,7 +592,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     }
 
     private void drinkWater(Player player, int purity, int restored) {
-        drink(player, restored, 2);
+        drink(player, restored, Math.round(restored * 0.33f * 2));
         ThreadLocalRandom random = ThreadLocalRandom.current();
         if (random.nextInt(100) < NAUSEA[purity]) {
             player.addPotionEffect(new PotionEffect(PotionEffectType.NAUSEA, 200, 0));
@@ -509,11 +604,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     }
 
     private void drink(Player player, int restored, int reserve) {
-        Hydration state = read(player);
-        int total = state.thirst() + restored;
-        int thirst = Math.min(FULL, total);
-        int stored = Math.min(thirst, state.reserve() + reserve + Math.max(0, total - FULL));
-        write(player, new Hydration(thirst, stored, state.exhaustion()));
+        write(player, read(player).restore(restored, reserve));
         publish(player);
         showBar(player);
     }
@@ -525,8 +616,8 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
             return true;
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("items")) {
-            player.sendMessage("玻璃瓶右键水源取水。水瓶用熔炉或营火净化。");
-            player.sendMessage("3 黏土球 → 生陶碗 → 熔炉烧成陶碗。4 皮革 + 1 线 → 水壶。沙子 + 砂砾 + 纸 → 沙滤器。");
+            player.sendMessage("玻璃瓶、木杯和水壶可取水。副手拿滤网时潜行右键净化。全新滤网可在工作台一次净化水瓶或木杯。");
+            player.sendMessage("水壶用 3 张皮革裁成 V 形，木杯用 5 块木板排成 U 形。四根木棍围住线或木炭可制作滤网。");
             if (canClaim(player)) {
                 player.sendMessage("/thirst give <ID> 可领取测试物品：");
                 catalogItems().forEach(item -> player.sendMessage(item.getItemMeta().getItemModel().getKey()
@@ -557,7 +648,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         Hydration state = read(player);
         String status = "口渴值 " + state.thirst() + "/" + FULL + "，解渴储备 " + state.reserve();
         String help = "用玻璃瓶、空陶碗或空水壶取水。瓶装水可用熔炉或营火净化，"
-                + "副手拿沙滤器也能逐级净化。饮用未净化的水可能引起不适。";
+                + "副手拿沙滤器并潜行右键也能逐级净化。饮用未净化的水可能引起不适。";
         GalMenu menu = new GalMenu("饮水", status + "\n" + help, List.of(new GalMenu.Button("关闭")));
         Runnable fallback = () -> player.sendMessage(status + "\n" + help);
         bridge.sdk().menu(player, menu, result -> {

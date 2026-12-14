@@ -4,7 +4,7 @@ license="Apache-2.0"
 
 [[mods]]
 modId="forgemaster"
-version="0.3.5"
+version="0.3.8"
 displayName="ForgeMaster"
 displayTest="IGNORE_ALL_VERSION"
 description="MasterGAL client transport for Forge."

@@ -1,0 +1,44 @@
+package top.luotiany1.galhub;
+
+import java.util.*;
+
+public final class HubTest {
+    public static void main(String[] ignored) {
+        assert Rules.bareRequest("/tpa") && Rules.bareRequest("/TPB   ");
+        assert !Rules.bareRequest("/tpa Player") && !Rules.bareRequest("/tpab agree")
+            && !Rules.bareRequest("/other:tpb") && !Rules.bareRequest("/tpaccept");
+        assert Rules.texture("战斗模式 · 基岩触屏","DIAMOND_SWORD").endsWith("/combat.png");
+        assert Rules.lastPage(0)==0 && Rules.lastPage(10)==0 && Rules.lastPage(11)==1;
+        assert Rules.lastPage(21)==2 && Rules.lastPage(30)==2;
+        for (String name:Arrays.asList("A","Alex_333",".Bedrock_Player","Steve-123"))
+            assert Rules.playerName(name);
+        for (String name:Arrays.asList("","..","@p","name other","/me","x\ny","x§0","a;b"))
+            assert !Rules.playerName(name);
+        assert Rules.number("23") && !Rules.number("0") && !Rules.number("-1") && !Rules.number("1 person");
+        assert Rules.visible(".Player",false,true,"PL");
+        assert !Rules.visible(".Player",true,true,"");
+        assert !Rules.visible(".Player",false,false,"");
+        assert !Rules.message(" ") && !Rules.message("Hi\n/give") && !Rules.message("hello§k");
+        assert !Rules.message(String.join("", Collections.nCopies(181,"A")));
+        String body=String.join("",Collections.nCopies(22,"中"))+"🙂 hello!";
+        assert Rules.message(body);
+        List<String> parts=Rules.pages(body);
+        assert parts.size()==2 && parts.get(0).endsWith("🙂") && String.join("",parts).equals(body);
+        String[][] icons={
+            {"切换服务器","COMPASS","server"},{"我的邮箱","BOOK","mail"},{"传送与家","ENDER_PEARL","travel"},
+            {"双人","IRON_SWORD","game"},{"狐狸伙伴","BONE","pet"},{"饮水状态","GLASS_BOTTLE","water"},
+            {"显示设置","PAPER","settings"},{"取消","BARRIER","close"},{"返回","ARROW","back"},
+            {"下一段","ARROW","next"},{".Player","PAPER","player"},{"回家","CHEST","home"},
+            {"输入收件人","PAPER","write"},{"清空邮箱","BARRIER","delete"},{"确认发送","EMERALD","check"},
+            {"搜索玩家","COMPASS","search"},{"我的设备","COMPASS","device"},{"触屏战斗","DIAMOND_SWORD","combat"},
+            {"击杀广播","PAPER","chat"},{"刷新","NETHER_STAR","star"}
+        };
+        for (String[] item:icons) {
+            String path=Rules.texture(item[0],item[1]);
+            assert path.equals("textures/ui/galhub/"+item[2]+".png");
+            new top.luotiany1.mcqq.crossplay.GalMenu.Button(item[0],path);
+        }
+        assert Rules.texture("../../user","PAPER").equals("textures/ui/galhub/player.png");
+        System.out.println("GALHub validation, visibility, pagination and Unicode preview tests passed");
+    }
+}

@@ -100,6 +100,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
             getLogger().info("Lunar catalog " + templates.size() + " items, "
                     + (1 + LunarMaterials.Part.values().length) + " recipes, " + catalog.length + " bytes");
         }
+        master.programs().register(this, LunarLifeSupport.TELEMETRY, player -> player.hasPermission(ACCESS));
         lifeSupport = new LunarLifeSupport(this, master, materials);
         Bukkit.getScheduler().runTaskTimer(this, () -> {
             if (lunar != null) for (Player player : lunar.getPlayers()) {
@@ -368,7 +369,10 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
             vanilla.run();
             return;
         }
-        var buttons = List.of(new GalMenu.Button(LABELS[0]), new GalMenu.Button(LABELS[1]), new GalMenu.Button(LABELS[2]));
+        String icons = "textures/ui/shenggaladimensions/";
+        var buttons = List.of(new GalMenu.Button(LABELS[0], icons + "status.png"),
+                new GalMenu.Button(LABELS[1], icons + "moon.png"),
+                new GalMenu.Button(LABELS[2], icons + "return.png"));
         master.sdk().menu(player, new GalMenu(TITLE, status(player), buttons), choose, vanilla);
     }
 

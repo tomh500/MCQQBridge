@@ -12,7 +12,7 @@ import java.util.function.Consumer;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.client.gui.screens.Screen;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
@@ -183,27 +183,59 @@ public final class NeoForgeMaster {
             this.menu = menu;
         }
 
+        private MenuLayout layout;
+        private Identifier panel,banner;
+
+        private Identifier skin(String name) {
+            String first=menu.buttons.get(0).texture;
+            int split=first.lastIndexOf('/');
+            if (split<0) return null;
+            Identifier id=Identifier.parse("minecraft:"+first.substring(0,split+1)+name+".png");
+            return client.getResourceManager().getResource(id).isPresent()?id:null;
+        }
+        private List<FormattedCharSequence> titles;
+        private List<FormattedCharSequence> hints;
+
         @Override
         protected void init() {
-            int columns = 4;
-            int gap = 6;
-            int buttonWidth = Math.min(160, Math.max(24, (width - 32 - gap * (columns - 1)) / columns));
-            int left = (width - columns * buttonWidth - (columns - 1) * gap) / 2;
-            int top = Math.max(64, (height - 4 * 36) / 2);
+            panel=skin("panel");
+            banner=skin("banner");
+            int textWidth = MenuLayout.panelWidth(width, menu.buttons.size()) - 28;
+            titles = font.split(title, textWidth);
+            hints = menu.content.isEmpty() ? List.of() : font.split(Component.literal(menu.content), textWidth);
+            int textHeight = Math.min(2, titles.size()) * 11 + Math.min(3, hints.size()) * 10;
+            layout = MenuLayout.measure(width, height, menu.buttons.size(), textHeight);
             for (int i = 0; i < menu.buttons.size(); i++) {
                 int selected = i;
-                addRenderableWidget(Button.builder(Component.literal(menu.buttons.get(i).label),
-                                button -> reply(selected))
-                        .bounds(left + i % columns * (buttonWidth + gap), top + i / columns * 36,
-                                buttonWidth, 30).build());
+                addRenderableWidget(new MenuButton(client, menu.buttons.get(i), layout, i, button -> reply(selected)));
             }
         }
 
         @Override
-        public void extractRenderState(GuiGraphicsExtractor graphics, int x, int y, float delta) {
-            super.extractRenderState(graphics, x, y, delta);
-            graphics.centeredText(font, title, width / 2, 24, 0xFFFFFFFF);
-            graphics.centeredText(font, Component.literal(menu.content), width / 2, 44, 0xFFC8C8C8);
+        public void extractRenderState(GuiGraphicsExtractor g, int x, int y, float delta) {
+            int left = layout.left(), top = layout.top();
+            int right = left + layout.width(), bottom = top + layout.height();
+            g.fill(0, 0, width, height, 0x76051020);
+            g.fill(left + 2, top + 3, right + 2, bottom + 3, 0x72040C18);
+            g.fill(left, top, right, bottom, 0xFC102039);
+            g.fill(left, top, right, top + 2, 0xFF56E0C4);
+            if (panel != null) g.blit(panel,left,top,right,bottom,0F,1F,0F,1F);
+            if (banner != null) g.blit(banner,left+2,top+2,right-2,layout.y(0)-3,0F,1F,0F,1F);
+            int lineY = top + layout.padding();
+            int titleCount = Math.min(2, titles.size());
+            int hintCount = Math.min(3, hints.size());
+            for (int i = 0; i < titleCount; i++, lineY += 11)
+                g.centeredText(font, titles.get(i), width / 2, lineY, 0xFFFFFFFF);
+            lineY += 2;
+            for (int i = 0; i < hintCount && lineY + 9 < layout.y(0); i++, lineY += 10)
+                g.centeredText(font, hints.get(i), width / 2, lineY, 0xFFB8D5E6);
+            if ((titles.size() > titleCount || hints.size() > hintCount)
+                    && x >= left && x < right && y >= top && y < layout.y(0)) {
+                List<FormattedCharSequence> full = new ArrayList<>(titles);
+                full.addAll(hints);
+                g.setTooltipForNextFrame(full, x, y);
+            }
+            super.extractRenderState(g, x, y, delta);
         }
 
         @Override

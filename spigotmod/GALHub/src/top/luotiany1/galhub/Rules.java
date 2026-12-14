@@ -1,0 +1,82 @@
+package top.luotiany1.galhub;
+
+import java.util.*;
+
+final class Rules {
+    static final int PAGE_SIZE = 10;
+    static final int BODY_LIMIT = 180;
+
+    static boolean bareRequest(String command) {
+        return "/tpa".equalsIgnoreCase(command.trim()) || "/tpb".equalsIgnoreCase(command.trim());
+    }
+
+    static String texture(String label, String material) {
+        return "textures/ui/galhub/" + icon(label, material) + ".png";
+    }
+
+    // Menu labels are constants, except for validated usernames on PAPER buttons.
+    // Never interpolate user-provided text into resource paths.
+    private static String icon(String label, String material) {
+        if (label.equals("战斗模式") || label.startsWith("战斗模式 · ")) return "combat";
+        switch (label) {
+            case "切换服务器": case "生存服": return "server";
+            case "大厅": case "回家": case "设置家": case "返回出生点": return "home";
+            case "传送与家": case "前往玩家": case "邀请玩家": case "拒绝并分享坐标":
+            case "返回上次位置": case "查看地标": return "travel";
+            case "自动选菜单": case "原生菜单": case "显示设置": return "settings";
+            case "我的设备": return "device";
+            case "Java 战斗": case "触屏战斗": return "combat";
+            case "击杀广播": return "chat";
+            case "下一页": case "下一段": return "next";
+            case "搜索玩家": case "清除搜索": return "search";
+            case "输入收件人": return "write";
+            case "按编号删除": case "清空邮箱": return "delete";
+            case "确认发送": case "确认": case "同意请求": return "check";
+            default:
+                switch (material) {
+                    case "PAPER": return "player";
+                    case "FEATHER": return "write";
+                    case "BOOK": return "mail";
+                    case "BARRIER": return "close";
+                    case "ARROW": return "back";
+                    case "BONE": return "pet";
+                    case "TNT": case "IRON_SWORD": return "game";
+                    case "GLASS_BOTTLE": return "water";
+                    default: return "star";
+                }
+        }
+    }
+
+    static int lastPage(int count) {
+        return Math.max(0, (count - 1) / PAGE_SIZE);
+    }
+
+    static boolean playerName(String s) {
+        return s != null && s.matches("[.]?[a-zA-Z0-9_][a-zA-Z0-9_-]{0,31}");
+    }
+
+    static boolean number(String s) {
+        return s != null && s.matches("[1-9][0-9]{0,5}");
+    }
+
+    static boolean message(String s) {
+        return s != null && !s.trim().isEmpty() && s.length() <= BODY_LIMIT
+            && s.codePoints().noneMatch(c -> Character.isISOControl(c) || c == 0x2028 || c == 0x2029
+                || c == 0xa7 || Character.getType(c) == Character.SURROGATE);
+    }
+
+    static List<String> pages(String body) {
+        List<String> chunks = new ArrayList<>();
+        for (int n = 0; n < body.length();) {
+            int end = body.offsetByCodePoints(n, Math.min(23, body.codePointCount(n, body.length())));
+            chunks.add(body.substring(n, end));
+            n = end;
+        }
+        return chunks;
+    }
+
+    static boolean visible(String name, boolean self, boolean canSee, String filter) {
+        return !self && canSee && playerName(name)
+            && name.toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT));
+    }
+}

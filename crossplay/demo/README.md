@@ -6,15 +6,15 @@
 
 ## 依赖与安装
 
-需要 SpigotMasterGAL 0.4.5。使用代理时同时需要 BungeeMasterGAL 0.3.3。基岩界面需要代理已有的 Geyser 和 Floodgate。把示例和 SpigotMaster 放在同一个后端的 `plugins/`，完整重启该后端。
+需要 SpigotMasterGAL 0.4.6。使用代理时同时需要 BungeeMasterGAL 0.3.3。基岩界面需要代理已有的 Geyser 和 Floodgate。把示例和 SpigotMaster 放在同一个后端的 `plugins/`，完整重启该后端。
 
 从仓库根目录用 JDK 25 编译。示例使用 Java 8 字节码，并以 Spigot 1.12.2 的 Bukkit API 为编译基线。现代 Spigot 使用服务器所需的 Java 运行时。
 
 ```powershell
-./crossplay/demo/build.ps1 -SpigotJar C:/server/core/spigot-1.12.2.jar -MasterJar C:/libs/SpigotMasterGAL-0.4.5.jar -Jdk "C:/Program Files/Java/jdk-25"
+./crossplay/demo/build.ps1 -SpigotJar C:/server/core/spigot-1.12.2.jar -MasterJar C:/libs/SpigotMasterGAL-0.4.6.jar -Jdk "C:/Program Files/Java/jdk-25"
 ```
 
-输出为 `crossplay/demo/build/GALExpeditionDemo-1.1.0.jar`。在自己的 Gradle 插件项目里，可将发行版 JAR 配置为 `compileOnly files('libs/SpigotMasterGAL-0.4.5.jar')`，并在 `plugin.yml` 声明 `depend: [SpigotMasterGAL]`。Bukkit 在运行时负责加载依赖。
+输出为 `crossplay/demo/build/GALExpeditionDemo-1.1.0.jar`。在自己的 Gradle 插件项目里，可将发行版 JAR 配置为 `compileOnly files('libs/SpigotMasterGAL-0.4.6.jar')`，并在 `plugin.yml` 声明 `depend: [SpigotMasterGAL]`。Bukkit 在运行时负责加载依赖。
 
 ## 基岩资源附加包
 

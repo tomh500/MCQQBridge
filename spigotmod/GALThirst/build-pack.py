@@ -1,30 +1,24 @@
-"""Build the original GALThirst item sprites and the optional Java resource pack."""
+"""Build GALThirst packs. Upstream sprites are opt-in and stay in local build output."""
 
+import argparse
+from io import BytesIO
 import json
 import struct
 import zlib
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-QUALITY = {
-    "dirty": (113, 81, 61),
-    "slightly_dirty": (141, 134, 76),
-    "acceptable": (61, 150, 187),
-    "purified": (91, 220, 248),
-}
-
-# Each row describes one pixel per character, centered on the item canvas.
-SHAPES = {
-    "water_bottle": ("###", "#g#", "#g#", "#####", "#ggg#", "#gll#",
-                     "#lllll#", "#hllll#", "#hllll#", "#lllll#", "#####"),
-    "clay_bowl": ("###########", "#ooooooooo#", "#ohhhhooo#",
-                 "#oooooooo#", "#oooooo#", "######"),
-    "terracotta_bowl": ("###########", "#lllllllll#", "#hlllllll#",
-                         "#oooooooo#", "#oooooo#", "######"),
-    "canteen": ("#####", "#ooo#", "#ooo#", "#######", "#ooooo#",
-                "#olloolo#", "#ollllo#", "#ollllo#", "#ooooo#", "#######"),
-    "sand_filter": ("#######", "#hhhhh#", "#ooooo#", "#hhhhh#", "#ooooo#",
-                    "#hhhhh#", "#####", "#o#", "###"),
+QUALITY = dict(zip(("dirty", "slightly_dirty", "acceptable", "purified"),
+                   ("污水", "微浊水", "可饮用水", "净化水")))
+# Java model and Bedrock texture for builds without the supplied local artwork.
+ITEMS = {
+    "clay_bowl": ("生陶碗", "clay_ball", "clay_ball"),
+    "terracotta_bowl": ("陶碗", "flower_pot", "flower_pot"),
+    "cup": ("木杯", "bowl", "bowl"),
+    "canteen": ("水壶", "leather", "leather"),
+    "sand_filter": ("滤网", "string", "string"),
+    "charcoal_filter": ("木炭滤网", "charcoal", "charcoal"),
+    "dirty_filter": ("脏滤网", "stick", "stick"),
 }
 
 
@@ -54,8 +48,62 @@ def write(pack, path, data):
     pack.writestr(entry, data if isinstance(data, bytes) else json.dumps(data, ensure_ascii=False), ZIP_DEFLATED)
 
 
+def reference_sprites(root):
+    from PIL import Image
+
+    def png_bytes(image):
+        result = BytesIO()
+        image.save(result, "PNG")
+        return result.getvalue()
+
+    def load(path):
+        with Image.open(root / path) as image:
+            return image.convert("RGBA")
+
+    def asset(path):
+        return (root / path).read_bytes()
+
+    sheet = load("gui/thirst_icons.png")
+    empty = sheet.crop((0, 0, 9, 9))
+    hud = {"empty": png_bytes(empty)}
+    for name, x in {"half": 8, "full": 16}.items():
+        hud[name] = png_bytes(Image.alpha_composite(empty, sheet.crop((x, 0, x + 9, 9))))
+    hud["reserve"] = png_bytes(load("gui/appleskin_icons.png").crop((27, 0, 36, 9)))
+    items = {
+        "clay_bowl": asset("item/clay_bowl.png"),
+        "terracotta_bowl": asset("item/terracotta_bowl.png"),
+        "sand_filter": asset("block/sand_filter.png"),
+    }
+    filled_bowl = asset("item/terracotta_water_bowl.png")
+    items.update({f"terracotta_bowl_{quality}": filled_bowl for quality in QUALITY})
+    return hud, items
+
+
+def legacy_items(root):
+    def asset(name):
+        return (root / f"{name}.png").read_bytes()
+
+    items = {key: asset(name) for key, name in {
+        "cup": "cup", "canteen": "canteen", "sand_filter": "filter",
+        "charcoal_filter": "coal_filter", "dirty_filter": "dirty_filter",
+    }.items()}
+    for quality in QUALITY:
+        items[f"cup_{quality}"] = asset("filtered_water" if quality == "purified" else "water")
+        items[f"canteen_{quality}"] = items["canteen"]
+    return items
+
+
 def main():
-    output = Path(__file__).resolve().parent / "build" / "GALThirst-resource-pack.zip"
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--reference-textures", type=Path, metavar="THIRST_TEXTURE_DIRECTORY")
+    parser.add_argument("--legacy-items", type=Path, metavar="LEGACY_ITEMS_DIRECTORY")
+    options = parser.parse_args()
+    local = bool(options.reference_textures or options.legacy_items)
+    source_hud, source_items = reference_sprites(options.reference_textures) if options.reference_textures else ({}, {})
+    if options.legacy_items:
+        source_items.update(legacy_items(options.legacy_items))
+    stem = "GALThirst-reference-local" if local else "GALThirst"
+    output = Path(__file__).resolve().parent / "build" / f"{stem}-resource-pack.zip"
     output.parent.mkdir(exist_ok=True)
     with ZipFile(output, "w") as pack:
         write(pack, "pack.mcmeta", {"pack": {
@@ -71,48 +119,55 @@ def main():
                         ".......r.", "......r..", ".....r...", "........."),
         }
         for name, silhouette in hud.items():
-            write(pack, f"assets/galthirst/textures/gui/sprites/hud/{name}.png", png(silhouette, None, 9, inks))
-        for kind, shape in SHAPES.items():
-            variants = dict(QUALITY) if kind == "water_bottle" else {None: None}
-            if kind in {"terracotta_bowl", "canteen"}:
-                variants.update(QUALITY)
-            for quality, liquid in variants.items():
+            data = source_hud[name] if name in source_hud else png(silhouette, None, 9, inks)
+            write(pack, f"assets/galthirst/textures/gui/sprites/hud/{name}.png", data)
+        for kind, (_, vanilla, _) in ITEMS.items():
+            qualities = (None, *QUALITY) if kind in {"terracotta_bowl", "cup", "canteen"} else (None,)
+            for quality in qualities:
                 name = f"{kind}_{quality}" if quality else kind
                 root = "assets/galthirst"
-                write(pack, f"{root}/textures/item/{name}.png", png(shape, liquid))
-                write(pack, f"{root}/models/item/{name}.json",
-                      {"parent": "minecraft:item/generated", "textures": {"layer0": f"galthirst:item/{name}"}})
+                model = f"minecraft:item/{vanilla}"
+                if name in source_items:
+                    write(pack, f"{root}/textures/item/{name}.png", source_items[name])
+                    write(pack, f"{root}/models/item/{name}.json",
+                          {"parent": "minecraft:item/generated", "textures": {"layer0": f"galthirst:item/{name}"}})
+                    model = f"galthirst:item/{name}"
                 write(pack, f"{root}/items/{name}.json",
-                      {"model": {"type": "minecraft:model", "model": f"galthirst:item/{name}"}})
-    bedrock = output.with_name("GALThirst.mcpack")
+                      {"model": {"type": "minecraft:model", "model": model}})
+        for quality in QUALITY:
+            write(pack, f"assets/galthirst/items/water_bottle_{quality}.json", {
+                "model": {"type": "minecraft:model", "model": "minecraft:item/potion",
+                          "tints": [{"type": "minecraft:potion", "default": 3694022}]},
+            })
+    bedrock = output.with_name(f"{stem}.mcpack")
     mappings, atlas = {}, {}
-    with ZipFile(output) as source, ZipFile(bedrock, "w") as pack:
-        version = [0, 1, 5]
+    with ZipFile(bedrock, "w") as pack:
+        metadata = (Path(__file__).resolve().parent / "src/main/resources/plugin.yml").read_text(encoding="utf-8")
+        version = [int(part) for part in next(line.split()[1] for line in metadata.splitlines()
+                                             if line.startswith("version: ")).split(".")]
         write(pack, "manifest.json", {"format_version": 2, "header": {
             "name": "圣旮旯 · 饮水", "description": "陶碗、水壶与水质",
             "uuid": "e0200af2-fc78-4ad5-a000-5c3631d7ef84", "version": version,
             "min_engine_version": [1, 21, 0]}, "modules": [{"type": "resources",
             "uuid": "82bf61de-030e-43a8-8a8e-ff979c740a73", "version": version}]})
-        for path in sorted(source.namelist()):
-            if not path.startswith("assets/galthirst/textures/item/"):
-                continue
-            key = Path(path).stem
-            kind = next(k for k in SHAPES if key == k or key.startswith(k + "_"))
-            name = {"water_bottle": "", "clay_bowl": "生陶碗", "terracotta_bowl": "陶碗",
-                    "canteen": "水壶", "sand_filter": "沙滤器"}[kind]
-            quality = dict(zip(QUALITY, ("污水", "微浊水", "可饮用水", "净化水"))).get(key[len(kind)+1:])
-            if quality:
-                name = (name + " · " if name else "") + quality
-            texture = f"textures/items/galthirst/{key}"
-            write(pack, texture + ".png", source.read(path))
-            icon = "galthirst." + key
-            atlas[icon] = {"textures": texture}
-            carrier = "minecraft:potion" if kind == "water_bottle" else "minecraft:brick"
-            mappings.setdefault(carrier, []).append({"type": "definition", "model": "galthirst:" + key,
-                "bedrock_identifier": "galthirst:" + key, "display_name": name, "bedrock_options": {"icon": icon}})
+        for kind, (name, _, vanilla) in ITEMS.items():
+            qualities = (None, *QUALITY) if kind in {"terracotta_bowl", "cup", "canteen"} else (None,)
+            for quality in qualities:
+                key = f"{kind}_{quality}" if quality else kind
+                display = f"{name} · {QUALITY[quality]}" if quality else name
+                texture = f"textures/items/{vanilla}"
+                if key in source_items:
+                    texture = f"textures/items/galthirst/{key}"
+                    write(pack, texture + ".png", source_items[key])
+                icon = "galthirst." + key
+                atlas[icon] = {"textures": texture}
+                mappings.setdefault("minecraft:brick", []).append({
+                    "type": "definition", "model": "galthirst:" + key, "bedrock_identifier": "galthirst:" + key,
+                    "display_name": display, "bedrock_options": {"icon": icon},
+                })
         write(pack, "textures/item_texture.json", {"resource_pack_name": "galthirst",
             "texture_name": "atlas.items", "texture_data": atlas})
-    output.with_name("GALThirst.json").write_text(json.dumps({"format_version": 2, "items": mappings},
+    output.with_name(f"{stem}.json").write_text(json.dumps({"format_version": 2, "items": mappings},
             ensure_ascii=False, indent=2), encoding="utf-8")
     print(output, bedrock, len(atlas))
 

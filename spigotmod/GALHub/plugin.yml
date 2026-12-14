@@ -1,0 +1,15 @@
+name: GALHub
+main: top.luotiany1.galhub.Hub
+version: 0.1.3
+api-version: '1.13'
+softdepend: [SpigotMasterGAL, GALInput, GALDevice, GALTouchCombat, Essentials, EssentialsSpawn, LuoTP, GALKillFeed, NeteasePets, GALThirst, BedWars1058, Minigames]
+commands:
+  cd:
+    description: 打开跨服菜单、邮件与传送请求
+    aliases: [galhub]
+    permission: galhub.open
+permissions:
+  galhub.open:
+    default: true
+  galhub.switch:
+    default: true

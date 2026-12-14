@@ -1,9 +1,11 @@
-"""Build Java and Bedrock packs from the hand-drawn, shared pixel grids."""
+"""Build Java and Bedrock packs, optionally with verified Galacticraft Legacy art."""
 
+import argparse
 import hashlib
 import json
 import struct
 import zlib
+from io import BytesIO
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -12,7 +14,9 @@ ROOT = Path(__file__).resolve().parent
 DIST = ROOT / "dist"
 NAMESPACE = "shenggaladimensions"
 PACK_NAME = "圣旮旯月面材料"
-BEDROCK_VERSION = [0, 2, 6]
+BEDROCK_VERSION = [0, 2, 10]
+MENU_FOLDER = f"textures/ui/{NAMESPACE}"
+UPSTREAM_NOTICE = "licenses/galacticraft-legacy-mit.txt"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
@@ -53,7 +57,7 @@ def java_metadata(description):
     }})
 
 
-def block_models():
+def block_models(upstream):
     block_art = json.loads((ROOT / "blocks.json").read_text(encoding="utf-8"))
     entries = {}
     for block_id, ore in block_art["ores"].items():
@@ -61,7 +65,8 @@ def block_models():
             "".join(base if mineral == "." else mineral for base, mineral in zip(base_row, ore_row, strict=True))
             for base_row, ore_row in zip(block_art["pixels"], ore["pixels"], strict=True)
         ]
-        texture = render_sprite(block_id, {"palette": block_art["palette"] | ore["palette"], "pixels": rows})
+        texture = upstream.get(block_id) or render_sprite(
+            block_id, {"palette": block_art["palette"] | ore["palette"], "pixels": rows})
         entries[f"assets/{NAMESPACE}/textures/block/{block_id}.png"] = texture
         entries[f"assets/{NAMESPACE}/models/block/{block_id}.json"] = json_bytes({
             "parent": "minecraft:block/cube_all",
@@ -70,17 +75,17 @@ def block_models():
     return entries
 
 
-def write_block_models(entries):
+def write_block_models(output, entries):
     entries = {**entries, "pack.mcmeta": java_metadata("圣旮旯月面矿脉模型"),
                "pack.png": entries[f"assets/{NAMESPACE}/textures/block/lunar_crystal_ore.png"]}
-    path = DIST / "shenggala-lunar-block-models-java.zip"
+    path = output / "shenggala-lunar-block-models-java.zip"
     write_pack(path, entries)
     sha1 = hashlib.sha1(path.read_bytes(), usedforsecurity=False).hexdigest()
-    (DIST / "block-models.sha1").write_bytes(f"{sha1}\n".encode("ascii"))
+    (output / "block-models.sha1").write_bytes(f"{sha1}\n".encode("ascii"))
     print(f"{path.name} SHA-1 {sha1}")
 
 
-def surface_rock():
+def surface_rock(upstream):
     art = json.loads((ROOT / "blocks.json").read_text(encoding="utf-8"))
     model = f"{NAMESPACE}:block/lunar_breccia"
     state = {"down": "true", "east": "false", "north": "true", "south": "false", "up": "false", "west": "true"}
@@ -94,35 +99,93 @@ def surface_rock():
             if outside == "true" and rotation:
                 applied["uvlock"] = True
             multipart.append({"when": {"AND": [{face: outside}, normal]}, "apply": applied})
+    texture_dir = f"assets/{NAMESPACE}/textures/block"
+    textures = {f"{texture_dir}/lunar_breccia.png": upstream.get("lunar_breccia") or
+                render_sprite("lunar_breccia", art)}
+    block_model = {"parent": "minecraft:block/cube_all", "textures": {"all": model}}
+    if "lunar_breccia" in upstream:
+        textures[f"{texture_dir}/lunar_breccia_side.png"] = upstream["lunar_breccia_side"]
+        textures[f"{texture_dir}/lunar_breccia_bottom.png"] = upstream["lunar_breccia_bottom"]
+        block_model = {"parent": "minecraft:block/cube_bottom_top", "textures": {
+            "top": model, "side": model + "_side", "bottom": model + "_bottom"}}
     return {
-        f"assets/{NAMESPACE}/textures/block/lunar_breccia.png": render_sprite("lunar_breccia", art),
-        f"assets/{NAMESPACE}/models/block/lunar_breccia.json": json_bytes({
-            "parent": "minecraft:block/cube_all", "textures": {"all": model},
-        }),
+        **textures,
+        f"assets/{NAMESPACE}/models/block/lunar_breccia.json": json_bytes(block_model),
         f"assets/{NAMESPACE}/items/lunar_breccia.json": json_bytes({"model": {"type": "minecraft:model", "model": model}}),
         "assets/minecraft/blockstates/brown_mushroom_block.json": json_bytes({"multipart": multipart}),
     }
 
 
+def load_upstream(source):
+    manifest = json.loads((ROOT / "legacy-textures.json").read_text(encoding="utf-8"))
+    source = source.resolve(strict=True)
+    art = {}
+    for key, entry in manifest["assets"].items():
+        path = source / "src/main/resources" / entry["source"]
+        content = path.read_bytes()
+        if hashlib.sha256(content).hexdigest() != entry["sha256"]:
+            raise ValueError(f"Unexpected bytes in upstream texture {entry['source']}")
+        art[key] = content
+    notice = (source / "LICENSE").read_bytes().replace(b"\r\n", b"\n")
+    if hashlib.sha256(notice).hexdigest() != manifest["license_sha256"]:
+        raise ValueError("Unexpected Galacticraft Legacy license")
+    return art, notice
+
+
+def prepare_upstream_ui(art):
+    from PIL import Image
+
+    def png(image):
+        output = BytesIO()
+        image.save(output, format="PNG")
+        return output.getvalue()
+
+    with Image.open(BytesIO(art["oxygen_sheet"])) as sheet:
+        empty = sheet.convert("RGBA").crop((85, 0, 104, 47))
+        fill = sheet.convert("RGBA").crop((105, 1, 122, 46))
+    for state, height in (("empty", 0), ("half", 22), ("full", 45)):
+        tank = empty.copy()
+        if height:
+            tank.alpha_composite(fill.crop((0, 45 - height, 17, 45)), (1, 46 - height))
+        icon = Image.new("RGBA", (16, 16))
+        icon.alpha_composite(tank.resize((6, 16), Image.Resampling.NEAREST), (5, 0))
+        art[f"oxygen_{state}"] = png(icon)
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--legacy-source", type=Path, help="Local pinned Galacticraft Legacy checkout")
+    parser.add_argument("--output", type=Path, default=DIST, help="Destination for the generated pack files")
+    args = parser.parse_args()
+    if args.legacy_source and args.output.resolve() == DIST:
+        parser.error("--legacy-source requires a separate --output for the local candidate")
+    upstream, notice = load_upstream(args.legacy_source) if args.legacy_source else ({}, None)
+    if upstream:
+        prepare_upstream_ui(upstream)
     sprites = json.loads((ROOT / "sprites.json").read_text(encoding="utf-8"))
-    textures = {item_id: render_sprite(item_id, sprite) for item_id, sprite in sprites.items()}
+    textures = {item_id: upstream.get(item_id) or render_sprite(item_id, sprite)
+                for item_id, sprite in sprites.items()}
     pack_icon = textures["survey_lamp"]
     java = {
         "pack.mcmeta": java_metadata(PACK_NAME),
         "pack.png": pack_icon,
-        **surface_rock(),
+        **surface_rock(upstream),
     }
-    java.update(block_models())
+    ore_models = block_models(upstream)
+    java.update(ore_models)
     for ore in ("lunar_copper_ore", "lunar_tin_ore", "lunar_crystal_ore"):
         java[f"assets/{NAMESPACE}/items/{ore}.json"] = json_bytes({
             "model": {"type": "minecraft:model", "model": f"{NAMESPACE}:block/{ore}"}})
     for state, level in (("empty", 0), ("half", 5), ("full", 10)):
+        target = f"assets/{NAMESPACE}/textures/gui/sprites/oxygen/{state}.png"
+        if upstream:
+            java[target] = upstream[f"oxygen_{state}"]
+            continue
         cells = ["................", ".....######.....", "....#hhbbbd#....", "...#bbbbbbbd#..."]
         for y in range(10):
             cells.append("...#hggggggd#..." if y >= 10 - level else "...#dddddddd#...")
         cells.extend(["....#bbbbbb#....", ".....######....."])
-        java[f"assets/{NAMESPACE}/textures/gui/sprites/oxygen/{state}.png"] = render_sprite(state, {
+        java[target] = render_sprite(state, {
             "palette": {"#":"122131","h":"E6FFFA","b":"95B2C2","g":"51EAC5","d":"334453"}, "pixels": cells})
     bedrock = {
         "manifest.json": json_bytes({
@@ -142,6 +205,15 @@ def main():
         }),
         "pack_icon.png": pack_icon,
     }
+    for button, fallback in (("status", "circuit"), ("moon", "rocket"), ("return", "survey_lamp")):
+        path = f"{MENU_FOLDER}/{button}.png"
+        icon = upstream.get("menu_" + button) or textures[fallback]
+        java[f"assets/minecraft/{path}"] = icon
+        bedrock[path] = icon
+    if notice:
+        java[UPSTREAM_NOTICE] = notice
+        bedrock[UPSTREAM_NOTICE] = notice
+        ore_models[UPSTREAM_NOTICE] = notice
     atlas = {}
     mappings = {}
     for item_id, sprite in sprites.items():
@@ -182,8 +254,16 @@ def main():
         model = {"iron_door": "item/iron_door", "polished_tuff_wall": "block/polished_tuff_wall_inventory",
                  "waxed_cut_copper_stairs": "block/cut_copper_stairs",
                  "waxed_exposed_cut_copper_stairs": "block/exposed_cut_copper_stairs"}.get(carrier, "block/" + carrier)
+        identifier = "minecraft:" + model
+        if item_id == "lunar_brick_stairs" and item_id in upstream:
+            identifier = f"{NAMESPACE}:block/{item_id}"
+            java[f"assets/{NAMESPACE}/textures/block/{item_id}.png"] = upstream[item_id]
+            java[f"assets/{NAMESPACE}/models/block/{item_id}.json"] = json_bytes({
+                "parent": "minecraft:block/stairs",
+                "textures": dict.fromkeys(("bottom", "top", "side"), identifier),
+            })
         java[f"assets/{NAMESPACE}/items/{item_id}.json"] = json_bytes({
-            "model": {"type": "minecraft:model", "model": "minecraft:" + model}})
+            "model": {"type": "minecraft:model", "model": identifier}})
         asset = f"textures/items/{NAMESPACE}/{item_id}"
         # Shared building icon silhouettes with different material colors.
         color = "C27B53" if "red_" in item_id or "copper" in carrier else "83C5D8" if "ice" in item_id else "91A6B8"
@@ -196,7 +276,8 @@ def main():
                 row += "." if x < left or x > 13 or y < top or y > 13 else (
                     "o" if x == left or x == 13 or y == top or y == 13 else "w" if y == top + 1 else "c")
             cells.append(row)
-        bedrock[asset + ".png"] = render_sprite(item_id, {"palette": {"o":"293646","c":color,"w":"CDE5F0"}, "pixels":cells})
+        bedrock[asset + ".png"] = upstream.get(item_id) or render_sprite(
+            item_id, {"palette": {"o":"293646","c":color,"w":"CDE5F0"}, "pixels":cells})
         icon = f"{NAMESPACE}.{item_id}"
         atlas[icon] = {"textures": asset}
         mappings.setdefault(f"minecraft:{carrier}", []).append({"type":"definition", "model":f"{NAMESPACE}:{item_id}",
@@ -207,15 +288,15 @@ def main():
         "texture_data": atlas,
     })
 
-    DIST.mkdir(exist_ok=True)
-    java_path = DIST / "shenggala-lunar-java.zip"
+    args.output.mkdir(parents=True, exist_ok=True)
+    java_path = args.output / "shenggala-lunar-java.zip"
     write_pack(java_path, java)
     sha1 = hashlib.sha1(java_path.read_bytes(), usedforsecurity=False).hexdigest()
-    write_pack(DIST / "shenggala-lunar.mcpack", bedrock)
-    (DIST / "shenggala-lunar.json").write_bytes(json_bytes({"format_version": 2, "items": mappings}))
-    (DIST / "resource-pack.sha1").write_bytes(f"{sha1}\n".encode("ascii"))
+    write_pack(args.output / "shenggala-lunar.mcpack", bedrock)
+    (args.output / "shenggala-lunar.json").write_bytes(json_bytes({"format_version": 2, "items": mappings}))
+    (args.output / "resource-pack.sha1").write_bytes(f"{sha1}\n".encode("ascii"))
     print(f"{java_path.name} SHA-1 {sha1}")
-    write_block_models(block_models())
+    write_block_models(args.output, ore_models)
 
 
 if __name__ == "__main__":

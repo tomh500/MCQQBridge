@@ -1,0 +1,2 @@
+# Generate 32 random bytes, Base64 encode, and use the same value on trusted proxy/backends.
+shared-secret: ""

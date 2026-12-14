@@ -32,10 +32,55 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
     private final GalEndpoint<Player> gal = new GalEndpoint<>(false,
             (player, bytes) -> player.sendPluginMessage(this, GalPacket.BACKEND_CHANNEL, bytes),
             failure -> getLogger().warning("MasterGAL handler failed: " + failure.getClass().getSimpleName()));
+    private final GalPrograms programs = new GalPrograms(gal);
+    public GalPrograms programs() { return programs; }
     private final GalEventApi<Player> events = new GalEventApi<>(gal);
     private final Set<UUID> bedrockPlayers = new HashSet<>();
     private final Map<UUID, PendingForm> forms = new HashMap<>();
     private final Map<UUID, PendingMenu> menus = new HashMap<>();
+    private final GalPreferences preferences = new GalPreferences(this);
+    private final Map<UUID, MenuChoice> choices = new HashMap<>();
+    private static final class MenuChoice {
+        boolean nativeUi;
+        int revision;
+    }
+    public GalPreferences preferences() { return preferences; }
+
+    @EventHandler
+    public void loadChoice(org.bukkit.event.player.PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        UUID id = player.getUniqueId();
+        MenuChoice choice = new MenuChoice();
+        choices.put(id, choice);
+        preferences.get(id, "mastergal:menu").thenAccept(value -> {
+            if ("native".equals(value) && isEnabled()) getServer().getScheduler().runTask(this, () -> {
+                if (choices.get(id) == choice && choice.revision == 0) choice.nativeUi = true;
+            });
+        });
+    }
+
+    private boolean chooseMenu(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player)) return false;
+        Player player = (Player)sender;
+        UUID id = player.getUniqueId();
+        MenuChoice choice = choices.computeIfAbsent(id, ignored -> new MenuChoice());
+        if (args.length == 0) {
+            player.sendMessage("菜单偏好 " + (choice.nativeUi ? "原生" : "自动") + "  /galmenu auto | native");
+            return true;
+        }
+        if (args.length != 1 || !("native".equals(args[0]) || "auto".equals(args[0]))) return false;
+        int revision = ++choice.revision;
+        choice.nativeUi = "native".equals(args[0]);
+        player.sendMessage(choice.nativeUi ? "已优先使用原生菜单" : "已恢复自动选择菜单");
+        preferences.put(id, "mastergal:menu", args[0]).whenComplete((unused, error) -> {
+            if (error != null && isEnabled()) getServer().getScheduler().runTask(this, () -> {
+                if (choices.get(id) == choice && choice.revision == revision)
+                    player.sendMessage("存储不可用，本次设置仅在当前连接生效。");
+            });
+        });
+        return true;
+    }
+
     private ControlMaster controlMaster;
     private int nextFormId;
     private int nextMenuId;
@@ -45,6 +90,11 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
         saveDefaultConfig();
         boolean enabled = getConfig().getBoolean("client-sdk.enabled", false);
         sdk.setEnabled(enabled);
+        if (enabled && getConfig().getBoolean("client-sdk.dynamic-extensions", false)) {
+            programs.enable();
+            getServer().getPluginManager().registerEvents(programs, this);
+            getLogger().info("Opt-in display programs enabled");
+        }
         items.setCreativeSync(enabled);
         if (!enabled) gal.filterOutbound(action -> !GalSdk.extensionAction(action));
         getCommand("galgive").setExecutor(items);
@@ -77,6 +127,7 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        choices.clear();
         bedrockPlayers.clear();
         forms.values().forEach(pending -> pending.timeout.cancel());
         forms.clear();
@@ -119,7 +170,8 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
      */
     public void showMenu(Player player, GalMenu menu, IntConsumer onResult, Runnable nativeMenu) {
         Objects.requireNonNull(nativeMenu);
-        if (!showMenu(player, menu, onResult)) {
+        MenuChoice choice = choices.get(player.getUniqueId());
+        if ((choice != null && choice.nativeUi) || !showMenu(player, menu, onResult)) {
             nativeMenu.run();
         }
     }
@@ -300,8 +352,10 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
+        choices.remove(player.getUniqueId());
         gal.close(player);
         sdk.forget(player);
+        programs.forget(player);
         bedrockPlayers.remove(player.getUniqueId());
         discardMenus(player.getUniqueId());
     }
@@ -329,6 +383,7 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("galmenu")) return chooseMenu(sender, args);
         if (command.getName().equalsIgnoreCase("mastergalstatus")) {
             ControlMaster master = controlMaster;
             if (master == null) {
