@@ -1,0 +1,139 @@
+<!doctype html><meta charset="utf-8" /><title>斗地主 · 牌桌素材</title>
+<style>
+  body {
+    margin: 0;
+    background: #101b21;
+    color: #ffedbc;
+    font: 16px "Microsoft YaHei";
+    text-align: center;
+  }
+  main {
+    width: 840px;
+    margin: 30px auto;
+    border: 4px solid #ac7546;
+    outline: 6px solid #533429;
+    box-shadow:
+      inset 0 0 0 4px #f3c779,
+      inset 0 0 0 12px #7c4832;
+    padding: 24px;
+    background: radial-gradient(ellipse, #236258, #103832);
+  }
+  h2 {
+    letter-spacing: 6px;
+  }
+  section {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin: 24px 0;
+  }
+  #cards {
+    gap: 4px;
+  }
+  #cards svg {
+    width: 46px;
+    height: 65px;
+  }
+  #buttons svg {
+    width: 186px;
+    height: 50px;
+  }
+</style>
+<main>
+  <h2>♠　斗地主　♦</h2>
+  <section id="cards"></section>
+  <section id="buttons"></section>
+</main>
+<script>
+  const labels = ["打出此牌", "跳过", "提示", "不叫", "叫地主", "明牌", "退出"];
+  const colors = [
+    "#328452",
+    "#586779",
+    "#286f91",
+    "#735b5c",
+    "#b35f17",
+    "#755393",
+    "#9b3936",
+  ];
+  const icons = [
+    "M0 12H8V4H16V0L32 16L16 32V28H8V20H0Z",
+    "M0 0L20 16L0 32ZM24 0H32V32H24Z",
+    "M8 0H24V4H28V16H24V20H20V24H12V20H8V16H4V4H8ZM12 28H20V32H12Z",
+    "M0 12H32V20H0Z",
+    "M0 4L8 12L16 0L24 12L32 4V24H0ZM0 28H32V32H0Z",
+    "M0 12H4V8H8V4H24V8H28V12H32V20H28V24H24V28H8V24H4V20H0ZM12 12V20H20V12Z",
+    "M0 0H8V4H12V8H20V4H24V0H32V8H28V12H24V20H28V24H32V32H24V28H20V24H12V28H8V32H0V24H4V20H8V12H4V8H0Z",
+  ];
+  const svg = (id, w, h, body) =>
+    '<svg xmlns="http://www.w3.org/2000/svg" id="' +
+    id +
+    '" viewBox="0 0 ' +
+    w +
+    " " +
+    h +
+    '" width="' +
+    w +
+    '" height="' +
+    h +
+    '" font-family="Microsoft YaHei" font-weight="bold">' +
+    body +
+    "</svg>";
+  const rect = (x, y, w, h, c) =>
+    `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
+  const txt = (x, y, v, c, size) =>
+    `<text x="${x}" y="${y}" font-size="${size}" text-anchor="middle" fill="${c}">${v}</text>`;
+  buttons.innerHTML = labels
+    .map((v, i) =>
+      svg(
+        "b" + i,
+        240,
+        64,
+        rect(0, 0, 240, 64, "#12151c") +
+          rect(4, 4, 232, 56, colors[i]) +
+          rect(4, 4, 232, 4, "#ffffff88") +
+          rect(4, 8, 4, 44, "#ffffff55") +
+          rect(8, 8, 224, 20, "#ffffff10") +
+          rect(232, 8, 4, 48, "#0004") +
+          rect(4, 52, 232, 8, "#0005") +
+          Array.from({ length: 72 }, (_, j) =>
+            rect(
+              8 + 4 * ((j * 37) % 55),
+              8 + 4 * ((j * 17) % 11),
+              8,
+              4,
+              j % 2 ? "#ffffff0c" : "#0000000e",
+            ),
+          ).join("") +
+          `<path transform="translate(20 14)" d="${icons[i]}" fill-rule="evenodd" fill="#ffe69d"/>` +
+          txt(143, 46, v, "#151827", 34) +
+          txt(140, 43, v, "white", 34),
+      ),
+    )
+    .join("");
+  const ranks = "3 4 5 6 7 8 9 10 J Q K A 2 小 大".split(" ");
+  cards.innerHTML = [0, 1, 2]
+    .map((k) =>
+      ranks
+        .map((v, i) =>
+          svg(
+            "c" + (15 * k + i),
+            48,
+            68,
+            rect(0, 0, 48, 68, "#161c28") +
+              rect(2, 2, 44, 64, ["#cbbaa1", "#eda928", "#0cbec3"][k]) +
+              rect(4, 4, 40, 56, ["#fff9e9", "#ffe398", "#adffff"][k]) +
+              txt(24, 34, v, i === 14 ? "#bb302d" : "#172338", 29) +
+              txt(
+                24,
+                55,
+                k === 1 ? "✓" : k === 2 ? "▲" : i > 12 ? "★" : "◆",
+                k === 2 ? "#007375" : "#b73c32",
+                18,
+              ),
+          ),
+        )
+        .join(""),
+    )
+    .join("");
+</script>
