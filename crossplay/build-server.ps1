@@ -69,7 +69,7 @@ try {
         & javac --release $JavaRelease -Xlint:-options -encoding UTF-8 -classpath $menuClasspath -d $menuClasses @menuSources
         if ($LASTEXITCODE) { throw 'javac failed for MasterGALMenus' }
         Copy-Item -Path "$menuSource/resources/*" -Destination $menuClasses
-        $menuArtifact = "$build/MasterGALMenus-0.4.0$suffix.jar"
+        $menuArtifact = "$build/MasterGALMenus-0.4.2$suffix.jar"
         & jar --create --file $menuArtifact -C $menuClasses .
         if ($LASTEXITCODE) { throw 'jar failed for MasterGALMenus' }
         Write-Output $menuArtifact

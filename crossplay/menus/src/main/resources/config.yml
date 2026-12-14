@@ -3,3 +3,6 @@ chestcommands-form-menus: []
 
 # Bedrock form for the GadgetsMenu main menu on this backend.
 gadgetsmenu-main-form: true
+
+# Bedrock form for the NeteasePets management menu. The pet bag is a native inventory.
+neteasepets-management-form: true

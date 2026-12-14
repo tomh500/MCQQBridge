@@ -36,6 +36,15 @@ public final class MasterGALMenusPlugin extends JavaPlugin {
             }
         }
 
+        Plugin pets = getServer().getPluginManager().getPlugin("NeteasePets");
+        if (pets != null && !pets.getClass().getName().startsWith("top.luotiany1.") && pets.isEnabled() && getConfig().getBoolean("neteasepets-management-form", true)) {
+            try {
+                getServer().getPluginManager().registerEvents(new NeteasePetsMenuBridge(this, masterGal, pets), this);
+            } catch (ReflectiveOperationException | LinkageError failure) {
+                getLogger().warning("NeteasePets menu adapter unavailable: " + failure);
+            }
+        }
+
         Plugin bedWars = getServer().getPluginManager().getPlugin("BedWars1058");
         if (bedWars != null) {
             try {
