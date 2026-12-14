@@ -9,6 +9,7 @@ final class ForgeMasterMenu extends GuiScreen {
     private final int id;
     private final GalMenu menu;
     private boolean replied;
+    private final java.util.Map<net.minecraft.util.ResourceLocation, Boolean> available = new java.util.HashMap<>();
 
     ForgeMasterMenu(int id, GalMenu menu) {
         this.id = id;
@@ -34,6 +35,27 @@ final class ForgeMasterMenu extends GuiScreen {
         drawCenteredString(fontRenderer, fontRenderer.trimStringToWidth(menu.content, width - 16),
                 width / 2, 36, 0xC8C8C8);
         super.drawScreen(mouseX, mouseY, partialTicks);
+        // Optional resource-pack artwork. Keep the native button and its hit box.
+        for (int i = 0; i < buttonList.size(); i++) {
+            String path = menu.buttons.get(i).texture;
+            if (path.isEmpty()) continue;
+            net.minecraft.util.ResourceLocation icon = new net.minecraft.util.ResourceLocation(
+                    path.endsWith(".png") ? path : path + ".png");
+            if (!available.containsKey(icon)) {
+                try (java.io.InputStream stream = mc.getResourceManager().getResource(icon).getInputStream()) {
+                    available.put(icon, true);
+                } catch (java.io.IOException missing) {
+                    available.put(icon, false);
+                }
+            }
+            if (!available.get(icon)) continue;
+            GuiButton b = (GuiButton) buttonList.get(i);
+            int w = Math.min(60, b.width - 4);
+            net.minecraft.client.renderer.GlStateManager.color(1, 1, 1, 1);
+            mc.getTextureManager().bindTexture(icon);
+            drawModalRectWithCustomSizedTexture(b.x + (b.width - w) / 2, b.y + 2,
+                    0, 0, w, 16, w, 16);
+        }
     }
 
     @Override

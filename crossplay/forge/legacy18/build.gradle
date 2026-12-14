@@ -8,7 +8,7 @@ buildscript {
 apply plugin: 'net.minecraftforge.gradle.forge'
 
 group = 'top.luotiany1'
-version = '0.3.5'
+version = '0.3.7'
 def game = project.hasProperty('minecraftTarget') ? project.property('minecraftTarget') : '1.8.9'
 def targets = [
     '1.8':   [forge: '1.8-11.14.4.1577',       mappings: 'stable_18', implementation: '18'],
@@ -92,6 +92,7 @@ task generateLegacy18 {
                         .replace('getName()', 'getCommandName()')
                         .replace('getUsage(ICommandSender', 'getCommandUsage(ICommandSender')
                         .replace('execute(MinecraftServer server, ICommandSender', 'processCommand(ICommandSender')
+                        .replace('b.x +', 'b.xPosition +').replace('b.y +', 'b.yPosition +')
                         .replace('fontRenderer', 'fontRendererObj')
                         .replace('"1.12.2"', '"' + game + '"')
                         .replace('[1.8.9]', '[' + game + ']')

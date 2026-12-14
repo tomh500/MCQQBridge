@@ -8,7 +8,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.3.5"
+VERSION = "0.3.7"
 TARGETS = ("26.1", "26.1.1", "26.1.2", "26.2", "26.3")
 PACKAGE = "top/luotiany1/mcqq/crossplay/"
 
