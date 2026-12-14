@@ -1,4 +1,4 @@
-# GALDoudizhu 0.1.0
+# GALDoudizhu 0.1.1
 
 Spigot 1.12.2 三人斗地主。SpigotMasterGAL 负责菜单派发和回调，插件负责牌局、手牌实体、资源包和输入。游戏内没有浏览器，也不需要专属客户端模组。
 
@@ -16,7 +16,7 @@ Spigot 1.12.2 三人斗地主。SpigotMasterGAL 负责菜单派发和回调，�
 
 ## 构建与资源
 
-用 JDK 25、PowerShell 7，在本目录运行 `./build.ps1`。可用环境变量 MCSERVER_ROOT 指向含 core/spigot-1.12.2.jar 和 server/lobby/plugins/SpigotMasterGAL-0.4.7.jar 的目录。脚本编译 Java 17 字节码、运行 500 局规则测试，输出 build/GALDoudizhu-0.1.0.jar。NMS 绑定 v1_12_R1。遵循仓库 Apache-2.0 许可证。
+用 JDK 25、PowerShell 7，在本目录运行 `./build.ps1`。可用环境变量 MCSERVER_ROOT 指向含 core/spigot-1.12.2.jar 和 server/lobby/plugins/SpigotMasterGAL-0.4.7.jar 的目录。脚本编译 Java 17 字节码、运行 500 局规则测试，输出 build/GALDoudizhu-0.1.1.jar。NMS 绑定 v1_12_R1。遵循仓库 Apache-2.0 许可证。
 
 包内含 ddz.zip。默认监听 127.0.0.1:25548，供本机客户端使用。跨机器接入需把 config.yml 的 pack-url 改为玩家可访问的同一 ZIP 地址。若已有其他服务器资源包，应先合并资源和字体定义再构建，旧版客户端一次只能加载一个服务器包。
 

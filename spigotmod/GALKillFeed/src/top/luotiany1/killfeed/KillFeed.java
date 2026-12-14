@@ -37,6 +37,11 @@ public final class KillFeed extends JavaPlugin implements Listener {
         // LuoProtect 1.1 has no public API. Verify both hooks before detaching its broadcast.
         try (var reader = new InputStreamReader(getResource("names.properties"), StandardCharsets.UTF_8)) {
             names.load(reader);
+            if (protect instanceof java.util.function.BooleanSupplier) {
+                Bukkit.getPluginManager().registerEvents(this,this);
+                getLogger().info("Using LuoProtect broadcast API, loaded " + names.size() + " names");
+                return;
+            }
             global = protect.getClass().getDeclaredField("killMessageEnabled");
             global.setAccessible(true);
             global.getBoolean(protect);
@@ -176,7 +181,9 @@ public final class KillFeed extends JavaPlugin implements Listener {
     public void death(EntityDeathEvent event) throws IllegalAccessException {
         LivingEntity victim = event.getEntity();
         Player killer = victim.getKiller();
-        if (killer == null || !global.getBoolean(protect)) return;
+        if (killer == null || !protect.isEnabled()) return;
+        if (!(protect instanceof java.util.function.BooleanSupplier api ?
+                api.getAsBoolean() : global.getBoolean(protect))) return;
         String custom = victim.getCustomName();
         boolean named = custom != null && !custom.isBlank();
         boolean owned = ownedPet(victim);

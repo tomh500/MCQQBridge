@@ -50,10 +50,12 @@ def create_icon():
 
 def main():
     source = Path(__file__).resolve().parent
-    output = source.parent / "build" / "MasterGAL.mcpack"
+    output = source.parent / "build" / "BedrockMaster.mcpack"
     output.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(output, "w", compression=ZIP_DEFLATED) as archive:
         archive.write(source / "manifest.json", "manifest.json")
+        for item in sorted((source / "ui").glob("*.json")):
+            archive.write(item, "ui/" + item.name)
         archive.writestr("textures/ui/mastergal/probe.png", create_icon())
     print(output)
 

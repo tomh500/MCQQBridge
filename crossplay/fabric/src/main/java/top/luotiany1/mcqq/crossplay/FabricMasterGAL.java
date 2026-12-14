@@ -208,31 +208,95 @@ public final class FabricMasterGAL implements MasterClient {
             this.menu = menu;
         }
 
+        private final java.util.List<Button> tiles = new java.util.ArrayList<>();
+        private final java.util.List<Identifier> textures = new java.util.ArrayList<>();
+        private int columns, cell, row, left, top, panelWidth, rows;
+        private Identifier banner, card, hover, panel;
+
+        private Identifier artwork(String name) {
+            String path=menu.buttons.get(0).texture;
+            int split=path.lastIndexOf('/');
+            if (split<0) return null;
+            Identifier id=Identifier.parse("minecraft:"+path.substring(0,split+1)+name+".png");
+            return client.getResourceManager().getResource(id).isPresent()?id:null;
+        }
+
+        private void image(GuiGraphicsExtractor graphics, Identifier id, int x, int y, int w, int h) {
+            graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,id,x,y,0f,0f,w,h,w,h);
+        }
+        private java.util.List<net.minecraft.util.FormattedCharSequence> hint;
+
         @Override
         protected void init() {
-            int columns = 4;
-            int gap = 6;
-            int buttonWidth = Math.min(160, Math.max(72, (this.width - 32 - gap * (columns - 1)) / columns));
-            int buttonHeight = 30;
-            int totalWidth = columns * buttonWidth + (columns - 1) * gap;
-            int left = (this.width - totalWidth) / 2;
-            int top = Math.max(76, (this.height - 4 * buttonHeight - 3 * gap) / 2);
-            for (int index = 0; index < menu.buttons.size(); index++) {
-                final int selected = index;
-                int x = left + (index % columns) * (buttonWidth + gap);
-                int y = top + (index / columns) * (buttonHeight + gap);
-                this.addRenderableWidget(Button.builder(Component.literal(menu.buttons.get(index).label),
-                                button -> choose(selected))
-                        .bounds(x, y, buttonWidth, buttonHeight).build());
+            banner=artwork("banner");
+            card=artwork("card");
+            hover=artwork("hover");
+            panel=artwork("panel");
+            tiles.clear();
+            textures.clear();
+            int n = menu.buttons.size();
+            columns = Math.min(n, n <= 8 && height >= 226 ? 2 : n <= 12 && height>=180 ? 3 : 4);
+            rows = (n + columns - 1) / columns;
+            cell = Math.min(154, (width - 34) / columns);
+            panelWidth = cell * columns + 14;
+            left = (width - panelWidth) / 2;
+            hint = font.split(Component.literal(menu.content), panelWidth - 24);
+            int header = (banner==null ? 32 : 42) + Math.min(3,hint.size()) * 10;
+            row = Math.min(42, Math.max(19,(height - header - 20) / rows));
+            top = (height - row * rows - header - 10) / 2;
+            for (int i=0; i<n; i++) {
+                final int index=i;
+                GalMenu.Button option=menu.buttons.get(i);
+                String path=option.texture;
+                Identifier icon=null;
+                if (!path.isEmpty()) {
+                    Identifier candidate=Identifier.parse("minecraft:" + (path.endsWith(".png") ? path : path + ".png"));
+                    if (client.getResourceManager().getResource(candidate).isPresent()) icon=candidate;
+                }
+                textures.add(icon);
+                int x=left+10+(i%columns)*cell;
+                int y=top+header+(i/columns)*row;
+                tiles.add(addRenderableWidget(Button.builder(Component.literal(option.label), b -> choose(index))
+                    .bounds(x,y,cell-6,row-5).build()));
             }
         }
 
         @Override
         public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
             this.extractBackground(graphics, mouseX, mouseY, delta);
-            super.extractRenderState(graphics, mouseX, mouseY, delta);
-            graphics.centeredText(this.font, this.title, this.width / 2, 28, 0xFFFFFF);
-            graphics.centeredText(this.font, Component.literal(menu.content), this.width / 2, 48, 0xC8C8C8);
+            int right=left+panelWidth, bottom=tiles.get(tiles.size()-1).getY()+row+5;
+            graphics.fill(0,0,width,height,0x88051122);
+            if (panel!=null) image(graphics,panel,left,top,panelWidth,bottom-top);
+            else {
+            graphics.fill(left-1,top-1,right+1,bottom+1,0xff355373);
+            graphics.fill(left,top,right,bottom,0xff102039);
+            graphics.fill(left+10,top,left+48,top+2,0xff56e0c4);
+            graphics.fill(right-19,top+12,right-16,top+15,0xff56e0c4);
+            graphics.fill(right-13,top+12,right-10,top+15,0xff53799e);
+            }
+            if(banner!=null) image(graphics,banner,left+2,top+2,panelWidth-4,tiles.get(0).getY()-top-5);
+            int textY=top+(banner==null?10:15);
+            graphics.centeredText(font,font.plainSubstrByWidth(menu.title,panelWidth-46),width/2,textY,0xfff3f9ff);
+            for(int i=0;i<Math.min(3,hint.size());i++)
+                graphics.centeredText(font,hint.get(i),width/2,textY+14+10*i,0xffb6cde7);
+            for(int i=0;i<tiles.size();i++) {
+                Button tile=tiles.get(i);
+                int x=tile.getX(), y=tile.getY(), w=cell-6, h=row-5;
+                boolean hot=tile.isFocused() || tile.isMouseOver(mouseX,mouseY);
+                Identifier face=hot?hover:card;
+                if(face!=null) image(graphics,face,x,y,w,h);
+                else {
+                graphics.fill(x,y,x+w,y+h,hot?0xff56e0c4:0xff324e70);
+                graphics.fill(x+1,y+1,x+w-1,y+h-1,hot?0xff18434c:0xff1a3050);
+                }
+                int size=Math.min(22,Math.min(h-4,w/4));
+                Identifier icon=textures.get(i);
+                String label=menu.buttons.get(i).label;
+                boolean draw=icon!=null && size>=12 && w>=font.width(label)+size+12;
+                if(draw) graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,icon,x+5,y+(h-size)/2,0f,0f,size,size,size,size);
+                int offset=draw?size+4:0;
+                graphics.centeredText(font,font.plainSubstrByWidth(label,w-offset-4),x+(w+offset)/2,y+(h-8)/2,hot?0xffadffed:0xfff1f6ff);
+            }
         }
 
         @Override

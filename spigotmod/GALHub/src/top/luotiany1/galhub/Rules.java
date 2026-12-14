@@ -21,7 +21,7 @@ final class Rules {
         switch (label) {
             case "切换服务器": case "生存服": return "server";
             case "大厅": case "回家": case "设置家": case "返回出生点": return "home";
-            case "传送与家": case "前往玩家": case "邀请玩家": case "查看位置":
+            case "传送与家": case "前往玩家": case "邀请玩家": case "拒绝并分享坐标":
             case "返回上次位置": case "查看地标": return "travel";
             case "自动选菜单": case "原生菜单": case "显示设置": return "settings";
             case "我的设备": return "device";

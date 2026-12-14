@@ -2,7 +2,7 @@
 
 Java 8 字节码，独立的代理与子服插件。源代码使用当前工作区的 Floodgate 和 Geyser API 编译。
 
-`GALDeviceProxy-0.1.0.jar` 安装到 Bungee，`GALDevice-0.1.0.jar` 安装到需要检测的子服。两端配置的 `shared-secret` 必须为同一组 32 字节随机值的 Base64。未设置时检测不可用，`eligible` 返回 false。保留现有代理认证与后端网络隔离。
+`GALDeviceProxy-0.1.1.jar` 安装到 Bungee，`GALDevice-0.1.1.jar` 安装到需要检测的子服。两端配置的 `shared-secret` 必须为同一组 32 字节随机值的 Base64。未设置时检测不可用，`eligible` 返回 false。保留现有代理认证与后端网络隔离。
 
 代理从 Floodgate 获取平台，从 GeyserConnection.inputMode() 获取当前输入方式。已检查当前 Geyser 的该方法读取 InputCache.getInputMode()。设备型号通过当前 Geyser 的 getClientData().getDeviceModel() 读取，API 缺失时型号为空。设备型号不参与战斗资格。
 

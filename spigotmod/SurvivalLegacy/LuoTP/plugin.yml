@@ -1,0 +1,11 @@
+name: LuoTP
+version: 1.0.1
+main: top.luotiany1.survival.LuoTP
+api-version: '26.2'
+commands:
+  tpa:
+    usage: /tpa <玩家>
+  tpb:
+    usage: /tpb <玩家>
+  tpab:
+    usage: /tpab <agree|deny|location|cancel>

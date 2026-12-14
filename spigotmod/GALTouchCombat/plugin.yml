@@ -1,5 +1,5 @@
 name: GALTouchCombat
-version: 0.1.1
+version: 0.1.2
 main: top.luotiany1.touchcombat.TouchCombat
 api-version: '26.2'
 depend: [GALDevice]

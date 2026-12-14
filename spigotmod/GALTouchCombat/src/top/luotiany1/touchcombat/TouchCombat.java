@@ -55,7 +55,7 @@ public final class TouchCombat extends JavaPlugin implements Listener {
         }
     }
 
-    private boolean selectedJava(Player p) {
+    public boolean selectedJava(Player p) {
         return p.getPersistentDataContainer().has(javaMode,PersistentDataType.BYTE);
     }
 

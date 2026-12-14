@@ -199,6 +199,18 @@ public final class Hub extends JavaPlugin implements Listener {
         show(p,page.back(()->home(p)));
     }
 
+    private String pending(Player p,boolean outgoing) {
+        Plugin plugin=Bukkit.getPluginManager().getPlugin("LuoTP");
+        try {
+            Object token=plugin.getClass().getMethod("pendingToken",Player.class,boolean.class).invoke(plugin,p,outgoing);
+            return token==null ? null : " "+UUID.fromString(token.toString());
+        } catch (NoSuchMethodException oldPlugin) {
+            return "";
+        } catch (ReflectiveOperationException | IllegalArgumentException unavailable) {
+            return null;
+        }
+    }
+
     private void travel(Player p) {
         boolean luo=enabled("LuoTP");
         Page page=new Page("传送与家",luo ? "LuoTP · 选择玩家发出请求，等待对方同意" : "选择本服传送方式");
@@ -209,10 +221,15 @@ public final class Hub extends JavaPlugin implements Listener {
             page.add("邀请玩家",COMPASS,()->request(p,luo,true));
         }
         if (luo) {
-            page.add("同意请求",EMERALD,()->run(p,"LuoTP","luotp:tpab agree"))
-                .add("拒绝请求",BARRIER,()->run(p,"LuoTP","luotp:tpab deny"))
-                .add("查看位置",COMPASS,()->run(p,"LuoTP","luotp:tpab location"))
-                .add("撤回请求",ARROW,()->run(p,"LuoTP","luotp:tpab cancel"));
+            String incoming=pending(p,false), outgoing=pending(p,true);
+            if (incoming!=null) {
+                page.add("同意请求",EMERALD,()->run(p,"LuoTP","luotp:tpab agree"+incoming))
+                    .add("拒绝请求",BARRIER,()->run(p,"LuoTP","luotp:tpab deny"+incoming));
+                if (!incoming.isEmpty()) page.add("拒绝并分享坐标",COMPASS,()->
+                    confirm(p,"分享你的位置","拒绝此请求，并将你当前的世界和坐标发给请求者？",
+                        ()->run(p,"LuoTP","luotp:tpab location"+incoming),()->travel(p)));
+            }
+            if (outgoing!=null) page.add("撤回请求",ARROW,()->run(p,"LuoTP","luotp:tpab cancel"+outgoing));
         } else {
             essentials(page,p,"同意请求","tpaccept",EMERALD);
             essentials(page,p,"拒绝请求","tpdeny",BARRIER);

@@ -51,11 +51,33 @@ public final class DevicePlugin extends JavaPlugin implements PluginMessageListe
  public boolean eligible(Player p){Snapshot s=snapshot(p);return s!=null&&s.eligible();}
  @EventHandler public void quit(PlayerQuitEvent e){pending.remove(e.getPlayer().getUniqueId());devices.remove(e.getPlayer().getUniqueId());}
  @Override public void onDisable(){pending.clear();devices.clear();}
+ static String platformName(String os) {
+  switch(os) {
+   case "GOOGLE": return "Android";
+   case "AMAZON": return "Amazon Fire OS";
+   case "IOS": return "iOS / iPadOS";
+   case "UWP": case "WIN32": return "Windows";
+   case "WINDOWS_PHONE": return "Windows Phone";
+   case "NX": return "Nintendo Switch";
+   case "PS4": return "PlayStation";
+   case "XBOX": return "Xbox";
+   case "OSX": return "macOS";
+   default: return os;
+  }
+ }
+ static String inputName(String mode) {
+  switch(mode) {
+   case "KEYBOARD_MOUSE": return "键盘鼠标";
+   case "TOUCH": return "触屏";
+   case "CONTROLLER": return "手柄";
+   default: return mode;
+  }
+ }
  @Override public boolean onCommand(CommandSender sender,Command command,String label,String[] args){
   Player target=args.length==0&&sender instanceof Player?(Player)sender:args.length==1?Bukkit.getPlayerExact(args[0]):null;
   if(target==null){sender.sendMessage("/device [在线玩家]");return true;}
   if(sender!=target&&!sender.hasPermission("galdevice.inspect")){sender.sendMessage("没有查看其他玩家设备的权限");return true;}
   Snapshot s=snapshot(target);
-  sender.sendMessage(s==null?"设备信息暂不可用":!s.bedrock?"Java 客户端":"基岩平台 "+s.platform+"，当前输入 "+s.inputMode+"，设备型号 "+s.deviceModel+"，触屏战斗资格 "+s.eligible());return true;
+  sender.sendMessage(s==null?"设备信息暂不可用":!s.bedrock?"Java 客户端":"基岩平台 "+platformName(s.platform)+"，当前输入 "+inputName(s.inputMode)+"，设备型号 "+(s.deviceModel.isEmpty()?"未提供":s.deviceModel)+"，触屏战斗资格 "+(s.eligible()?"符合":"不符合"));return true;
  }
 }

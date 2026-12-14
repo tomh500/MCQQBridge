@@ -15,3 +15,11 @@
 - 生存服前往与邀请分别使用 LuoTP 的 `tpa`、`tpb`。菜单也提供 `tpab agree|deny|location|cancel`。不带参数的 `/tpa` 与 `/tpb` 也可直接打开选择页，带参数命令照常执行。选择列表每页 10 人，支持姓名搜索，发送前再次检查 UUID、可见性和在线状态。未安装 LuoTP 且启用 Essentials 的子服使用其传送命令。
 - 起床战争按现有五类房间使用 `bw gui`，小游戏使用 `mg menu`。生存服还提供狐狸伙伴、饮水状态和击杀广播入口。
 - 显示设置提供设备信息和菜单偏好。只有 GALDevice 当前确认符合条件且本服启用 GALTouchCombat 时，才在首页显示当前战斗偏好，并在首页和设置页提供触屏与 Java 战斗切换，执行时仍需通过两插件的资格校验。
+
+## 菜单美术
+
+在本目录运行 `npm install --no-save --no-package-lock sharp` 和 `python artwork/build.py`，也可用 NODE_PATH 指向已安装的 sharp。脚本先写出 SVG 控件和 HTML 设计稿，再将整张 sheet.svg 渲染为 PNG，依据 layout.json 裁切 24 个独立控件。build/art 下的 preview.png 是设计预览，游戏内的文字、被选项与布局由客户端实时绘制。面板和卡片取按钮贴图相同目录中的 panel、banner、card、hover。客户端不含玩法贴图。
+
+将 GALHub-java.zip 合入当前服务器资源包，保留目标版本的 pack.mcmeta，重算 SHA-1。基岩端把 GALHub-bedrock.mcpack 与 BedrockMaster.mcpack 一起交给 Geyser。旧客户端在不识别资源时仍能用原生命令或背包。
+
+LuoTP 1.0.1 的应答按钮绑定请求令牌。分享位置前二次确认，操作会拒绝传送并告诉原请求人你当前的世界和坐标。旧版 LuoTP 无法绑定令牌时，菜单不提供此选项。

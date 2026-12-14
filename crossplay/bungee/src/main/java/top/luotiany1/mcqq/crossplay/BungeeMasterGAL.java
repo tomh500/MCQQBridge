@@ -49,6 +49,7 @@ public final class BungeeMasterGAL extends Plugin implements Listener {
         getProxy().registerChannel(ProbeFrame.CLIENT_CHANNEL);
         getProxy().registerChannel(ProbeFrame.BACKEND_CHANNEL);
         getProxy().registerChannel(BedrockForm.CHANNEL);
+        getProxy().registerChannel(TextForms.CHANNEL);
         getProxy().registerChannel(GalPacket.CLIENT_CHANNEL);
         getProxy().registerChannel(GalPacket.BACKEND_CHANNEL);
         getProxy().getPluginManager().registerListener(this, this);
@@ -103,6 +104,7 @@ public final class BungeeMasterGAL extends Plugin implements Listener {
         getProxy().unregisterChannel(ProbeFrame.CLIENT_CHANNEL);
         getProxy().unregisterChannel(ProbeFrame.BACKEND_CHANNEL);
         getProxy().unregisterChannel(BedrockForm.CHANNEL);
+        getProxy().unregisterChannel(TextForms.CHANNEL);
         getProxy().unregisterChannel(GalPacket.CLIENT_CHANNEL);
         getProxy().unregisterChannel(GalPacket.BACKEND_CHANNEL);
     }
@@ -134,6 +136,11 @@ public final class BungeeMasterGAL extends Plugin implements Listener {
                     && event.getReceiver() instanceof ProxiedPlayer) {
                 completeProbe((ProxiedPlayer) event.getReceiver(), (Server) event.getSender(), event.getData());
             }
+        } else if (TextForms.CHANNEL.equals(channel)) {
+            boolean intercepted = event.isCancelled();
+            event.setCancelled(true);
+            if (!intercepted && event.getSender() instanceof Server && event.getReceiver() instanceof ProxiedPlayer)
+                TextForms.open((ProxiedPlayer)event.getReceiver(), (Server)event.getSender(), event.getData());
         } else if (BedrockForm.CHANNEL.equals(channel)) {
             boolean intercepted = event.isCancelled();
             event.setCancelled(true);

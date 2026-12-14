@@ -4,10 +4,10 @@
 
 | 项目 | 当前版本 |
 | --- | --- |
-| 资源包文件及显示名 | `MasterGAL.mcpack`，游戏内为 `MasterGAL` |
-| 资源包版本 | `0.1.0` |
+| 资源包文件及显示名 | `BedrockMaster.mcpack`，游戏内为 `BedrockMaster` |
+| 资源包版本 | `0.2.0` |
 | 清单格式与最低引擎声明 | `format_version: 2`，`min_engine_version: [1, 21, 0]` |
-| 表单桥接组件 | SpigotMasterGAL **0.4.0** 和 BungeeMasterGAL **0.3.1** |
+| 表单桥接组件 | SpigotMasterGAL **0.4.7** 和 BungeeMasterGAL **0.3.4** |
 | 已核对的代理组合 | Geyser-BungeeCord **2.12.1-b1281** 和 Floodgate **2.2.5-SNAPSHOT（b141-81b65cc）** |
 
 最低引擎声明约束资源包本身。能否加入服务器，还取决于运行中的 Geyser 构建支持哪些 Bedrock 协议。当前资源包已通过该 Geyser 版本的包读取检查，真实客户端的下载、显示和表单点击仍需验收。
@@ -23,8 +23,11 @@ MasterGAL 的 `GalMenu.Button(label, texture)` 会把纹理路径传给 Bedrock 
 ## 包结构、构建与更新
 
 ```text
-MasterGAL.mcpack
+BedrockMaster.mcpack
 ├── manifest.json
+├── ui/
+│   ├── _ui_defs.json
+│   └── bedrockmaster.json
 └── textures/
     └── ui/
         └── mastergal/
@@ -39,7 +42,7 @@ MasterGAL.mcpack
 python bedrock/build-pack.py
 ```
 
-脚本将现有 [manifest.json](../bedrock/manifest.json) 与生成的 `probe.png` 写入 `build/MasterGAL.mcpack`。它只打包内置图标。为同一个包增加素材时，在 [build-pack.py](../bedrock/build-pack.py) 中把新 PNG 以对应的归档路径加入 ZIP。制作独立资源包时，可在自己的打包目录中同时放置 `manifest.json` 和 `textures/`，再将两者作为根条目打包为 `.mcpack`。 [探险手册独立资源包示例](../demo/README.md#基岩资源附加包)
+脚本将现有 [manifest.json](../bedrock/manifest.json) 与生成的 `probe.png` 写入 `build/BedrockMaster.mcpack`。基础包沿用原 MasterGAL UUID，同时装入 UI 定义。不要同时安装旧版同 UUID 的包。为同一个包增加素材时，在 [build-pack.py](../bedrock/build-pack.py) 中把新 PNG 以对应的归档路径加入 ZIP。制作独立资源包时，可在自己的打包目录中同时放置 `manifest.json` 和 `textures/`，再将两者作为根条目打包为 `.mcpack`。 [探险手册独立资源包示例](../demo/README.md#基岩资源附加包)
 
 安装到 `proxy/plugins/Geyser-BungeeCord/packs/`。重启代理或按 Geyser 的方式重载，再从基岩客户端重新连接。Geyser 在连接时提供资源包。代理换到其他 Spigot 后端时，客户端仍使用此次连接已加载的资源包。[Geyser 本地资源包部署](https://geysermc.org/wiki/geyser/packs/)
 
@@ -72,3 +75,10 @@ boolean accepted = bridge.showBedrockForm(player, form, result -> {
 3. 分别测试点击、关闭和换服。点击时聊天栏应显示 Spigot 收到的按钮编号，诊断命令显示从 1 开始的编号，业务回调仍从 0 开始。
 
 如果按钮能点但图标缺失，先核对清单更新版本、包是否已下发以及 ZIP 内路径。若表单本身打不开，查看 [BungeeMaster-GAL](BungeeMaster-GAL.md#验收与排查) 的 Geyser、Floodgate 及后端通道检查。
+
+
+## 菜单与输入
+
+在 Geyser 的 packs 下同时安装 BedrockMaster 和 GALHub 两个资源包。基础包提供表单皮肤定义，GALHub 提供横幅、面板、卡片和图标。更换玩法包不需要把玩法写入 Master。原有 Floodgate 点击编号和滚动列表保留，实际布局取决于基岩客户端版本和 UI 配置。验收时检查非 GALHub 表单、关闭和取消、输入法、手柄焦点和手机安全区。
+
+Spigot 的 GALInput.prompt 接受玩家、标题、提示及一次性回调。BungeeMasterGAL 在当前连接通过 Floodgate CustomForm 收取文本。输入有 120 秒超时和 180 字长度限制，取消时回调 null。玩家正常发言不会被截获。表单与消息都由代理及子服插件处理，资源包不执行脚本。
