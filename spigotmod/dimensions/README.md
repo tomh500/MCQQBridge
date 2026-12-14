@@ -33,7 +33,7 @@
 python packs/build_packs.py
 ~~~
 
-产物为 ../build/ShengGalaDimensions-0.2.9.jar。资源包见 [packs](packs/README.md)。已合并服务器资源包时将 resource-pack.bundled 设为 true，避免重复请求。联调只通过现有开发服的 start.bat 启动。
+产物为 ../build/ShengGalaDimensions-0.2.10.jar。资源包见 [packs](packs/README.md)，含本地 Legacy 素材候选包的构建方式。已合并服务器资源包时将 resource-pack.bundled 设为 true，避免重复请求。联调只通过现有开发服的 start.bat 启动。
 
 ## 首批月面材料
 
