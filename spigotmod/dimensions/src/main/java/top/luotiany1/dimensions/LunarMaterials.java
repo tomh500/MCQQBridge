@@ -87,7 +87,7 @@ final class LunarMaterials implements Listener {
         lampRecipeKey = new NamespacedKey(plugin, "survey_lamp");
     }
 
-    void register() {
+    void register(ItemStack padComponents) {
         var recipe = new ShapelessRecipe(lampRecipeKey, lampItem());
         for (Mineral mineral : Mineral.values()) {
             recipe.addIngredient(new RecipeChoice.ExactChoice(sampleItem(mineral)));
@@ -96,20 +96,25 @@ final class LunarMaterials implements Listener {
             throw new IllegalStateException("Cannot register " + lampRecipeKey);
         }
         inputs.put(lampRecipeKey, Arrays.stream(Mineral.values()).map(this::sampleItem).toList());
+        registerRecipe("flight_platform_parts", padComponents, "IRON_BLOCK IRON_INGOT IRON_INGOT");
         for (Part part : Part.values()) {
-            var key = new NamespacedKey(plugin, part.id());
-            var crafting = new ShapelessRecipe(key, partItem(part));
-            List<ItemStack> ingredients = new java.util.ArrayList<>();
-            for (String ingredient : part.recipe.split(" ")) {
-                ItemStack stack = ingredient.startsWith("#") ? item(ingredient.substring(1), 1)
-                        : new ItemStack(Material.valueOf(ingredient));
-                ingredients.add(java.util.Objects.requireNonNull(stack, ingredient));
-                crafting.addIngredient(new RecipeChoice.ExactChoice(stack));
-            }
-            if (!Bukkit.addRecipe(crafting)) throw new IllegalStateException("Cannot register " + key);
-            inputs.put(key, List.copyOf(ingredients));
+            registerRecipe(part.id(), partItem(part), part.recipe);
         }
         Bukkit.getPluginManager().registerEvents(this, plugin);
+    }
+
+    private void registerRecipe(String id, ItemStack result, String specification) {
+        var key = new NamespacedKey(plugin, id);
+        var recipe = new ShapelessRecipe(key, result);
+        List<ItemStack> ingredients = new java.util.ArrayList<>();
+        for (String ingredient : specification.split(" ")) {
+            ItemStack stack = ingredient.startsWith("#") ? item(ingredient.substring(1), 1)
+                    : new ItemStack(Material.valueOf(ingredient));
+            ingredients.add(java.util.Objects.requireNonNull(stack, ingredient));
+            recipe.addIngredient(new RecipeChoice.ExactChoice(stack));
+        }
+        if (!Bukkit.addRecipe(recipe)) throw new IllegalStateException("Cannot register " + key);
+        inputs.put(key, List.copyOf(ingredients));
     }
 
     void unregister() {
@@ -326,7 +331,10 @@ final class LunarMaterials implements Listener {
         MEDIUM_TANK(18, "中型氧气罐", "#light_tank #lunar_tin_sample ORANGE_WOOL"),
         HEAVY_TANK(19, "重型氧气罐", "#medium_tank #lunar_copper_sample RED_WOOL"),
         MASK(20, "氧气面罩", "GLASS_PANE IRON_HELMET"),
-        GEAR(21, "供氧装置", "#circuit #plate LEATHER");
+        GEAR(21, "供氧装置", "#circuit #plate LEATHER"),
+        ROCKET_T2(22, "二级火箭", "#rocket #engine #plate #plate #fin"),
+        ROCKET_T3(23, "三级火箭", "#rocket_t2 #engine #plate #plate #fin"),
+        CARGO_ROCKET(24, "货运火箭", "#rocket_t2 CHEST CHEST #plate");
 
         final int code;
         final String name;
@@ -345,9 +353,15 @@ final class LunarMaterials implements Listener {
 
     int find(Player player, Part part) {
         ItemStack[] items = player.getInventory().getStorageContents();
-        ItemStack expected = partItem(part);
-        for (int i = 0; i < items.length; i++) if (expected.isSimilar(items[i])) return i;
+        for (int i = 0; i < items.length; i++) if (partOf(items[i]) == part) return i;
         return -1;
+    }
+
+    Part partOf(ItemStack item) {
+        if (item == null || item.getType() != Material.PAPER || !item.hasItemMeta()) return null;
+        int code = item.getItemMeta().getPersistentDataContainer().getOrDefault(itemKey, PersistentDataType.INTEGER, 0);
+        for (Part part : Part.values()) if (part.code == code) return part;
+        return null;
     }
 
     void discover(Player player) {
@@ -374,7 +388,7 @@ final class LunarMaterials implements Listener {
     private Map<String, Object> describe(ItemStack stack) {
         var meta = stack.getItemMeta();
         String carrier = stack.getType().getKey().toString();
-        if (meta == null || !meta.hasItemModel()) return Map.of("item", carrier);
+        if (meta == null || !meta.hasItemModel()) return Map.of("item", carrier, "count", stack.getAmount());
         var tags = meta.getPersistentDataContainer();
         var pdc = new java.util.LinkedHashMap<String, Object>();
         for (var key : tags.getKeys()) {
@@ -382,7 +396,7 @@ final class LunarMaterials implements Listener {
             if (tags.has(key, PersistentDataType.STRING)) pdc.put(key.toString(), tags.get(key, PersistentDataType.STRING));
             if (tags.has(key, PersistentDataType.INTEGER)) pdc.put(key.toString(), tags.get(key, PersistentDataType.INTEGER));
         }
-        return Map.of("item", carrier, "id", meta.getItemModel().toString(),
+        return Map.of("item", carrier, "id", meta.getItemModel().toString(), "count", stack.getAmount(),
                 "name", meta.getDisplayName(), "pdc", pdc);
     }
 

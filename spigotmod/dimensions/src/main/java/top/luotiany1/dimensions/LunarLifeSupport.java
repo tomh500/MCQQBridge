@@ -68,16 +68,16 @@ final class LunarLifeSupport {
     }
 
     private int useTank(Player player) {
-        if (materials.find(player, Part.MASK) < 0 || materials.find(player, Part.GEAR) < 0) return 0;
-        for (var tank : new Part[]{Part.LIGHT_TANK, Part.MEDIUM_TANK, Part.HEAVY_TANK}) {
-            int slot = materials.find(player, tank);
-            if (slot < 0) continue;
-            var stack = player.getInventory().getItem(slot);
-            stack.setAmount(stack.getAmount() - 1);
-            player.getInventory().setItem(slot, stack.getAmount() == 0 ? null : stack);
-            player.sendMessage("已使用" + tank.name + "。");
-            return tank == Part.LIGHT_TANK ? 60 : tank == Part.MEDIUM_TANK ? 120 : 180;
-        }
-        return 0;
+        var inventory = player.getInventory();
+        if (materials.partOf(inventory.getHelmet()) != Part.MASK
+                || materials.partOf(inventory.getChestplate()) != Part.GEAR) return 0;
+        var stack = inventory.getItemInOffHand();
+        Part tank = materials.partOf(stack);
+        int refill = tank == Part.LIGHT_TANK ? 60 : tank == Part.MEDIUM_TANK ? 120 : tank == Part.HEAVY_TANK ? 180 : 0;
+        if (refill == 0) return 0;
+        stack.setAmount(stack.getAmount() - 1);
+        inventory.setItemInOffHand(stack);
+        player.sendMessage("已使用" + tank.name + "。");
+        return refill;
     }
 }
