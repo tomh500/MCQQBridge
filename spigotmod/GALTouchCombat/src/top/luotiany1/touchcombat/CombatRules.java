@@ -32,9 +32,15 @@ final class CombatRules {
     }
 
     static double adjusted(double damage, double vanilla, double bedrock, int sharpness, boolean critical) {
+        return adjusted(damage, vanilla, bedrock, sharpness, critical, 0, 0);
+    }
+
+    static double adjusted(double damage, double vanilla, double bedrock, int sharpness, boolean critical,
+                           int javaTargetLevel, int bedrockTargetLevel) {
+        if (javaTargetLevel < 0 || bedrockTargetLevel < 0 || javaTargetLevel > 5 || bedrockTargetLevel > 5) return damage;
         if (bedrock <= 0 || vanilla <= 0 || damage <= 0 || sharpness < 0 || sharpness > 5) return damage;
         double multiplier = critical ? 1.5 : 1;
         double javaBonus = sharpness == 0 ? 0 : 0.5 * (sharpness + 1);
-        return Math.max(0, damage + (bedrock - vanilla + 1.25 * sharpness) * multiplier - javaBonus);
+        return Math.max(0, damage + (bedrock - vanilla + 1.25 * sharpness + 2.5 * bedrockTargetLevel) * multiplier - javaBonus - 2.5 * javaTargetLevel);
     }
 }

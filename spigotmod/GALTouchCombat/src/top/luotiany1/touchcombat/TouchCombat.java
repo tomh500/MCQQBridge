@@ -139,7 +139,16 @@ public final class TouchCombat extends JavaPlugin implements Listener {
         boolean critical = handle.fallDistance > 0 && !handle.onGround() && !handle.onClimbable()
             && !handle.isInWater() && !handle.isMobilityRestricted() && !handle.isPassenger() && !handle.isSprinting();
         double vanilla = baseDamage.computeIfAbsent(item.getType(),this::vanillaDamage);
-        double amount = CombatRules.adjusted(e.getDamage(),vanilla,target,item.getEnchantmentLevel(Enchantment.SHARPNESS),critical);
+        EntityType type = e.getEntity().getType();
+        int matching = Tag.ENTITY_TYPES_SENSITIVE_TO_SMITE.isTagged(type) ? item.getEnchantmentLevel(Enchantment.SMITE) : 0;
+        if (Tag.ENTITY_TYPES_SENSITIVE_TO_BANE_OF_ARTHROPODS.isTagged(type))
+            matching += item.getEnchantmentLevel(Enchantment.BANE_OF_ARTHROPODS);
+        int impaling = item.getType() == Material.TRIDENT ? item.getEnchantmentLevel(Enchantment.IMPALING) : 0;
+        int javaLevel = matching + (Tag.ENTITY_TYPES_SENSITIVE_TO_IMPALING.isTagged(type) ? impaling : 0);
+        int bedrockLevel = matching + (impaling > 0 && ((org.bukkit.craftbukkit.entity.CraftEntity)e.getEntity())
+                .getHandle().isInWaterOrRain() ? impaling : 0);
+        double amount = CombatRules.adjusted(e.getDamage(),vanilla,target,item.getEnchantmentLevel(Enchantment.SHARPNESS),
+                critical,javaLevel,bedrockLevel);
         if (amount != e.getDamage()) e.setDamage(amount);
     }
 

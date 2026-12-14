@@ -24,6 +24,10 @@ public class CombatTest {
         assert adjusted(5,1,2,0,false)==6;
         assert adjusted(0,1,7,0,false)==0;
         assert adjusted(8,1,7,10,false)==8;
+        assert adjusted(7*1.5+12.5,7,8,0,true,5,5)==(8+12.5)*1.5;
+        assert adjusted(9,9,9,0,false,0,5)==21.5;
+        assert adjusted(21.5,9,9,0,false,5,0)==9;
+        assert adjusted(9,9,9,0,false,0,6)==9;
         System.out.println("Combat rules passed");
     }
 }
