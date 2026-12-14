@@ -31,7 +31,7 @@
 
 `galthirst:state` 支持空正文请求和服务端推送。推送在握手、饮水与每秒更新时尝试发送，客户端需通过 GAL SDK 注册同名接收事件。响应及推送均为 UTF-8 JSON，例如 `{"active":true,"thirst":20,"max":20,"reserve":5}`。该接口只读，现有 Master 客户端可复用通用菜单，专用 HUD 可以订阅这一状态。
 
-`galthirst:hud` 保留给先前的隔离实验。服务端通过 `mastergal:content_catalog_v1` 和 `mastergal:status_row_v1` 主动将目录和水滴状态发给声明了通用能力的客户端。Java 资源包包含原创水滴图标和储备标记。
+`galthirst:hud` 保留给先前的隔离实验。服务端通过 `mastergal:content_catalog_v1` 和 `mastergal:status_row_v1` 主动将目录和水滴状态发给声明了通用能力的客户端。Java 资源包包含从原 MOD 图集裁切的水滴图标和储备标记。
 
 `galthirst:catalog` 接受空正文请求，返回 UTF-8 JSON。顶层包含 `version: 1`、`items` 和 `recipes`。每条配方包含 `id`、`type`、`ticks`、各槽候选 `inputs` 和 `output`。目录包含 23 件物品和 5 条配方。四条有序配方和两条含多种精确水质变体的工作台过滤配方由 Bukkit 注册，可在工作台使用。
 
@@ -46,10 +46,10 @@
 python build-pack.py
 ~~~
 
-输出 build/GALThirst-0.1.9.jar、GALThirst-resource-pack.zip、GALThirst.json 和 GALThirst.mcpack。后两项分别放入 Geyser 的 custom_mappings 和 packs。见[跨端指南](../../crossplay/docs/ClientContent.md)。
+输出 build/GALThirst-0.1.9.jar、GALThirst-reference-local-resource-pack.zip、GALThirst-reference-local.json 和 GALThirst-reference-local.mcpack。后两项分别放入 Geyser 的 custom_mappings 和 packs。见[跨端指南](../../crossplay/docs/ClientContent.md)。
 
 ### 原 MOD 素材的本地构建
 
-用 `python build-pack.py --legacy-items <旧版 textures/items 目录> --reference-textures <新版 assets/thirst/textures 目录>` 生成独立的 `GALThirst-reference-local-*` 文件。旧版素材用于木杯、滤网、水壶，且 `water.png` 和 `filtered_water.png` 按旧版用途分别用于未净化和净化木杯。新版素材补充陶碗和分离的 HUD 图标。处理新版 HUD 需要 Pillow。默认构建的物品使用原版模型。
+用 `python build-pack.py --legacy-items <旧版 textures/items 目录> --reference-textures <新版 assets/thirst/textures 目录>` 生成独立的 `GALThirst-reference-local-*` 文件。旧版素材用于木杯、滤网、水壶，且 `water.png` 和 `filtered_water.png` 按旧版用途分别用于未净化和净化木杯。新版素材补充陶碗和分离的 HUD 图标。处理新版 HUD 需要 Pillow。默认从同级的期望还原目录读取两套素材。缺少素材时停止构建资源包，插件仍可单独编译。
 
 旧版参考树未找到明确的贴图再分发条款。[Thirst was Taken 1.19.2](https://github.com/ghen-git/Thirst-Mod/tree/31fb0e2c251b06b3c218785506b467547316cabe) 元数据标为 MIT，LICENSE 和 CREDITS 则是 Forge 模板。两套原图和含原图的产物只在本地构建目录使用。

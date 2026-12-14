@@ -1,10 +1,8 @@
-"""Build GALThirst packs. Upstream sprites are opt-in and stay in local build output."""
+"""Build GALThirst packs. Upstream sprites are required and stay in local build output."""
 
 import argparse
 from io import BytesIO
 import json
-import struct
-import zlib
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -20,27 +18,6 @@ ITEMS = {
     "charcoal_filter": ("木炭滤网", "charcoal", "charcoal"),
     "dirty_filter": ("脏滤网", "stick", "stick"),
 }
-
-
-def png(shape, liquid, size=16, colors=None):
-    palette = colors or {
-        "#": (47, 38, 48), "g": (209, 235, 238), "o": (171, 101, 71),
-        "h": (238, 181, 117), "l": liquid or (106, 67, 59),
-    }
-    pixels = [[bytes(4) for _ in range(size)] for _ in range(size)]
-    top = (size - len(shape)) // 2
-    for y, row in enumerate(shape, top):
-        left = (size - len(row)) // 2
-        for x, symbol in enumerate(row, left):
-            if symbol != ".":
-                pixels[y][x] = bytes((*palette[symbol], 255))
-
-    def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-
-    scanlines = b"".join(b"\0" + b"".join(row) for row in pixels)
-    header = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(scanlines)) + chunk(b"IEND", b"")
 
 
 def write(pack, path, data):
@@ -98,28 +75,21 @@ def main():
     parser.add_argument("--reference-textures", type=Path, metavar="THIRST_TEXTURE_DIRECTORY")
     parser.add_argument("--legacy-items", type=Path, metavar="LEGACY_ITEMS_DIRECTORY")
     options = parser.parse_args()
-    local = bool(options.reference_textures or options.legacy_items)
-    source_hud, source_items = reference_sprites(options.reference_textures) if options.reference_textures else ({}, {})
-    if options.legacy_items:
-        source_items.update(legacy_items(options.legacy_items))
-    stem = "GALThirst-reference-local" if local else "GALThirst"
+    references = Path(__file__).resolve().parents[1] / "期望还原" / "饮水"
+    modern = options.reference_textures or references / "Thirst-Mod-源码git仓库 三分支/src/main/resources/assets/thirst/textures"
+    legacy = options.legacy_items or references / "thirstmod-低版本另行仓库/source/resources/assets/thirstmod/textures/items"
+    if not modern.is_dir() or not legacy.is_dir():
+        parser.error("Supply the original --reference-textures and --legacy-items directories for local builds.")
+    source_hud, source_items = reference_sprites(modern)
+    source_items.update(legacy_items(legacy))
+    stem = "GALThirst-reference-local"
     output = Path(__file__).resolve().parent / "build" / f"{stem}-resource-pack.zip"
     output.parent.mkdir(exist_ok=True)
     with ZipFile(output, "w") as pack:
         write(pack, "pack.mcmeta", {"pack": {
             "description": "GALThirst", "min_format": [88, 0], "max_format": [97, 1],
         }})
-        inks = {"#": (16, 24, 42), "h": (206, 246, 255), "c": (91, 209, 249),
-                "l": (34, 106, 187), "e": (53, 62, 79), "r": (109, 182, 255)}
-        hud = {
-            "full": ("#", "#h#", "#hhc#", "#hccl#", "#cclll#", "#cllll#", "#lll#", "###"),
-            "half": ("#", "#e#", "#eee#", "#eeee#", "#hccll#", "#cllll#", "#lll#", "###"),
-            "empty": ("#", "#e#", "#eee#", "#eeee#", "#eeeee#", "#eeeee#", "#eee#", "###"),
-            "reserve": (".........", ".........", "......r..", "......r..", ".......r.",
-                        ".......r.", "......r..", ".....r...", "........."),
-        }
-        for name, silhouette in hud.items():
-            data = source_hud[name] if name in source_hud else png(silhouette, None, 9, inks)
+        for name, data in source_hud.items():
             write(pack, f"assets/galthirst/textures/gui/sprites/hud/{name}.png", data)
         for kind, (_, vanilla, _) in ITEMS.items():
             qualities = (None, *QUALITY) if kind in {"terracotta_bowl", "cup", "canteen"} else (None,)
