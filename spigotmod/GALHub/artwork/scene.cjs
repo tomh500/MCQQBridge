@@ -48,7 +48,7 @@ const parts={panel:[0,0,1152,678,panel],banner:[0,680,1140,160,sky],card:[0,844,
 const names=fs.readdirSync(dst).filter(f=>f.endsWith('.svg')&&!['sheet.svg','preview.svg'].includes(f)).sort()
 names.forEach((f,i)=>{let data=read(f).replace('<svg ','<svg x="0" y="0" ');parts[f.slice(0,-4)]=[i%10*100,980+Math.floor(i/10)*100,96,96,data]})
 const doc=(w,h,body)=>`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${defs}${body}</svg>`
-const sheet=doc(1152,1180,Object.values(parts).map(([x,y,w,h,shape])=>`<g transform="translate(${x} ${y})">${shape}</g>`).join(''))
+const sheet=doc(1152,980+Math.ceil(names.length/10)*100,Object.values(parts).map(([x,y,w,h,shape])=>`<g transform="translate(${x} ${y})">${shape}</g>`).join(''))
 write('sheet.svg',sheet)
 const controls=[['server','切换服务器'],['home','返回出生点'],['mail','我的邮箱'],['travel','传送与家'],['pet','狐狸伙伴'],['water','饮水状态'],['combat','战斗模式 · 触屏'],['settings','显示设置'],['close','关闭']]
 const text=(x,y,size,str,color)=>`<text x="${x}" y="${y}" font-family="Microsoft YaHei" font-size="${size}" fill="${color}" text-anchor="middle">${str}</text>`

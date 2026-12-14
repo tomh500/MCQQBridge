@@ -19,6 +19,11 @@ final class Rules {
     private static String icon(String label, String material) {
         if (label.equals("战斗模式") || label.startsWith("战斗模式 · ")) return "combat";
         switch (label) {
+            case "星系探索": return "orbit";
+            case "航行终端": return "rocket";
+            case "穿戴装备": return "helmet";
+            case "检查氧气": return "oxygen";
+            case "解锁配方": return "star";
             case "切换服务器": case "生存服": return "server";
             case "大厅": case "回家": case "设置家": case "返回出生点": return "home";
             case "传送与家": case "前往玩家": case "邀请玩家": case "拒绝并分享坐标":

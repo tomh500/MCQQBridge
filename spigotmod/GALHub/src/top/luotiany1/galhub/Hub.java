@@ -104,6 +104,8 @@ public final class Hub extends JavaPlugin implements Listener {
         if (enabled("BedWars1058")) page.add("起床战争",IRON_SWORD,()->bedwars(p));
         if (enabled("NeteasePets")) page.add("狐狸伙伴",BONE,()->run(p,"NeteasePets","neteasepets:npets menu"));
         if (enabled("GALThirst")) page.add("饮水状态",GLASS_BOTTLE,()->run(p,"GALThirst","galthirst:thirst"));
+        if (enabled("ShengGalaDimensions") && p.hasPermission("shenggala.dimensions.use"))
+            page.add("星系探索",NETHER_STAR,()->space(p));
         if (touch(p)) page.add(combatLabel(p),DIAMOND_SWORD,()->combatPage(p));
         if (enabled("GALDevice") || enabled("GALKillFeed") || enabled("SpigotMasterGAL"))
             page.add("显示设置",PAPER,()->settings(p));
@@ -113,6 +115,17 @@ public final class Hub extends JavaPlugin implements Listener {
 
     void show(Player p,Page page) { menus.show(p,page); }
     void back(Player p) { home(p); }
+
+    private void space(Player p) {
+        Page page=new Page("星系探索","进入航行终端，检查装备或解锁配方");
+        String plugin="ShengGalaDimensions";
+        page.add("航行终端",NETHER_STAR,()->run(p,plugin,"shenggaladimensions:space"));
+        page.add("穿戴装备",IRON_CHESTPLATE,()->run(p,plugin,"shenggaladimensions:space gear"));
+        page.add("检查氧气",GLASS_BOTTLE,()->run(p,plugin,"shenggaladimensions:space oxygen"));
+        page.add("解锁配方",BOOK,()->run(p,plugin,"shenggaladimensions:space guide"));
+        page.add("返回主菜单",ARROW,()->home(p));
+        show(p,page);
+    }
 
     private void servers(Player p) {
         Page page=new Page("切换服务器","点击目标服务器即可连接");

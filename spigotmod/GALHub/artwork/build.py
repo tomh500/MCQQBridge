@@ -26,6 +26,10 @@ icons={
 'device':('我的设备',0,'M23 11H41Q45 11 45 15V49Q45 53 41 53H23Q19 53 19 49V15Q19 11 23 11Z M29 17H35 M30 46H34','M23 23H41V40H23Z'),
 'combat':('战斗模式',5,'M32 11 49 17V30Q49 43 32 53Q15 43 15 30V17Z M32 12V51 M23 26 32 35 41 26','M32 11 49 17V30Q49 43 32 53Z'),
 'chat':('击杀广播',3,'M13 16H51V43H31L20 51V43H13Z M22 27H42 M22 34H35',''),
+'orbit':('星系探索',2,'M16 32A16 16 0 1 0 48 32A16 16 0 1 0 16 32 M17 28C-13 56 35 41 51 25Q63 13 44 19 M41 13V7 M38 10H44','M20 42Q35 40 48 27Q51 49 28 48Z'),
+'rocket':('航行终端',1,'M21 36Q30 13 52 12Q51 34 28 43Z M24 29 17 29 10 37 21 36 M35 40 35 47 27 54 28 43 M34 25A5 5 0 1 0 44 25A5 5 0 1 0 34 25 M18 41 11 48 M23 46 17 52','M21 36 24 29 35 40 28 43Z'),
+'helmet':('穿戴装备',0,'M13 34V29A19 19 0 0 1 51 29V34Q51 46 42 48H22Q13 46 13 34Z M18 31Q18 22 26 22H38Q46 22 46 31V34Q46 40 38 40H26Q18 40 18 34Z M24 30 28 27 M22 49V53H42V49 M12 28H9V38H13 M52 28H55V38H51','M18 31Q18 22 26 22H38Q46 22 46 31V34Q46 40 38 40H26Q18 40 18 34Z'),
+'oxygen':('检查氧气',3,'M14 27Q14 19 23 19H27Q36 19 36 27V48Q36 53 31 53H19Q14 53 14 48Z M21 18V12H29V18 M19 11H31 M14 31H36 M14 42H36 M29 14Q48 10 48 28 M41 35A7 7 0 1 1 55 35A7 7 0 1 1 41 35 M48 35 50 32','M14 31H36V42H14Z'),
 'star':('收藏',1,'M32 10 38 25 54 26 42 37 45 52 32 44 19 52 22 37 10 26 26 25Z','M32 10 38 25 54 26 42 37 45 52 32 44Z')}
 palette=[('#5ef3ce','#166159'),('#ffdc80','#86502d'),('#79dfff','#21599c'),('#ccafff','#64429b'),('#ffb16d','#993e36'),('#ff899e','#873054')]
 def svg(key):
@@ -52,7 +56,7 @@ def build():
    if edition=='java':
     z.writestr('pack.mcmeta',json.dumps({'pack':{'pack_format':3,'min_format':[3,0],'max_format':[97,1],'supported_formats':[3,97],'description':'Friends SMP · GALHub'}}))
    else:
-    z.writestr('manifest.json',json.dumps({'format_version':2,'header':{'name':'Friends SMP · GALHub','description':'Menu artwork','uuid':'6197e1a7-fb35-466d-a5dd-d32ff9ea7700','version':[0,1,1],'min_engine_version':[1,21,0]},'modules':[{'type':'resources','uuid':'f3c9b258-46a3-4430-aa73-f0534afccaf7','version':[0,1,1]}]}))
+    z.writestr('manifest.json',json.dumps({'format_version':2,'header':{'name':'Friends SMP · GALHub','description':'Menu artwork','uuid':'6197e1a7-fb35-466d-a5dd-d32ff9ea7700','version':[0,1,4],'min_engine_version':[1,21,0]},'modules':[{'type':'resources','uuid':'f3c9b258-46a3-4430-aa73-f0534afccaf7','version':[0,1,4]}]}))
    for key in [*icons,'panel','card','hover','banner']:
     z.write(out/(key+'.png'),('assets/minecraft/' if edition=='java' else '')+'textures/ui/galhub/'+key+'.png')
 if __name__=='__main__':build()

@@ -18,8 +18,10 @@
 
 ## 菜单美术
 
-在本目录运行 `npm install --no-save --no-package-lock sharp` 和 `python artwork/build.py`，也可用 NODE_PATH 指向已安装的 sharp。脚本先写出 SVG 控件和 HTML 设计稿，再将整张 sheet.svg 渲染为 PNG，依据 layout.json 裁切 24 个独立控件。build/art 下的 preview.png 是设计预览，游戏内的文字、被选项与布局由客户端实时绘制。面板和卡片取按钮贴图相同目录中的 panel、banner、card、hover。客户端不含玩法贴图。
+在本目录运行 `npm install --no-save --no-package-lock sharp` 和 `python artwork/build.py`，也可用 NODE_PATH 指向已安装的 sharp。脚本先写出 SVG 控件和 HTML 设计稿，再将整张 sheet.svg 渲染为 PNG，依据 layout.json 裁切 28 个独立控件。build/art 下的 preview.png 是设计预览，游戏内的文字、被选项与布局由客户端实时绘制。面板和卡片取按钮贴图相同目录中的 panel、banner、card、hover。客户端不含玩法贴图。
 
 将 GALHub-java.zip 合入当前服务器资源包，保留目标版本的 pack.mcmeta，重算 SHA-1。基岩端把 GALHub-bedrock.mcpack 与 BedrockMaster.mcpack 一起交给 Geyser。旧客户端在不识别资源时仍能用原生命令或背包。
 
 LuoTP 1.0.1 的应答按钮绑定请求令牌。分享位置前二次确认，操作会拒绝传送并告诉原请求人你当前的世界和坐标。旧版 LuoTP 无法绑定令牌时，菜单不提供此选项。
+
+安装 ShengGalaDimensions 且有 shenggala.dimensions.use 权限时，主菜单显示星系探索。子菜单提供航行终端、穿戴装备、检查氧气及解锁配方，均以玩家身份调用原插件。
