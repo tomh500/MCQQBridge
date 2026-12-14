@@ -45,7 +45,7 @@ import top.luotiany1.mcqq.crossplay.SpigotMasterGAL;
 public final class DimensionPlugin extends JavaPlugin implements Listener {
     private static final String DEFAULT_WORLD_NAME = "shenggala_lunar_field";
     private static final String GENERATOR = "ShengGalaDimensions:lunar";
-    private static final String ACCESS = "shenggala.dimensions.use";
+    static final String ACCESS = "shenggala.dimensions.use";
     private static final String ADMIN = "shenggala.dimensions.admin";
     private static final String TITLE = "圣旮旯 · 航行终端";
     private static final String[] LABELS = {"维度状态", "进入月面试验区", "安全返回"};
@@ -59,6 +59,8 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
     private UtilityBlocks utilityBlocks;
     private String worldName;
     private LunarLifeSupport lifeSupport;
+    private LunarEquipment equipment;
+    private RocketPlatform rocketPlatform;
 
     @Override
     public void onEnable() {
@@ -74,10 +76,14 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
             worldName = DEFAULT_WORLD_NAME;
         }
         Bukkit.getPluginManager().registerEvents(this, this);
-        materials = new LunarMaterials(this, packEnabled);
-        materials.register();
         blocks = new CatalogBlocks(this, packEnabled);
         blocks.register();
+        materials = new LunarMaterials(this, packEnabled);
+        materials.register(blocks.item(RocketPlatform.PAD_ID, 3));
+        equipment = new LunarEquipment(this, materials);
+        rocketPlatform = new RocketPlatform(this, materials, blocks);
+        Bukkit.getPluginManager().registerEvents(equipment, this);
+        Bukkit.getPluginManager().registerEvents(rocketPlatform, this);
         utilityBlocks = new UtilityBlocks(this, packEnabled);
         utilityBlocks.register();
         var templates = new java.util.LinkedHashMap<String, ItemStack>();
@@ -98,7 +104,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
             master.sdk().content().onReadyCatalog(catalog, materials.catalog(true, templates),
                     player -> isEnabled() && player.isOnline() && player.hasPermission(ACCESS));
             getLogger().info("Lunar catalog " + templates.size() + " items, "
-                    + (1 + LunarMaterials.Part.values().length) + " recipes, " + catalog.length + " bytes");
+                    + (2 + LunarMaterials.Part.values().length) + " recipes, " + catalog.length + " bytes");
         }
         master.programs().register(this, LunarLifeSupport.TELEMETRY, player -> player.hasPermission(ACCESS));
         lifeSupport = new LunarLifeSupport(this, master, materials);
@@ -186,12 +192,13 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
                 case "status" -> perform(player, 0);
                 case "enter" -> perform(player, 1);
                 case "launch" -> launch(player);
+                case "gear" -> equipment.open(player);
                 case "oxygen" -> lifeSupport.report(player);
                 case "guide" -> {
                     materials.discover(player);
                     player.sendMessage("已解锁航天配方。用铁锭×2和铜锭制作压缩金属板，准备一级火箭和燃料罐。");
-                    player.sendMessage("站在同一高度铺满的 3×3 铁块平台中央，在露天下输入 /space launch。");
-                    player.sendMessage("携带氧气面罩和供氧装置后，背包里的轻、中、重型氧气罐可自动供氧。");
+                    player.sendMessage("用航行平台组件铺 3×3，手持火箭右击中心可部署。右击火箭可整备。");
+                    player.sendMessage("用 /space gear 或手持太空装备右击穿戴。装备栏里的面罩、供氧装置和副手气瓶可补氧。");
                     player.sendMessage("月面着陆区补气。/space oxygen 查看余量，/space return 安全返回。");
                 }
                 case "return" -> perform(player, 2);
@@ -247,7 +254,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         return player.hasPermission(ADMIN) || getConfig().getBoolean("testing.allow-item-claims");
     }
 
-    private void giveItem(Player player, ItemStack item) {
+    void giveItem(Player player, ItemStack item) {
         for (ItemStack overflow : player.getInventory().addItem(item).values()) {
             player.getWorld().dropItemNaturally(player.getLocation(), overflow);
         }
@@ -322,7 +329,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         List<String> choices = args.length == 1
-                ? List.of("status", "guide", "launch", "oxygen", "enter", "return", "gal", "vanilla", "chat", "blocks", "items", "give", "prospect", "mine")
+                ? List.of("status", "guide", "launch", "gear", "oxygen", "enter", "return", "gal", "vanilla", "chat", "blocks", "items", "give", "prospect", "mine")
                 : args.length == 2 && "give".equalsIgnoreCase(args[0]) ? availableIds() : List.of();
         return choices.stream().filter(value -> value.startsWith(args[args.length - 1].toLowerCase(java.util.Locale.ROOT)))
                 .toList();
@@ -357,23 +364,35 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
     }
 
     private void openConsole(Player player, boolean galMenu) {
-        UUID world = player.getWorld().getUID();
-        IntConsumer choose = index -> {
-            if (isEnabled() && player.isOnline() && player.hasPermission(ACCESS)
-                    && player.getWorld().getUID().equals(world)) {
-                perform(player, index);
-            }
-        };
-        Runnable vanilla = () -> player.openInventory(new TravelMenu(choose).getInventory());
-        if (!galMenu) {
-            vanilla.run();
-            return;
-        }
         String icons = "textures/ui/shenggaladimensions/";
         var buttons = List.of(new GalMenu.Button(LABELS[0], icons + "status.png"),
                 new GalMenu.Button(LABELS[1], icons + "moon.png"),
                 new GalMenu.Button(LABELS[2], icons + "return.png"));
-        master.sdk().menu(player, new GalMenu(TITLE, status(player), buttons), choose, vanilla);
+        openActions(player, TITLE, status(player), buttons,
+                List.of(Material.COMPASS, Material.FIREWORK_ROCKET, Material.RECOVERY_COMPASS),
+                index -> perform(player, index), galMenu);
+    }
+
+    void openActions(Player player, String title, String description, List<GalMenu.Button> buttons,
+                     List<Material> icons, IntConsumer action, boolean useGal) {
+        UUID world = player.getWorld().getUID();
+        IntConsumer choose = index -> {
+            if (isEnabled() && player.isOnline() && player.hasPermission(ACCESS)
+                    && player.getWorld().getUID().equals(world) && index >= 0 && index < buttons.size()) {
+                action.accept(index);
+            }
+        };
+        Runnable vanilla = () -> {
+            if (isEnabled() && player.isOnline() && player.hasPermission(ACCESS)
+                    && player.getWorld().getUID().equals(world)) {
+                player.openInventory(new ActionMenu(title, description, buttons, icons, choose).getInventory());
+            }
+        };
+        if (!useGal) {
+            vanilla.run();
+            return;
+        }
+        master.sdk().menu(player, new GalMenu(title, description, buttons), choose, vanilla);
     }
 
     private void perform(Player player, int index) {
@@ -585,12 +604,12 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
             }
             return;
         }
-        if (!(event.getView().getTopInventory().getHolder() instanceof TravelMenu menu)) {
+        if (!(event.getView().getTopInventory().getHolder() instanceof ActionMenu menu)) {
             return;
         }
         event.setCancelled(true);
         int slot = event.getRawSlot();
-        if (slot < 0 || slot >= LABELS.length || menu.used || !(event.getWhoClicked() instanceof Player player)) {
+        if (slot < 0 || slot >= menu.options || menu.used || !(event.getWhoClicked() instanceof Player player)) {
             return;
         }
         menu.used = true;
@@ -604,7 +623,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onDrag(InventoryDragEvent event) {
-        if (event.getView().getTopInventory().getHolder() instanceof TravelMenu
+        if (event.getView().getTopInventory().getHolder() instanceof ActionMenu
                 || event.getView().getTopInventory().getHolder() instanceof ItemCatalog) {
             event.setCancelled(true);
         }
@@ -626,18 +645,22 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         }
     }
 
-    private static final class TravelMenu implements InventoryHolder {
-        private final Inventory inventory = Bukkit.createInventory(this, 9, TITLE);
+    private static final class ActionMenu implements InventoryHolder {
+        private final Inventory inventory;
         private final IntConsumer choose;
+        private final int options;
         private boolean used;
 
-        private TravelMenu(IntConsumer choose) {
+        private ActionMenu(String title, String description, List<GalMenu.Button> buttons,
+                           List<Material> icons, IntConsumer choose) {
             this.choose = choose;
-            Material[] icons = {Material.COMPASS, Material.FIREWORK_ROCKET, Material.RECOVERY_COMPASS};
-            for (int slot = 0; slot < LABELS.length; slot++) {
-                var item = new ItemStack(icons[slot]);
+            this.options = buttons.size();
+            inventory = Bukkit.createInventory(this, ((options + 8) / 9) * 9, title);
+            for (int slot = 0; slot < options; slot++) {
+                var item = new ItemStack(icons.get(slot));
                 var meta = item.getItemMeta();
-                meta.setDisplayName(LABELS[slot]);
+                meta.setDisplayName(buttons.get(slot).label);
+                if (slot == 0 && !description.isEmpty()) meta.setLore(List.of(description));
                 item.setItemMeta(meta);
                 inventory.setItem(slot, item);
             }

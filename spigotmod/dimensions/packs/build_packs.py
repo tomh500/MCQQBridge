@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent
 DIST = ROOT / "dist"
 NAMESPACE = "shenggaladimensions"
 PACK_NAME = "圣旮旯月面材料"
-BEDROCK_VERSION = [0, 2, 10]
+BEDROCK_VERSION = [0, 2, 11]
 MENU_FOLDER = f"textures/ui/{NAMESPACE}"
 UPSTREAM_NOTICE = "licenses/galacticraft-legacy-mit.txt"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -163,6 +163,9 @@ def main():
     if upstream:
         prepare_upstream_ui(upstream)
     sprites = json.loads((ROOT / "sprites.json").read_text(encoding="utf-8"))
+    rocket_names = {"rocket_t2": "二级火箭", "rocket_t3": "三级火箭", "cargo_rocket": "货运火箭"}
+    for rocket, name in rocket_names.items():
+        sprites[rocket] = {**sprites["rocket"], "name": name}
     textures = {item_id: upstream.get(item_id) or render_sprite(item_id, sprite)
                 for item_id, sprite in sprites.items()}
     pack_icon = textures["survey_lamp"]
@@ -205,7 +208,9 @@ def main():
         }),
         "pack_icon.png": pack_icon,
     }
-    for button, fallback in (("status", "circuit"), ("moon", "rocket"), ("return", "survey_lamp")):
+    for button, fallback in (("status", "circuit"), ("moon", "rocket"), ("return", "survey_lamp"),
+                             ("fuel", "fuel"), ("rocket", "rocket"), ("mask", "mask"), ("gear", "gear"),
+                             ("tank", "light_tank")):
         path = f"{MENU_FOLDER}/{button}.png"
         icon = upstream.get("menu_" + button) or textures[fallback]
         java[f"assets/minecraft/{path}"] = icon
@@ -255,13 +260,14 @@ def main():
                  "waxed_cut_copper_stairs": "block/cut_copper_stairs",
                  "waxed_exposed_cut_copper_stairs": "block/exposed_cut_copper_stairs"}.get(carrier, "block/" + carrier)
         identifier = "minecraft:" + model
-        if item_id == "lunar_brick_stairs" and item_id in upstream:
+        if item_id in ("lunar_brick_stairs", "flight_platform_parts") and item_id in upstream:
             identifier = f"{NAMESPACE}:block/{item_id}"
             java[f"assets/{NAMESPACE}/textures/block/{item_id}.png"] = upstream[item_id]
-            java[f"assets/{NAMESPACE}/models/block/{item_id}.json"] = json_bytes({
-                "parent": "minecraft:block/stairs",
-                "textures": dict.fromkeys(("bottom", "top", "side"), identifier),
-            })
+            if item_id == "lunar_brick_stairs":
+                surface = {"parent": "minecraft:block/stairs", "textures": dict.fromkeys(("bottom", "top", "side"), identifier)}
+            else:
+                surface = {"parent": "minecraft:block/cube_all", "textures": {"all": identifier}}
+            java[f"assets/{NAMESPACE}/models/block/{item_id}.json"] = json_bytes(surface)
         java[f"assets/{NAMESPACE}/items/{item_id}.json"] = json_bytes({
             "model": {"type": "minecraft:model", "model": identifier}})
         asset = f"textures/items/{NAMESPACE}/{item_id}"
@@ -276,8 +282,11 @@ def main():
                 row += "." if x < left or x > 13 or y < top or y > 13 else (
                     "o" if x == left or x == 13 or y == top or y == 13 else "w" if y == top + 1 else "c")
             cells.append(row)
-        bedrock[asset + ".png"] = upstream.get(item_id) or render_sprite(
-            item_id, {"palette": {"o":"293646","c":color,"w":"CDE5F0"}, "pixels":cells})
+        if item_id == "flight_platform_parts":
+            bedrock[asset + ".png"] = upstream.get(item_id) or java[f"assets/{NAMESPACE}/textures/block/lunar_breccia.png"]
+        else:
+            bedrock[asset + ".png"] = upstream.get(item_id) or render_sprite(
+                item_id, {"palette": {"o":"293646","c":color,"w":"CDE5F0"}, "pixels":cells})
         icon = f"{NAMESPACE}.{item_id}"
         atlas[icon] = {"textures": asset}
         mappings.setdefault(f"minecraft:{carrier}", []).append({"type":"definition", "model":f"{NAMESPACE}:{item_id}",

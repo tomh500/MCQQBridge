@@ -27,6 +27,12 @@
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftcore/textures/items/fuelCanisterPartial_1.png"
     },
+    "flight_platform_parts": {
+      "source": "assets/galacticraftcore/textures/blocks/landing_pad.png",
+      "sha256": "c5f884909f9c9f84f58f5e2b350f9129f59e58b4d105d7757625592441cef839",
+      "comparison": "byte-match",
+      "legacy_jar_entry": "assets/galacticraftcore/textures/blocks/launch_pad.png"
+    },
     "gear": {
       "source": "assets/galacticraftcore/textures/items/oxygen_gear.png",
       "sha256": "f54d5d29489b5adb8d6cbacae4ea65a1cb6d9602c10fe4cd55f7b1aaa6015869",

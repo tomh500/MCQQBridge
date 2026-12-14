@@ -1,6 +1,6 @@
 # 圣旮旯维度底座与月面材料
 
-用 Spigot 26.2、SpigotMasterGAL 0.4.6 和 Multiverse-Core 5.8.2 运行月面试验区。兼容状态抽取了旧版维度参数和世界生命周期的设计思路，使用现代 Bukkit 重力属性和新生成的地形。旧版行星的重力参数通过 `WorldUtil` 参与运算，试验区采用 Bukkit 重力乘数 0.40 作为初值。
+用 Spigot 26.2、SpigotMasterGAL 0.4.7 和 Multiverse-Core 5.8.2 运行月面试验区。试验区采用 Bukkit 重力乘数 0.40。
 
 ## 入口
 
@@ -16,24 +16,27 @@
 
 工作区的 Multiverse-Core 2.5.0 和 `ArenaWorlds` 属于 1.12.2 小游戏后端。本地生存服插件目录和启动日志中没有 Multiverse。此模块采用独立的 Multiverse-Core 5.8.2 在 26.2 测试，使用 `WorldManager` 的公开接口。[Multiverse-Core 5.8.2](https://modrinth.com/plugin/multiverse-core/version/de7TbcZG)
 
-## 0.2.9 登月与供氧
+## 0.2.11 火箭整备与装备
 
-可选的[动态显示扩展](../../crossplay/docs/ClientContent.md#动态显示扩展)由插件下发氧气显示程序。默认关闭。启用后首次进入时选择授权，在月面离开补给区，观察 180、60、15、0 秒读数。分别显示随身氧气、氧气偏低、氧气告急、紧急返航。携带完整供氧装备时，会优先消耗气瓶。验证耗尽分支要先移除备用气瓶。拒绝或撤销授权不影响耗氧及返航。
+- `/space guide` 解锁配方。铁块和两个铁锭可合成三个航行平台组件。用九块组件铺同一高度的 3 × 3，留出中心上方三格净空，手持一级、二级、三级或货运火箭右击中心部署。
+- 右击部署的火箭或平台中心打开整备菜单。部署者可以从背包加注燃料或回收火箭，回收时返还余下的燃料。火箭类型、部署者、燃料随实体保存。平台被占用时，需先回收火箭才能拆除组件。
+- `/space gear` 或手持装备右击可穿戴。氧气面罩占头部，供氧装置占胸部，一只氧气罐占副手。离开补给区后，氧气耗尽时会消耗装备中的气瓶，轻、中、重型气瓶分别补给 60、120、180 秒。用 `/space oxygen` 检查氧气。
+- 装备和整备使用现有 GAL 菜单和服务端库存后备入口。安装候选资源包后使用同一套图标，无需为此更新客户端 Master。
 
-用 /space guide 查看材料。站在露天 3×3 铁块平台中心，携带可复用的火箭和一份燃料，用 /space launch 发射。用 /space oxygen 检查氧气。月面出生点附近 9×9 补给区可恢复氧气，离开后需要面罩、供氧装备和一次性气瓶。三种气瓶分别补给 60、120、180 秒。保留 /space enter 直接进入的开发入口，正式生存服需限制这个入口。
+月面出生点附近 9 × 9 补给区恢复氧气。可选的[动态显示扩展](../../crossplay/docs/ClientContent.md#动态显示扩展)仍由服务端下发。拒绝或撤销授权不影响耗氧及返航。
 
-当前目录含 32 件物品与 13 条配方。使用简化的发射流程和无序合成，火星、小行星带、空间站、机器网络和完整火箭飞行尚未完成。不能据此认定已还原八成玩法。
+目录现有 36 件可用物品及 17 条配方。实体火箭目前支持部署、加注和回收。玩家登箭、货舱、旧版各储量及预加注子型号、完整起飞和着陆流程待实现。原有 `/space launch` 铁块平台试验入口和 `/space enter` 保留。
 
 ## 构建
 
-使用 Java 25，在本目录运行。变量分别指向 Spigot 26.2 API、SpigotMasterGAL 0.4.6、Multiverse-Core 5.8.2 以及 Gson。
+使用 Java 25，在本目录运行。变量分别指向 Spigot 26.2 API、SpigotMasterGAL 0.4.7、Multiverse-Core 5.8.2 以及 Gson。
 
 ~~~powershell
 ./build.ps1 -SpigotApi $api -MasterJar $master -MultiverseJar $multiverse -GsonJar $gson
 python packs/build_packs.py
 ~~~
 
-产物为 ../build/ShengGalaDimensions-0.2.10.jar。资源包见 [packs](packs/README.md)，含本地 Legacy 素材候选包的构建方式。已合并服务器资源包时将 resource-pack.bundled 设为 true，避免重复请求。联调只通过现有开发服的 start.bat 启动。
+产物为 ../build/ShengGalaDimensions-0.2.11.jar。资源包见 [packs](packs/README.md)，含本地 Legacy 素材候选包的构建方式。已合并服务器资源包时将 resource-pack.bundled 设为 true，避免重复请求。联调只通过现有开发服的 start.bat 启动。
 
 ## 首批月面材料
 

@@ -1,4 +1,8 @@
 {
+  "flight_platform_parts": {
+    "name": "航行平台组件",
+    "carrier": "polished_deepslate"
+  },
   "dense_ice": {
     "name": "致密冰",
     "carrier": "blue_ice"
