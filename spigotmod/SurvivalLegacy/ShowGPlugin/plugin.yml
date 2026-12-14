@@ -1,9 +1,8 @@
 name: ShowGPlugin
-version: 2.0.1
+version: 2.0.2
 main: top.luotiany1.survival.ShowG
 author: qaure
 api-version: '26.2'
-softdepend: [SpigotMasterGAL]
 commands:
   showg:
     usage: /showg b <ID> 或 /showg a <ID> [玩家] 或 /showg reload
