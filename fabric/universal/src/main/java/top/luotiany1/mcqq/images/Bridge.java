@@ -5,7 +5,7 @@ import java.lang.reflect.*;
 import java.util.*;
 import net.fabricmc.loader.api.FabricLoader;
 
-/** Minecraft references are names, so the Java 21 entrypoint is safe on every target. */
+/** Minecraft references are names, so the Java 17 entrypoint is safe on every target. */
 final class Bridge {
     final String version;
     final boolean modern;
@@ -16,7 +16,8 @@ final class Bridge {
 
     Bridge(String version) throws Exception {
         this.version=version; modern=version.startsWith("26.");
-        try (InputStream input=Bridge.class.getResourceAsStream("/bindings/"+version+".properties")) {
+        String bindingVersion = version.replaceFirst("-(rc|pre)\\.(\\d+)$", "-$1-$2");
+        try (InputStream input=Bridge.class.getResourceAsStream("/bindings/"+bindingVersion+".properties")) {
             if (input==null) throw new IllegalArgumentException("Unsupported Minecraft: "+version);
             names.load(input);
         }
@@ -85,28 +86,72 @@ final class Bridge {
         }
         return true;
     }
-    String idClass() { return version.equals("1.21.4") || version.equals("1.21.5") || version.equals("1.21.6")
-        || version.equals("1.21.7") || version.equals("1.21.8") || version.equals("1.21.9") || version.equals("1.21.10")
-        ? "net.minecraft.resources.ResourceLocation" : "net.minecraft.resources.Identifier"; }
-    Object id(String path) throws Exception { return call(null,idClass(),"fromNamespaceAndPath","mcqq_images",path); }
+    String idClass() { return modern || version.equals("1.21.11")
+        ? "net.minecraft.resources.Identifier" : "net.minecraft.resources.ResourceLocation"; }
+    Object id(String path) throws Exception {
+        return version.startsWith("1.20") ? create(idClass(), "mcqq_images", path)
+                : call(null,idClass(),"fromNamespaceAndPath","mcqq_images",path);
+    }
     Object client() throws Exception { return call(null,"net.minecraft.client.Minecraft","getInstance"); }
     void execute(Runnable runnable) throws Exception {
         call(client(),"net.minecraft.util.thread.BlockableEventLoop","execute",runnable);
     }
     String text(Object component) throws Exception { return (String)call(component,"net.minecraft.network.chat.Component","getString"); }
-    Object texture(Object image) throws Exception {
-        return version.equals("1.21.4") ? create("net.minecraft.client.renderer.texture.DynamicTexture",image)
+    private Object texture(Object image) throws Exception {
+        return legacyClickEvent() ? create("net.minecraft.client.renderer.texture.DynamicTexture",image)
             : create("net.minecraft.client.renderer.texture.DynamicTexture",(java.util.function.Supplier<String>)()->"QQ chat image",image);
+    }
+    boolean legacyClickEvent() {
+        return directTextureBlit() || Set.of("1.21.2", "1.21.3", "1.21.4").contains(version);
+    }
+    private boolean directTextureBlit() {
+        return version.startsWith("1.20") || version.equals("1.21") || version.equals("1.21.1");
+    }
+    String literalContentsClass() {
+        return Set.of("1.20", "1.20.1", "1.20.2").contains(version)
+                ? "net.minecraft.network.chat.contents.LiteralContents"
+                : "net.minecraft.network.chat.contents.PlainTextContents";
+    }
+    private boolean textureProviders() { return version.startsWith("26.4"); }
+
+    void registerTexture(Object manager, Object id, byte[] png) throws Exception {
+        String owner = "net.minecraft.client.renderer.texture.TextureManager";
+        if (textureProviders()) {
+            Object provider = create("net.minecraft.client.renderer.texture.Base64TextureProvider2d",
+                    Base64.getEncoder().encodeToString(png));
+            call(manager, owner, "registerProvider", id, provider);
+            return;
+        }
+        Object nativeImage = call(null, "com.mojang.blaze3d.platform.NativeImage", "read", png);
+        Object texture = null;
+        try {
+            texture = texture(nativeImage);
+            call(manager, owner, "register", id, texture);
+        } catch (Exception failure) {
+            Object cleanup = texture == null ? nativeImage : texture;
+            if (cleanup instanceof AutoCloseable close) close.close();
+            throw failure;
+        }
     }
     String graphicsClass() { return modern
         ? "net.minecraft.client.gui.GuiGraphicsExtractor" : "net.minecraft.client.gui.GuiGraphics"; }
-    boolean oldBlit() { return version.equals("1.21.4") || version.equals("1.21.5"); }
     Object pipeline() throws Exception {
-        if (oldBlit()) return (java.util.function.Function<Object,Object>)id -> {
+        if (directTextureBlit() || textureProviders()) return null;
+        if (legacyClickEvent() || version.equals("1.21.5")) return (java.util.function.Function<Object,Object>)id -> {
             try { return call(null,"net.minecraft.client.renderer.RenderType","guiTextured",id); }
             catch(Exception error) { throw new IllegalStateException(error); }
         };
         return field(null,"net.minecraft.client.renderer.RenderPipelines","GUI_TEXTURED");
+    }
+    void blit(Object graphics, Object pipeline, Object id, int x, int y, int w, int h, int imageW, int imageH)
+            throws Exception {
+        if (textureProviders()) {
+            call(graphics, graphicsClass(), "blit", id, x, y, x + w, y + h, 0f, 1f, 0f, 1f);
+        } else if (directTextureBlit()) {
+            call(graphics, graphicsClass(), "blit", id, x, y, w, h, 0f, 0f, imageW, imageH, imageW, imageH);
+        } else {
+            call(graphics, graphicsClass(), "blit", pipeline, id, x, y, 0f, 0f, w, h, imageW, imageH, imageW, imageH);
+        }
     }
     Object screen() throws Exception {
         Object minecraft=client();

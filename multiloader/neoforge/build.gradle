@@ -1,12 +1,21 @@
 plugins { id 'java-library'; id 'net.neoforged.moddev' version '2.0.148' }
 group = 'top.luotiany1'
-version = '1.2.0-dev'
+def neoVersion = project.findProperty('neo_version') ?: '26.3.0.101'
+def mcVersion = neoVersion.tokenize('.').take(2).join('.')
+version = "1.2.0-dev+${mcVersion}"
 base { archivesName = 'mcqq-images-neoforge' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 sourceSets.main.java.srcDir '../src/main/java'
 neoForge {
-    version = project.findProperty('neo_version') ?: '26.3.0.101'
+    version = neoVersion
     runs { client { client() } }
     mods { mcqq_images { sourceSet(sourceSets.main) } }
 }
-tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.compilerArgs += ['-proc:none'] }
+configurations.named('compileClasspath') {
+    attributes.attribute(org.gradle.api.attributes.java.TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
+}
+tasks.withType(JavaCompile).configureEach {
+    options.release = 21
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-proc:none']
+}

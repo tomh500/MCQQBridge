@@ -1,4 +1,4 @@
-"""Java 21 universal build. No Minecraft code, Fabric API, or assets are bundled."""
+"""Java 17 universal build. No Minecraft code, Fabric API, or assets are bundled."""
 import concurrent.futures
 import hashlib
 import json
@@ -13,7 +13,9 @@ import zipfile
 
 ROOT=Path(__file__).resolve().parent
 CACHE=ROOT/'.cache'
-VERSIONS=['1.21.4','1.21.5','1.21.6','1.21.7','1.21.8','1.21.9','1.21.10','1.21.11','26.1','26.1.1','26.1.2','26.2','26.3']
+VERSIONS=['1.20','1.20.1','1.20.2','1.20.3','1.20.4','1.20.5','1.20.6','1.21','1.21.1',
+          '1.21.2','1.21.3','1.21.4','1.21.5','1.21.6',
+          '1.21.7','1.21.8','1.21.9','1.21.10','1.21.11','26.1','26.1.1','26.1.2','26.2','26.3','26.4-rc-1']
 sys.path.insert(0,str(ROOT/'tools'))
 from bindings import generate
 
@@ -38,7 +40,8 @@ def dependencies():
             entry=next(v for v in manifest['versions'] if v['id']==version)
             info_path=get(entry['url'],CACHE/version/'version.json',entry['sha1'])
             info=json.loads(info_path.read_text())
-            choices=[v for v in apis if v.endswith('+'+version)]
+            api_target=version.split('-')[0]
+            choices=[v for v in apis if v.endswith('+'+api_target)]
             if not choices:raise ValueError('No Fabric API for '+version)
             api=max(choices,key=lambda v:tuple(int(x) for x in v.split('+')[0].split('.')))
             url=f'https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/{api}/fabric-api-{api}.jar'
@@ -77,7 +80,7 @@ def main():
     if classes.exists():shutil.rmtree(classes)
     classes.mkdir(parents=True,exist_ok=True)
     sources=list((ROOT/'src/main/java').rglob('*.java'))
-    subprocess.run([executable('javac'),'--release','21','-proc:none','-encoding','UTF-8','-cp',str(loader),'-d',str(classes),*map(str,sources)],check=True)
+    subprocess.run([executable('javac'),'--release','17','-proc:none','-encoding','UTF-8','-cp',str(loader),'-d',str(classes),*map(str,sources)],check=True)
     # Compile the 26.2 chat renderer against its exact public client API.
     subprocess.run([sys.executable,str(ROOT.parent/'build.py')],check=True)
     # Exercise the actual 26.3 text splitter as well as the 26.2 probe above.
@@ -108,11 +111,11 @@ def main():
     assert tests.resolve().is_relative_to((ROOT/'build').resolve())
     if tests.exists():shutil.rmtree(tests)
     tests.mkdir(exist_ok=True)
-    subprocess.run([executable('javac'),'--release','21','-encoding','UTF-8','-cp',os.pathsep.join([str(classes),str(loader)]),'-d',str(tests),*map(str,(ROOT/'src/test/java').rglob('*.java'))],check=True)
+    subprocess.run([executable('javac'),'--release','17','-encoding','UTF-8','-cp',os.pathsep.join([str(classes),str(loader)]),'-d',str(tests),*map(str,(ROOT/'src/test/java').rglob('*.java'))],check=True)
     for probe in ['DecoderProbe','UniversalProbe','ViewerProbe']:
         subprocess.run([executable('java'),'-Djava.awt.headless=true','-cp',os.pathsep.join(map(str,[classes,tests,loader])),'top.luotiany1.mcqq.images.'+probe],check=True)
     (ROOT/'build/compatibility-report.json').write_text(json.dumps({'versions':report,'status':'API declarations and core tests verified; in-game visual acceptance required'},indent=2)+'\n')
-    output=ROOT/'build/libs/mcqq-images-1.2.0-beta.1-universal.jar';output.parent.mkdir(exist_ok=True)
+    output=ROOT/'build/libs/mcqq-images-1.2.0-beta.2-universal.jar';output.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(output,'w',zipfile.ZIP_DEFLATED) as jar:
         for folder in [classes,ROOT/'src/main/resources',ROOT/'build/resources']:
             for path in sorted(folder.rglob('*')):
@@ -121,7 +124,7 @@ def main():
     with zipfile.ZipFile(output) as jar:
         for name in jar.namelist():
             if name.endswith('.class'):
-                assert int.from_bytes(jar.read(name)[6:8],'big')==65, 'All classes must run on Java 21'
+                assert int.from_bytes(jar.read(name)[6:8],'big')==61, 'All classes must run on Java 17'
     print('Universal JAR:',output)
     print('SHA256:',hashlib.sha256(output.read_bytes()).hexdigest())
 

@@ -1,0 +1,10 @@
+[
+  {
+    "modid": "mcqq_images",
+    "name": "MCQQ Images",
+    "description": "QQ chat image previews for Minecraft Forge 1.8.9",
+    "version": "${version}",
+    "mcversion": "1.8.9",
+    "authorList": ["luotiany1"]
+  }
+]

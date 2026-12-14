@@ -16,7 +16,7 @@ CLASSES = {
     'net.minecraft.client.gui.screens.ChatScreen', 'net.minecraft.client.GuiMessage$Line',
     'net.minecraft.client.input.MouseButtonEvent', 'net.minecraft.client.input.KeyEvent',
     'net.minecraft.util.FormattedCharSequence', 'net.minecraft.util.FormattedCharSink',
-    'net.minecraft.network.chat.contents.PlainTextContents',
+    'net.minecraft.network.chat.contents.PlainTextContents', 'net.minecraft.network.chat.contents.LiteralContents',
     'net.minecraft.resources.ResourceLocation',
     'net.minecraft.resources.Identifier', 'com.mojang.blaze3d.platform.NativeImage', 'com.mojang.blaze3d.platform.InputConstants',
     'net.minecraft.client.renderer.texture.DynamicTexture',
@@ -78,7 +78,7 @@ def generate(cache, output):
             assert props['m|net.minecraft.client.Minecraft|getInstance'].startswith('method_'), 'Intermediary method mapping missing: '+folder.name
             assert props['f|net.minecraft.client.Minecraft|font'].startswith('field_'), 'Intermediary field mapping missing: '+folder.name
             required=['c|net.minecraft.client.Minecraft','m|net.minecraft.client.Minecraft|getInstance',
-                'm|net.minecraft.client.gui.GuiGraphics|blit','m|com.mojang.blaze3d.platform.NativeImage|setPixel',
+                'm|net.minecraft.client.gui.GuiGraphics|blit','m|com.mojang.blaze3d.platform.NativeImage|read',
                 'm|net.minecraft.network.chat.Component|getStyle', 'm|net.minecraft.network.chat.Component|getString',
                 'm|net.minecraft.client.renderer.texture.TextureManager|register']
             missing=[k for k in required if k not in props]

@@ -11,7 +11,7 @@ import javax.imageio.ImageIO;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 
-/** Universal Java 21 implementation with a generated per-version name bridge. */
+/** Universal Java 17 implementation with a generated per-version name bridge. */
 public final class UniversalImages implements ClientModInitializer {
     private static final String MC="net.minecraft.client.Minecraft", COMPONENT="net.minecraft.network.chat.Component";
     private final LinkedHashMap<String,Preview> previews=new LinkedHashMap<>();
@@ -46,7 +46,7 @@ public final class UniversalImages implements ClientModInitializer {
         Object frame(long time) {
             int total=delays.stream().mapToInt(Integer::intValue).sum(); long offset=Math.floorMod(time-created,Math.max(1,total));
             for(int i=0;i<delays.size();i++) { offset-=delays.get(i); if(offset<0)return frames.get(i); }
-            return frames.getFirst();
+            return frames.get(0);
         }
     }
     @Override public void onInitializeClient() {
@@ -143,7 +143,7 @@ public final class UniversalImages implements ClientModInitializer {
                         bridge.call(wrapper,"net.minecraft.network.chat.MutableComponent","append",child);
                         Object empty=bridge.call(null,COMPONENT,"literal","");
                         List<Object> children=(List<Object>)bridge.call(wrapper,COMPONENT,"getSiblings");
-                        siblings.set(i,wrapper); slots.add(Map.entry(found.getFirst(),new LinkSlot(children,child,empty)));
+                        siblings.set(i,wrapper); slots.add(Map.entry(found.get(0),new LinkSlot(children,child,empty)));
                     }
                 }
             }
@@ -153,7 +153,7 @@ public final class UniversalImages implements ClientModInitializer {
     private Object removeFaceMetadata(Object component) throws Exception {
         Object contents=bridge.call(component,COMPONENT,"getContents");
         Object copy;
-        String plain="net.minecraft.network.chat.contents.PlainTextContents";
+        String plain=bridge.literalContentsClass();
         if(bridge.type(plain).isInstance(contents)) {
             String text=(String)bridge.call(contents,plain,"text");
             String cleaned=text.replaceAll("(?i)<faceType\\s*=\\s*[^<>]*?faceId\\s*=\\s*[^<>]*?>","");
@@ -170,7 +170,7 @@ public final class UniversalImages implements ClientModInitializer {
         String label=bridge.text(component);
         if(click!=null && (label.contains("[图片]") || label.contains("[表情包]"))) {
             URI uri=null;
-            if(bridge.version.equals("1.21.4")) {
+            if(bridge.legacyClickEvent()) {
                 Object action=bridge.call(click,"net.minecraft.network.chat.ClickEvent","getAction");
                 if(action==bridge.field(null,"net.minecraft.network.chat.ClickEvent$Action","OPEN_URL"))
                     uri=URI.create((String)bridge.call(click,"net.minecraft.network.chat.ClickEvent","getValue"));
@@ -352,21 +352,12 @@ public final class UniversalImages implements ClientModInitializer {
                 try {
                     Object manager=bridge.call(bridge.client(),MC,"getTextureManager");
                     for(int i=0;i<decoded.size();i++) {
-                        Object nativeImage=bridge.call(null,"com.mojang.blaze3d.platform.NativeImage","read",pngs.get(i));
-                        Object texture=null;
-                        try {
-                            texture=bridge.texture(nativeImage);
-                            Object id=bridge.id("image/"+UUID.randomUUID());
-                            bridge.call(manager,"net.minecraft.client.renderer.texture.TextureManager","register",id,texture);
-                            preview.frames.add(id); preview.delays.add(decoded.get(i).milliseconds());
-                        } catch(Exception error) {
-                            if(texture instanceof AutoCloseable close) close.close();
-                            else if(nativeImage instanceof AutoCloseable close) close.close();
-                            throw error;
-                        }
+                        Object id=bridge.id("image/"+UUID.randomUUID());
+                        bridge.registerTexture(manager,id,pngs.get(i));
+                        preview.frames.add(id); preview.delays.add(decoded.get(i).milliseconds());
                     }
-                    preview.width=decoded.getFirst().image().getWidth(); preview.height=decoded.getFirst().image().getHeight();
-                    preview.originalWidth=decoded.getFirst().originalWidth(); preview.originalHeight=decoded.getFirst().originalHeight();
+                    preview.width=decoded.get(0).image().getWidth(); preview.height=decoded.get(0).image().getHeight();
+                    preview.originalWidth=decoded.get(0).originalWidth(); preview.originalHeight=decoded.get(0).originalHeight();
                 } catch(Exception error) { preview.failed=true; System.err.println("[MCQQ Images] Texture upload failed: "+error); }
             });
         } catch(Exception error) { try { bridge.execute(()->preview.failed=true); } catch(Exception ignored) {} }
@@ -424,7 +415,7 @@ public final class UniversalImages implements ClientModInitializer {
                     if(image.frames.isEmpty() || image.failed) { text(graphics,font,image.failed?"图片加载失败":"正在加载图片…",px,py,0xFFFFFFFF); continue; }
                     double factor=Math.min(Math.min(108,chatWidth-4)/(double)image.width,Math.min(block-4,(9*lineHeight-4)*3/4)/(double)image.height);
                     int w=Math.max(1,(int)Math.round(image.width*factor*scale)), h=Math.max(1,(int)Math.round(image.height*factor*scale));
-                    bridge.call(graphics,gc,"blit",pipeline,image.frame(now),px,py,0f,0f,w,h,image.width,image.height,image.width,image.height);
+                    bridge.blit(graphics,pipeline,image.frame(now),px,py,w,h,image.width,image.height);
                     drawn.add(imageMarkers.get(entry.getKey()).toString());
                     int hitTop=Math.max(py,(int)Math.floor(top*scale)), hitBottom=Math.min(py+h,(int)Math.ceil(bottom*scale));
                     if(focused && hitBottom>hitTop) hits.add(new Hit(px,hitTop,w,hitBottom-hitTop,imageMarkers.get(entry.getKey())));
@@ -441,7 +432,7 @@ public final class UniversalImages implements ClientModInitializer {
                     ImageViewer.Rect viewport=viewer.viewport(width,height), rect=viewer.animated(width,height,now);
                     boolean clipping=viewer.progress(now)>=1;
                     if(clipping) bridge.call(graphics,gc,"enableScissor",(int)Math.floor(viewport.x()),(int)Math.floor(viewport.y()),(int)Math.ceil(viewport.x()+viewport.width()),(int)Math.ceil(viewport.y()+viewport.height()));
-                    try { bridge.call(graphics,gc,"blit",pipeline,image.frame(now),(int)Math.round(rect.x()),(int)Math.round(rect.y()),0f,0f,Math.max(1,(int)Math.round(rect.width())),Math.max(1,(int)Math.round(rect.height())),image.width,image.height,image.width,image.height); }
+                    try { bridge.blit(graphics,pipeline,image.frame(now),(int)Math.round(rect.x()),(int)Math.round(rect.y()),Math.max(1,(int)Math.round(rect.width())),Math.max(1,(int)Math.round(rect.height())),image.width,image.height); }
                     finally { if(clipping)bridge.call(graphics,gc,"disableScissor"); }
                 }
             }

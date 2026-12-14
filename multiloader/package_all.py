@@ -5,10 +5,10 @@ import zipfile
 
 ROOT=Path(__file__).resolve().parent.parent
 DIST=ROOT/'dist/client'
-FABRIC=ROOT/'fabric/universal/build/libs/mcqq-images-1.2.0-beta.1-universal.jar'
-FORGE=DIST/'mcqq-images-forge-1.2.0-dev+26.2.jar'
-NEO=DIST/'mcqq-images-neoforge-1.2.0-dev+26.2.jar'
-OUTPUT=DIST/'mcqq-images-1.2.0-beta.1-all-loaders.jar'
+FABRIC=ROOT/'fabric/universal/build/libs/mcqq-images-1.2.0-beta.2-universal.jar'
+FORGE=ROOT/'multiloader/forge/build/libs/mcqq-images-forge-1.2.0-dev+26.2.jar'
+NEO=ROOT/'multiloader/neoforge/build/libs/mcqq-images-neoforge-1.2.0-dev+26.2.jar'
+OUTPUT=DIST/'mcqq-images-1.2.0-beta.2-all-loaders.jar'
 
 
 def main():
@@ -29,7 +29,7 @@ def main():
                 if name=='META-INF/MANIFEST.MF' and file==NEO: continue
                 if any(name.startswith('top/luotiany1/mcqq/images/'+shared) for shared in ('ImageFrames','ImageViewer')) and file!=FABRIC: continue
                 if name in ('META-INF/mods.toml','META-INF/neoforge.mods.toml'):
-                    data=data.replace(b'1.2.0-dev',b'1.2.0-beta.1')
+                    data=data.replace(b'1.2.0-dev',b'1.2.0-beta.2')
                 if name in entries and entries[name]!=data: raise RuntimeError('Conflicting JAR entry: '+name)
                 entries[name]=data
     required=['fabric.mod.json','META-INF/mods.toml','META-INF/neoforge.mods.toml','META-INF/MANIFEST.MF','mcqq-images.mixins.json']
