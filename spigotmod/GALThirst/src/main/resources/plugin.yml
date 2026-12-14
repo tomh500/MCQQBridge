@@ -1,5 +1,5 @@
 name: GALThirst
-version: 0.1.7
+version: 0.1.8
 main: top.luotiany1.galthirst.ThirstPlugin
 api-version: '26.2'
 depend: [SpigotMasterGAL]

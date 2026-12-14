@@ -1,5 +1,7 @@
-"""Build the original GALThirst item sprites and the optional Java resource pack."""
+"""Build GALThirst packs. Upstream sprites are opt-in and stay in local build output."""
 
+import argparse
+from io import BytesIO
 import json
 import struct
 import zlib
@@ -54,8 +56,45 @@ def write(pack, path, data):
     pack.writestr(entry, data if isinstance(data, bytes) else json.dumps(data, ensure_ascii=False), ZIP_DEFLATED)
 
 
+def reference_sprites(root):
+    from PIL import Image
+
+    def png_bytes(image):
+        result = BytesIO()
+        image.save(result, "PNG")
+        return result.getvalue()
+
+    def load(path):
+        with Image.open(root / path) as image:
+            return image.convert("RGBA")
+
+    def asset(path):
+        return (root / path).read_bytes()
+
+    sheet = load("gui/thirst_icons.png")
+    empty = sheet.crop((0, 0, 9, 9))
+    hud = {"empty": png_bytes(empty)}
+    for name, x in {"half": 8, "full": 16}.items():
+        hud[name] = png_bytes(Image.alpha_composite(empty, sheet.crop((x, 0, x + 9, 9))))
+    hud["reserve"] = png_bytes(load("gui/appleskin_icons.png").crop((27, 0, 36, 9)))
+    items = {
+        "clay_bowl": asset("item/clay_bowl.png"),
+        "terracotta_bowl": asset("item/terracotta_bowl.png"),
+        "sand_filter": asset("block/sand_filter.png"),
+    }
+    filled_bowl = asset("item/terracotta_water_bowl.png")
+    items.update({f"terracotta_bowl_{quality}": filled_bowl for quality in QUALITY})
+    return hud, items
+
+
 def main():
-    output = Path(__file__).resolve().parent / "build" / "GALThirst-resource-pack.zip"
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--reference-textures", type=Path, metavar="THIRST_TEXTURE_DIRECTORY")
+    options = parser.parse_args()
+    local = options.reference_textures is not None
+    source_hud, source_items = reference_sprites(options.reference_textures) if local else ({}, {})
+    stem = "GALThirst-reference-local" if local else "GALThirst"
+    output = Path(__file__).resolve().parent / "build" / f"{stem}-resource-pack.zip"
     output.parent.mkdir(exist_ok=True)
     with ZipFile(output, "w") as pack:
         write(pack, "pack.mcmeta", {"pack": {
@@ -71,7 +110,8 @@ def main():
                         ".......r.", "......r..", ".....r...", "........."),
         }
         for name, silhouette in hud.items():
-            write(pack, f"assets/galthirst/textures/gui/sprites/hud/{name}.png", png(silhouette, None, 9, inks))
+            data = source_hud[name] if name in source_hud else png(silhouette, None, 9, inks)
+            write(pack, f"assets/galthirst/textures/gui/sprites/hud/{name}.png", data)
         for kind, shape in SHAPES.items():
             variants = dict(QUALITY) if kind == "water_bottle" else {None: None}
             if kind in {"terracotta_bowl", "canteen"}:
@@ -79,15 +119,18 @@ def main():
             for quality, liquid in variants.items():
                 name = f"{kind}_{quality}" if quality else kind
                 root = "assets/galthirst"
-                write(pack, f"{root}/textures/item/{name}.png", png(shape, liquid))
+                data = source_items[name] if name in source_items else png(shape, liquid)
+                write(pack, f"{root}/textures/item/{name}.png", data)
                 write(pack, f"{root}/models/item/{name}.json",
                       {"parent": "minecraft:item/generated", "textures": {"layer0": f"galthirst:item/{name}"}})
                 write(pack, f"{root}/items/{name}.json",
                       {"model": {"type": "minecraft:model", "model": f"galthirst:item/{name}"}})
-    bedrock = output.with_name("GALThirst.mcpack")
+    bedrock = output.with_name(f"{stem}.mcpack")
     mappings, atlas = {}, {}
     with ZipFile(output) as source, ZipFile(bedrock, "w") as pack:
-        version = [0, 1, 5]
+        metadata = (Path(__file__).resolve().parent / "src/main/resources/plugin.yml").read_text(encoding="utf-8")
+        version = [int(part) for part in next(line.split()[1] for line in metadata.splitlines()
+                                             if line.startswith("version: ")).split(".")]
         write(pack, "manifest.json", {"format_version": 2, "header": {
             "name": "圣旮旯 · 饮水", "description": "陶碗、水壶与水质",
             "uuid": "e0200af2-fc78-4ad5-a000-5c3631d7ef84", "version": version,
@@ -112,7 +155,7 @@ def main():
                 "bedrock_identifier": "galthirst:" + key, "display_name": name, "bedrock_options": {"icon": icon}})
         write(pack, "textures/item_texture.json", {"resource_pack_name": "galthirst",
             "texture_name": "atlas.items", "texture_data": atlas})
-    output.with_name("GALThirst.json").write_text(json.dumps({"format_version": 2, "items": mappings},
+    output.with_name(f"{stem}.json").write_text(json.dumps({"format_version": 2, "items": mappings},
             ensure_ascii=False, indent=2), encoding="utf-8")
     print(output, bedrock, len(atlas))
 

@@ -1,4 +1,4 @@
-# GALThirst 0.1.7
+# GALThirst 0.1.8
 
 面向 Spigot 26.2 和 Java 25 的饮水玩法插件。后端依赖 SpigotMasterGAL 0.4.5。Java 资源包声明兼容 Minecraft 26.2 至 26.3（格式 88.0 至 97.1）。
 
@@ -6,11 +6,13 @@
 
 - 生存和冒险模式下有 20 点口渴值。活动增加消耗，先扣解渴储备，再扣口渴值。下界消耗更快。重连保留状态，死亡重生后恢复初始值。
 - 口渴值低时限制冲刺与饱食回血，耗尽后受到脱水伤害。和平难度会自动补水。
-- 主手拿玻璃瓶、空陶碗或空水壶右键取水。天然水质受高度和流动状态影响。熔炉和营火可以净化瓶装水。手持装水容器、副手拿沙滤器时右键，每次提高一级水质。
+- 双手均可用玻璃瓶、空陶碗或空水壶取水。天然水质受高度和流动状态影响。熔炉和营火可以净化瓶装水。主手拿装水容器、副手拿沙滤器时，潜行右键可提高一级水质。
 - 三个黏土球合成生陶碗，熔炉烧制成陶碗。四张皮革和一根线合成水壶，装满后可饮用三次。沙子、砂砾、纸各一个合成沙滤器。低水质可能引发恶心、饥饿或中毒，牛奶和西瓜片也可补水。
 - 发布通用状态栏能力的客户端收到水滴状态。其他客户端通过原版动作栏显示口渴。输入 `/thirst` 查看储备，`/thirst items` 查看取水和制作方法。管理员可用 `/thirst give <物品 ID>` 领取测试物品。
 
 水瓶使用原版药水物品，陶碗、水壶和沙滤器使用原版红砖作为载体。建议加载随附的 Java 资源包，以显示各自的模型与水质颜色。沙滤器使用副手交互，配方和容器是 Spigot 版实现。第三方模组机器、流体管道和食物联动未覆盖。
+
+各档瓶装水保持原版 `minecraft:potion` 和 `minecraft:water`，只增加显示名称、模型和水质标签。制泥、酿造和饮用后返还玻璃瓶由原版处理。酿成非水药剂时使用原版产物，喷溅或滞留水瓶保留水质标签。没有水质标签的水以及从坩埚取出的水按污水计算，含水瓶倒入坩埚无法抬高水质。
 
 ## GAL 接口
 
@@ -31,4 +33,10 @@
 python build-pack.py
 ~~~
 
-输出 build/GALThirst-0.1.7.jar、GALThirst-resource-pack.zip、GALThirst.json 和 GALThirst.mcpack。后两项分别放入 Geyser 的 custom_mappings 和 packs。目录含 16 件物品、6 条配方。见[跨端指南](../../crossplay/docs/ClientContent.md)。
+输出 build/GALThirst-0.1.8.jar、GALThirst-resource-pack.zip、GALThirst.json 和 GALThirst.mcpack。后两项分别放入 Geyser 的 custom_mappings 和 packs。目录含 16 件物品、6 条配方。见[跨端指南](../../crossplay/docs/ClientContent.md)。
+
+### 原 MOD 素材的本地构建
+
+可用 `python build-pack.py --reference-textures <Thirst-Mod 的 assets/thirst/textures 目录>` 构建独立的 `GALThirst-reference-local-*` 文件。该模式需要 Pillow，复用生陶碗、陶碗、盛水陶碗、沙滤器，以及水滴与储备 HUD 图标。参考版本没有独立的分级水瓶或水壶贴图，这些条目沿用项目已有图形。
+
+素材来自 [Thirst was Taken 1.19.2](https://github.com/ghen-git/Thirst-Mod/tree/31fb0e2c251b06b3c218785506b467547316cabe)。模组元数据标为 MIT，仓库中的 LICENSE 和 CREDITS 则是 Forge 模板，这一版本的贴图再分发授权无法明确确认。原图和含原图的产物只在本地构建目录使用。
