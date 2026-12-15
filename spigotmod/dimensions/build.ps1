@@ -23,6 +23,7 @@ try {
     $descriptor = "$PSScriptRoot/src/main/resources/plugin.yml"
     Copy-Item -LiteralPath $descriptor -Destination $classes
     Copy-Item -LiteralPath "$PSScriptRoot/src/main/resources/config.yml" -Destination $classes
+    Copy-Item -LiteralPath "$PSScriptRoot/src/main/resources/compatibility-items.csv" -Destination $classes
     $version = [regex]::Match((Get-Content -Raw -LiteralPath $descriptor), "(?m)^version: '([^']+)'").Groups[1].Value
     if (!$version) { throw 'Plugin descriptor does not specify an artifact version' }
     $artifact = Join-Path $output "ShengGalaDimensions-$version.jar"

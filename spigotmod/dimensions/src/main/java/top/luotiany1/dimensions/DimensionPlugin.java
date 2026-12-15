@@ -61,6 +61,8 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
     private LunarLifeSupport lifeSupport;
     private LunarEquipment equipment;
     private RocketPlatform rocketPlatform;
+    private CompatibilityItems compatibilityItems;
+    private List<String> catalogIds = List.of();
 
     @Override
     public void onEnable() {
@@ -86,14 +88,28 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(rocketPlatform, this);
         utilityBlocks = new UtilityBlocks(this, packEnabled);
         utilityBlocks.register();
+        compatibilityItems = new CompatibilityItems(this, packEnabled);
+        catalogIds = availableIds();
         var templates = new java.util.LinkedHashMap<String, ItemStack>();
-        for (String id : availableIds()) templates.put(new NamespacedKey(this, id).toString(), testBlockItem(id, 1));
+        for (String id : catalogIds) templates.put(new NamespacedKey(this, id).toString(), testBlockItem(id, 1));
         master.items().register(this, templates, stack -> {
             var meta = stack.getItemMeta();
             return meta != null && meta.hasItemModel() ? meta.getItemModel().toString() : null;
         });
         if (packEnabled && master.sdk().enabled()) {
-            byte[] catalog = materials.catalog(false, templates);
+            var playable = new LinkedHashSet<>(LunarMaterials.itemIds());
+            for (var entry : LunarBlockCatalog.entries()) {
+                if (entry.decorativePlacement()) playable.add(entry.id());
+                entry.existingFeatures().forEach(feature -> playable.add(feature.key().getKey()));
+            }
+            var priority = new java.util.LinkedHashMap<String, ItemStack>();
+            playable.stream().map(id -> new NamespacedKey(this, id).toString()).filter(templates::containsKey)
+                    .forEach(id -> priority.put(id, templates.get(id)));
+            compatibilityItems.ids().stream().filter(id -> !id.startsWith("legacy_"))
+                    .map(id -> new NamespacedKey(this, id).toString()).filter(templates::containsKey)
+                    .forEach(id -> priority.putIfAbsent(id, templates.get(id)));
+            templates.forEach(priority::putIfAbsent);
+            byte[] catalog = materials.catalog(false, priority);
             if (getConfig().getBoolean("testing.export-catalog", false)) {
                 try {
                     java.nio.file.Files.write(getDataFolder().toPath().resolve("catalog.json"), catalog);
@@ -209,7 +225,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
                     player.sendMessage("/space enter — 进入月面    /space return — 返回    /space status — 查看状态");
                 }
                 case "blocks" -> showBlockCatalog(player);
-                case "items" -> player.openInventory(new ItemCatalog().getInventory());
+                case "items" -> player.openInventory(new ItemCatalog(0).getInventory());
                 case "mine" -> visitProspectingSite(player);
                 default -> { return false; }
             }
@@ -330,7 +346,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         List<String> choices = args.length == 1
                 ? List.of("status", "guide", "launch", "gear", "oxygen", "enter", "return", "gal", "vanilla", "chat", "blocks", "items", "give", "prospect", "mine")
-                : args.length == 2 && "give".equalsIgnoreCase(args[0]) ? availableIds() : List.of();
+                : args.length == 2 && "give".equalsIgnoreCase(args[0]) ? catalogIds : List.of();
         return choices.stream().filter(value -> value.startsWith(args[args.length - 1].toLowerCase(java.util.Locale.ROOT)))
                 .toList();
     }
@@ -347,11 +363,10 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
     }
 
     private ItemStack testBlockItem(String id, int amount) {
-        ItemStack item = blocks.item(id, amount);
-        if (item == null) {
-            item = utilityBlocks.item(id, amount);
-        }
-        return item != null ? item : materials.item(id, amount);
+        ItemStack item = utilityBlocks.item(id, amount);
+        if (item == null) item = blocks.item(id, amount);
+        if (item == null) item = materials.item(id, amount);
+        return item != null ? item : compatibilityItems.item(id, amount);
     }
 
     private List<String> availableIds() {
@@ -360,6 +375,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
             ids.add(entry.id());
             entry.existingFeatures().forEach(feature -> ids.add(feature.key().getKey()));
         }
+        ids.addAll(compatibilityItems.ids());
         return ids.stream().filter(id -> testBlockItem(id, 1) != null).toList();
     }
 
@@ -598,9 +614,17 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         if (event.getView().getTopInventory().getHolder() instanceof ItemCatalog catalog) {
             event.setCancelled(true);
             int slot = event.getRawSlot();
-            if (slot >= 0 && slot < catalog.ids.size() && event.getWhoClicked() instanceof Player player
-                    && player.hasPermission(ACCESS) && canGive(player)) {
-                giveItem(player, testBlockItem(catalog.ids.get(slot), 1));
+            if (!(event.getWhoClicked() instanceof Player player) || !player.hasPermission(ACCESS)) return;
+            if ((slot == ItemCatalog.PREVIOUS && catalog.page > 0)
+                    || (slot == ItemCatalog.NEXT && catalog.page + 1 < catalog.pages)) {
+                int target = slot == ItemCatalog.NEXT ? catalog.page + 1 : catalog.page - 1;
+                Bukkit.getScheduler().runTask(this, () -> {
+                    if (player.isOnline() && player.getOpenInventory().getTopInventory().getHolder() == catalog) {
+                        player.openInventory(new ItemCatalog(target).getInventory());
+                    }
+                });
+            } else if (slot >= 0 && slot < catalog.visible.size() && canGive(player)) {
+                giveItem(player, testBlockItem(catalog.visible.get(slot), 1));
             }
             return;
         }
@@ -630,13 +654,32 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
     }
 
     private final class ItemCatalog implements InventoryHolder {
-        private final List<String> ids = availableIds();
-        private final Inventory inventory = Bukkit.createInventory(this, ((ids.size() + 8) / 9) * 9, "星系物品目录");
+        static final int PAGE_SIZE = 45;
+        static final int PREVIOUS = 45;
+        static final int NEXT = 53;
+        private final int page;
+        private final int pages;
+        private final List<String> visible;
+        private final Inventory inventory;
 
-        private ItemCatalog() {
-            for (int slot = 0; slot < ids.size(); slot++) {
-                inventory.setItem(slot, testBlockItem(ids.get(slot), 1));
+        private ItemCatalog(int page) {
+            this.page = page;
+            pages = Math.max(1, (catalogIds.size() + PAGE_SIZE - 1) / PAGE_SIZE);
+            visible = catalogIds.subList(page * PAGE_SIZE, Math.min((page + 1) * PAGE_SIZE, catalogIds.size()));
+            inventory = Bukkit.createInventory(this, 54, "星系物品目录 " + (page + 1) + "/" + pages);
+            for (int slot = 0; slot < visible.size(); slot++) {
+                inventory.setItem(slot, testBlockItem(visible.get(slot), 1));
             }
+            if (page > 0) inventory.setItem(PREVIOUS, pageArrow("上一页"));
+            if (page + 1 < pages) inventory.setItem(NEXT, pageArrow("下一页"));
+        }
+
+        private ItemStack pageArrow(String name) {
+            ItemStack arrow = new ItemStack(Material.ARROW);
+            var meta = arrow.getItemMeta();
+            meta.setDisplayName(name);
+            arrow.setItemMeta(meta);
+            return arrow;
         }
 
         @Override

@@ -59,23 +59,15 @@ def component(path: Path) -> str:
     return "Other"
 
 
-def block_statuses() -> dict[tuple[str, str], str]:
+def block_mappings() -> dict[tuple[str, str], tuple[str, str, str]]:
     source = text(PLUGIN / "src/main/java/top/luotiany1/dimensions/LunarBlockCatalog.java")
-    result: dict[tuple[str, str], str] = {}
-    # Each source entry starts on one line in the catalog. Helpers encode current
-    # implementation state; extracting only module + source symbol is deliberate.
-    for line in source.splitlines():
-        m = re.search(r"\b(planned|adapted|decorative|mapped|scoped)\(\s*(CORE|MARS|ASTEROIDS)\s*,\s*\"([^\"]+)\"", line)
-        if m:
-            helper, module, symbol = m.groups()
-            result[(module.title(), symbol.split(".")[-1])] = {
-                "adapted": "ADAPTED_PARTIAL",
-                "decorative": "CARRIER_ONLY",
-                "mapped": "CARRIER_ONLY",
-                "planned": "PLANNED",
-                "scoped": "PLANNED_OR_OPTIONAL",
-            }[helper]
-    return result
+    declarations = re.compile(
+        r'\b(planned|adapted|decorative|mapped|scoped)\(\s*(CORE|MARS|ASTEROIDS)\s*,\s*"([^"]+)"'
+        r'\s*,\s*(?:Registration\.\w+\s*,\s*)?"([^"]+)"\s*,\s*"([^"]+)"')
+    statuses = {"adapted": "ADAPTED_PARTIAL", "decorative": "CARRIER_ONLY", "mapped": "CARRIER_ONLY",
+                "planned": "PLANNED", "scoped": "PLANNED_OR_OPTIONAL"}
+    return {(module.title(), symbol.split(".")[-1]): (key, label, statuses[helper])
+            for helper, module, symbol, key, label in declarations.findall(source)}
 
 
 def named_aliases() -> list[dict[str, str]]:
@@ -144,20 +136,21 @@ def main() -> None:
         raise SystemExit(f"CFR reference directory not found: {REFERENCE}")
 
     rows = named_aliases() + direct_registrations() + owner_objects()
-    block_map = block_statuses()
+    block_map = block_mappings()
     for row in rows:
         if row["kind"] == "BLOCK":
-            row["current_status"] = block_map.get((row["component"], row["source_symbol"]), "NOT_IN_BLOCK_CATALOG")
-            if row["source_symbol"] == "landingPadFull":
-                row["current_mapping"] = "vehicle_platform"
-            elif row["source_symbol"] == "landingPad" and row["registry_key"] != "buggyFuelingPad":
-                row["current_mapping"] = "flight_platform_parts"
+            key, label, status = block_map.get((row["component"], row["source_symbol"]), ("", "", "NOT_IN_BLOCK_CATALOG"))
+            row["current_status"] = status
+            if row["registry_key"] != "buggyFuelingPad":
+                row["current_mapping"] = key
+                row["current_label"] = label
         else:
             analog = ITEM_PART_CROSSWALK.get(row["registry_key"]) or ITEM_SYMBOL_CROSSWALK.get(row["source_symbol"])
             row["current_mapping"] = analog[0] if analog else ""
             row["current_status"] = analog[1] if analog else "NO_SOURCE_KEY_CROSSWALK"
 
-    fields = ["kind", "component", "registry_key", "source_symbol", "metadata", "registration", "current_mapping", "current_status", "source_file"]
+    fields = ["kind", "component", "registry_key", "source_symbol", "metadata", "registration",
+              "current_mapping", "current_label", "current_status", "source_file"]
     out = HERE / "registry-entries.csv"
     with out.open("w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields, lineterminator="\n")

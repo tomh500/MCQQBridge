@@ -87,6 +87,10 @@ final class LunarBlockCatalog {
         String id() {
             return key.getKey();
         }
+
+        Material placedCarrier() {
+            return decorativePlacement ? carrier : Material.SMOOTH_STONE;
+        }
     }
 
     private record SourceId(Module module, String symbol) {}

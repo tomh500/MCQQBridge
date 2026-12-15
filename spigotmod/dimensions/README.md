@@ -16,6 +16,19 @@
 
 工作区的 Multiverse-Core 2.5.0 和 `ArenaWorlds` 属于 1.12.2 小游戏后端。本地生存服插件目录和启动日志中没有 Multiverse。此模块采用独立的 Multiverse-Core 5.8.2 在 26.2 测试，使用 `WorldManager` 的公开接口。[Multiverse-Core 5.8.2](https://modrinth.com/plugin/multiverse-core/version/de7TbcZG)
 
+## 0.2.12 基础身份覆盖
+
+| 模块 | 独立物品对象 | 独立方块对象 |
+| --- | ---: | ---: |
+| 核心 | 45 | 50 |
+| 火星 | 15 | 10 |
+| 小行星 | 20 | 13 |
+| 合计 | 80 | 73 |
+
+`/space items` 分页查看 289 个可领取的服务端 ID，包括 80 个基础物品、112 条具名物品变体、73 个基础方块及原有独立条目。用 `/space give <ID>` 领取，默认仍需管理员权限。基础物品用带独立身份的纸承载，方块沿用原先的可放置载体或平滑石头。符合原版掉落条件时会回收同一身份。气闸、月壤及已有矿石等继续走各自的实现。
+
+基础覆盖不提供旧机器加工、能量网、管线、独立气压或流体、外部模组火炬、补给箱逻辑、实体与世界生成规则。各方块的缺失行为在 [登记清单](inventory-registry/README.md) 和物品提示内记录。现有 GAL 客户端每个目录最多接收 128 件物品，因此 JEI 优先同步已有可玩内容、基础物品及现有配方，完整目录由服务端提供。
+
 ## 0.2.11 火箭整备与装备
 
 - `/space guide` 解锁配方。铁块和两个铁锭可合成三个航行平台组件。用九块组件铺同一高度的 3 × 3，留出中心上方三格净空，手持一级、二级、三级或货运火箭右击中心部署。
@@ -36,7 +49,7 @@
 python packs/build_packs.py
 ~~~
 
-产物为 ../build/ShengGalaDimensions-0.2.11.jar。资源包见 [packs](packs/README.md)，含本地 Legacy 素材候选包的构建方式。已合并服务器资源包时将 resource-pack.bundled 设为 true，避免重复请求。联调只通过现有开发服的 start.bat 启动。
+产物为 ../build/ShengGalaDimensions-0.2.12.jar。资源包见 [packs](packs/README.md)，含本地 Legacy 素材候选包的构建方式。已合并服务器资源包时将 resource-pack.bundled 设为 true，避免重复请求。联调只通过现有开发服的 start.bat 启动。
 
 ## 首批月面材料
 

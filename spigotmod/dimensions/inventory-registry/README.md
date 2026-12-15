@@ -30,6 +30,8 @@ Therefore the counts above distinguish registered objects from public aliases. T
 
 ## Current mapping and implementation status
 
+0.2.12 provisions stable server identities for all 80 item objects, all 112 named item alias rows and all 73 block objects. Item identities and names are shared by the runtime and pack builder in `src/main/resources/compatibility-items.csv`. Block rows provide the runtime mapping and label consumed by the pack builder. The behavior status below tracks active mechanics separately from baseline placement, harvesting and claims. The 55 block aliases remain reference rows pointing to their base block identities.
+
 - Block aliases and physical block objects are matched by module and source symbol against `LunarBlockCatalog`. Every block object has a current mapping status in `registry-entries.csv`.
 - Confirmed item links use `RELATED_PART_ONLY` and record the current part ID in `current_mapping`. Unmapped rows use `NO_SOURCE_KEY_CROSSWALK`. Tier-1 cargo and prefueled aliases point to the baseline tier-1 item. The Mars spacecraft object also exposes cargo variants through its metadata. Its row points to `rocket_t2`; the separate Spigot `cargo_rocket` supports platform interactions. Cargo capacities, prefueling, durability and the full flight path remain open. Mask, chest gear and tank use the server's head, chest and off-hand slots.
 - The tagged `flight_platform_parts` and derived `vehicle_platform` map to the launch platform. The separate buggy fueling pad and the historic multiblock tile behavior remain open.
