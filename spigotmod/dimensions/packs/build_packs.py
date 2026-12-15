@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent
 DIST = ROOT / "dist"
 NAMESPACE = "shenggaladimensions"
 PACK_NAME = "圣旮旯月面材料"
-BEDROCK_VERSION = [0, 2, 12]
+BEDROCK_VERSION = [0, 2, 13]
 MENU_FOLDER = f"textures/ui/{NAMESPACE}"
 UPSTREAM_NOTICE = "licenses/galacticraft-legacy-mit.txt"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -121,12 +121,27 @@ def load_upstream(source):
     manifest = json.loads((ROOT / "legacy-textures.json").read_text(encoding="utf-8"))
     source = source.resolve(strict=True)
     art = {}
-    for key, entry in manifest["assets"].items():
+    def checked(entry):
         path = source / "src/main/resources" / entry["source"]
         content = path.read_bytes()
         if hashlib.sha256(content).hexdigest() != entry["sha256"]:
             raise ValueError(f"Unexpected bytes in upstream texture {entry['source']}")
-        art[key] = content
+        return content
+
+    from PIL import Image
+    from render_inventory import render
+    art.update({key: checked(entry) for key, entry in manifest["assets"].items()})
+    for model in manifest["inventory_models"].values():
+        icon = render(model, checked)
+        for item_id in model["ids"]:
+            if item_id in art:
+                raise ValueError(f"Duplicate texture {item_id}")
+            art[item_id] = icon
+    for key, strip in manifest["fluid_strips"].items():
+        with Image.open(BytesIO(checked(strip))) as image:
+            frame = BytesIO()
+            image.crop((0, 0, image.width, image.width)).save(frame, "PNG")
+            art[key] = frame.getvalue()
     notice = (source / "LICENSE").read_bytes().replace(b"\r\n", b"\n")
     if hashlib.sha256(notice).hexdigest() != manifest["license_sha256"]:
         raise ValueError("Unexpected Galacticraft Legacy license")
@@ -198,12 +213,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--legacy-source", type=Path, help="Local pinned Galacticraft Legacy checkout")
     parser.add_argument("--output", type=Path, default=DIST, help="Destination for the generated pack files")
+    parser.add_argument("--local-reference-jar", type=Path, help="Local-only 1.7 reference art, never distribute")
     args = parser.parse_args()
+    if args.local_reference_jar and not args.legacy_source:
+        parser.error("Local reference art requires --legacy-source")
     if args.legacy_source and args.output.resolve() == DIST:
         parser.error("--legacy-source requires a separate --output for the local candidate")
     upstream, notice = load_upstream(args.legacy_source) if args.legacy_source else ({}, None)
     if upstream:
         prepare_upstream_ui(upstream)
+        if args.local_reference_jar:
+            asset = json.loads((ROOT / "legacy-textures.json").read_bytes())["local_extractor"]
+            with ZipFile(args.local_reference_jar) as archive:
+                data = archive.read(asset["source"])
+            if hashlib.sha256(data).hexdigest() != asset["sha256"]:
+                raise ValueError("Unexpected 1.7 extractor texture")
+            upstream["core_oil_extractor"] = upstream["legacy_oil_extractor"] = data
     sprites = json.loads((ROOT / "sprites.json").read_text(encoding="utf-8"))
     rocket_names = {"rocket_t2": "二级火箭", "rocket_t3": "三级火箭", "cargo_rocket": "货运火箭"}
     for rocket, name in rocket_names.items():
@@ -327,7 +352,15 @@ def main():
         if item_id in aliases:
             continue
         texture = upstream.get(item_id)
-        compatible_block_model(java, item_id, texture, "minecraft:block/smooth_stone")
+        if item_id in {"beam_intake", "beam_relay", "relay_platform", "relay_platform_cell", "extractor_dock"} and texture:
+            model = f"{NAMESPACE}:item/{item_id}"
+            java[f"assets/{NAMESPACE}/textures/item/{item_id}.png"] = texture
+            java[f"assets/{NAMESPACE}/models/item/{item_id}.json"] = json_bytes({
+                "parent": "minecraft:item/generated", "textures": {"layer0": model}})
+            java[f"assets/{NAMESPACE}/items/{item_id}.json"] = json_bytes({
+                "model": {"type": "minecraft:model", "model": model}})
+        else:
+            compatible_block_model(java, item_id, texture, "minecraft:block/smooth_stone")
         add_mapping(bedrock, mappings, atlas, item_id, label, "minecraft:smooth_stone", texture, "stone")
     for entry in compatibility_items():
         item_id = entry["id"]

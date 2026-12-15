@@ -78,9 +78,30 @@ def verify(jar_path, pack_dir):
                 category = "item" if item_id in item_ids else "block"
                 texture = java.read(f"assets/{NAMESPACE}/textures/{category}/{item_id}.png")
                 assert hashlib.sha256(texture).hexdigest() == manifest["assets"][item_id]["sha256"], item_id
+        selected = set(manifest["assets"])
+        for mesh in manifest["inventory_models"].values():
+            for key in mesh["ids"]:
+                path = f"assets/{NAMESPACE}/textures/item/{key}.png"
+                image = java.read(path)
+                assert image == bedrock.read(f"textures/items/{NAMESPACE}/{key}.png")
+                assert image[16:24] == bytes.fromhex("0000004000000040"), key
+                selected.add(key)
+        assert len({java.read(f"assets/{NAMESPACE}/textures/item/{key}.png")
+                    for key in ("rocket", "rocket_t2", "rocket_t3", "cargo_rocket")}) == 4
+        for key in manifest["fluid_strips"]:
+            assert java.read(f"assets/{NAMESPACE}/textures/block/{key}.png") == bedrock.read(
+                f"textures/items/{NAMESPACE}/{key}.png")
+            selected.add(key)
+        for key in ("core_oil_extractor", "legacy_oil_extractor"):
+            path = f"assets/{NAMESPACE}/textures/item/{key}.png"
+            if path in java.namelist():
+                image = java.read(path)
+                assert hashlib.sha256(image).hexdigest() == manifest["local_extractor"]["sha256"]
+                assert image == bedrock.read(f"textures/items/{NAMESPACE}/{key}.png")
+                selected.add(key)
     print(f"PASS {len(bases)} item objects, {len(aliases)} item alias rows, {len(blocks)} block objects")
-    print(f"Selected Legacy art: {len(item_ids & manifest['assets'].keys())} item IDs and "
-          f"{len(blocks.keys() & manifest['assets'].keys())} block IDs; {len(bedrock_counts)} pack mappings")
+    print(f"Selected Legacy art: {len(item_ids & selected)} item IDs and "
+          f"{len(blocks.keys() & selected)} block IDs; {len(bedrock_counts)} pack mappings")
 
 
 if __name__ == "__main__":

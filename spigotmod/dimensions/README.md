@@ -16,7 +16,7 @@
 
 工作区的 Multiverse-Core 2.5.0 和 `ArenaWorlds` 属于 1.12.2 小游戏后端。本地生存服插件目录和启动日志中没有 Multiverse。此模块采用独立的 Multiverse-Core 5.8.2 在 26.2 测试，使用 `WorldManager` 的公开接口。[Multiverse-Core 5.8.2](https://modrinth.com/plugin/multiverse-core/version/de7TbcZG)
 
-## 0.2.12 基础身份覆盖
+## 0.2.13 基础身份覆盖
 
 | 模块 | 独立物品对象 | 独立方块对象 |
 | --- | ---: | ---: |
@@ -49,7 +49,7 @@
 python packs/build_packs.py
 ~~~
 
-产物为 ../build/ShengGalaDimensions-0.2.12.jar。资源包见 [packs](packs/README.md)，含本地 Legacy 素材候选包的构建方式。已合并服务器资源包时将 resource-pack.bundled 设为 true，避免重复请求。联调只通过现有开发服的 start.bat 启动。
+产物为 ../build/ShengGalaDimensions-0.2.13.jar。资源包见 [packs](packs/README.md)，含本地 Legacy 素材候选包的构建方式。已合并服务器资源包时将 resource-pack.bundled 设为 true，避免重复请求。联调只通过现有开发服的 start.bat 启动。
 
 ## 首批月面材料
 

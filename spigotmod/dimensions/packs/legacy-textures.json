@@ -9,6 +9,11 @@
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftcore/textures/blocks/oxygentile_2.png"
     },
+    "air_duct": {
+      "source": "assets/galacticraftcore/textures/blocks/pipe_oxygen_white.png",
+      "sha256": "8860852d26d3d72030a2caf951873683738891fc5c4c1555fd88b3da08eaef86",
+      "comparison": "legacy-successor"
+    },
     "air_harvester": {
       "source": "assets/galacticraftcore/textures/blocks/oxygentile_1.png",
       "sha256": "1fb535eb0ffb5fdf2d619097853ee021a12d4cd8dd3600b825227fdab25a5aa9",
@@ -51,6 +56,11 @@
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftmars/textures/items/schematic_astroMiner.png"
     },
+    "asteroids_atmospheric_valve": {
+      "source": "assets/galacticraftplanets/textures/items/atmospheric_valve.png",
+      "sha256": "52ed79007c940df9d34149bbeb24e19e5da63136185386fe79f1c2432b832891",
+      "comparison": "legacy-successor"
+    },
     "asteroids_basic_item": {
       "source": "assets/galacticraftplanets/textures/items/compressed_titanium.png",
       "sha256": "dceba3a01310c1a2c5b9bd3516580f301a4ca80a2456bfb09ef16f997ae1c3ec",
@@ -81,11 +91,21 @@
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftasteroids/textures/items/methaneCanisterPartial_1.png"
     },
+    "asteroids_orion_drive": {
+      "source": "assets/galacticraftplanets/textures/items/orion_drive.png",
+      "sha256": "6c8dcd143d9ef5a5f5c950e8b1a4e264c561f5fb80bd94ba631615ce194f2ce4",
+      "comparison": "legacy-successor"
+    },
     "asteroids_thermal_padding": {
       "source": "assets/galacticraftplanets/textures/items/thermal_chestplate0.png",
       "sha256": "53ca5493264bcd7b97f160417c62e8aa97d3ad10faed4d71fc3396c77d18dfff",
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftasteroids/textures/items/thermalChestplate0.png"
+    },
+    "asteroids_titanium_axe": {
+      "source": "assets/galacticraftplanets/textures/items/titanium_axe.png",
+      "sha256": "13f7cd9fa4650860924dc794655ecce69ea2c964b27075531b86b21e4767828a",
+      "comparison": "legacy-successor"
     },
     "asteroids_titanium_boots": {
       "source": "assets/galacticraftplanets/textures/items/titanium_boots.png",
@@ -105,17 +125,52 @@
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftasteroids/textures/items/titanium_helmet.png"
     },
+    "asteroids_titanium_hoe": {
+      "source": "assets/galacticraftplanets/textures/items/titanium_hoe.png",
+      "sha256": "def8f93dedde514b4f8a3f3528d0bfdc1bf843bbc1b3ed571cd627e32bd313c7",
+      "comparison": "legacy-successor"
+    },
     "asteroids_titanium_leggings": {
       "source": "assets/galacticraftplanets/textures/items/titanium_leggings.png",
       "sha256": "16305499599a48c9eb377f49b365c52d10f7cea355060ba57f1faad1959a6d9e",
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftasteroids/textures/items/titanium_leggings.png"
     },
+    "asteroids_titanium_pickaxe": {
+      "source": "assets/galacticraftplanets/textures/items/titanium_pickaxe.png",
+      "sha256": "f0ede80f544791fa4a004865f4ba385ecedb4424a021adafed6ddd3eb885b7e5",
+      "comparison": "legacy-successor"
+    },
+    "asteroids_titanium_spade": {
+      "source": "assets/galacticraftplanets/textures/items/titanium_shovel.png",
+      "sha256": "71b41872227ab531ecabb2b3958212e35a6bacfd0278419ce3262b335ea53d02",
+      "comparison": "legacy-successor"
+    },
+    "asteroids_titanium_sword": {
+      "source": "assets/galacticraftplanets/textures/items/titanium_sword.png",
+      "sha256": "cf027a1d097e2659df67ad5c42ffd396863fbd4214e9b44f7e0b1532214b2cf0",
+      "comparison": "legacy-successor"
+    },
+    "attitude_thruster": {
+      "source": "assets/galacticraftcore/textures/blocks/thruster.png",
+      "sha256": "f6042097b22c46e0f6c96d1649efef25a7879d12a5859595ac82a180730aad38",
+      "comparison": "legacy-successor"
+    },
     "cave_tendrils": {
       "source": "assets/galacticraftplanets/textures/blocks/vine_0.png",
       "sha256": "1b6d4b41850e1591ffac31a067707c8455dc18ddb192245fc33e173161436e7c",
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftmars/textures/blocks/vine_0.png"
+    },
+    "ceramic_torch_cold": {
+      "source": "assets/galacticraftcore/textures/blocks/unlit_torch.png",
+      "sha256": "e73158fd31254faca04283b2819a6a7220e31d70145601dc33c8afa0bb1ec24a",
+      "comparison": "legacy-successor"
+    },
+    "ceramic_torch_warm": {
+      "source": "assets/galacticraftcore/textures/blocks/unlit_torch_lit.png",
+      "sha256": "35620f9f2950a560ee13453351387384bc988ed519587148de7656422eb9921c",
+      "comparison": "legacy-successor"
     },
     "circuit": {
       "source": "assets/galacticraftcore/textures/items/basic_item.wafer_basic.png",
@@ -134,6 +189,11 @@
       "sha256": "f9d04a38a72fbbb14fa2561d00d1ce370eef87b84ebe51fcb2a8ea47ca113b46",
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftcore/textures/items/basicItem.waferBasic.png"
+    },
+    "core_battery": {
+      "source": "assets/galacticraftcore/textures/items/battery.png",
+      "sha256": "09a1e5937ec1aa9703341e9bb8deb9924cb1d447fa08481f9c87a89a7a7b5b4d",
+      "comparison": "legacy-successor"
     },
     "core_canister": {
       "source": "assets/galacticraftcore/textures/items/canister.copper.png",
@@ -170,6 +230,21 @@
       "sha256": "0a51c100dbb84070bb9ea708c76bc638030713936b6f7684e9b1294d263acdee",
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftcore/textures/items/heavyPlating.png"
+    },
+    "core_infinite_batery": {
+      "source": "assets/galacticraftplanets/textures/items/atomic_battery.png",
+      "sha256": "805e9bc25c3d896199612f7b0b1784f956049978eb07ae3a349387d1c0fae2b2",
+      "comparison": "legacy-successor"
+    },
+    "core_key": {
+      "source": "assets/galacticraftcore/textures/items/dungeon_key_t1.png",
+      "sha256": "e09e6b6c707bb4d116c2f8a174762d5be562e8f067f4c308ae31e6f08e88a099",
+      "comparison": "legacy-successor"
+    },
+    "core_meteor_chunk": {
+      "source": "assets/galacticraftcore/textures/blocks/meteor_chunk.png",
+      "sha256": "9ceba94432f71c208e17ab60eebb040f64e90b76c0b29bef59a530ec3e08f1bb",
+      "comparison": "legacy-successor"
     },
     "core_meteoric_iron_ingot": {
       "source": "assets/galacticraftcore/textures/items/meteoric_iron_ingot.png",
@@ -387,11 +462,21 @@
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftasteroids/textures/blocks/machineframe.png"
     },
+    "field_walkway": {
+      "source": "assets/galacticraftplanets/textures/blocks/walkway.png",
+      "sha256": "07b1fbac6e281653aab51701a10ef3bae4651847d4d14a7bf326baef5c4af68b",
+      "comparison": "legacy-successor"
+    },
     "fin": {
       "source": "assets/galacticraftcore/textures/items/rocket_fins.png",
       "sha256": "9406f77a84e729cab6f34285b61b59495bf04ad33423987a7e432be6c12c56b5",
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftcore/textures/items/rocketFins.png"
+    },
+    "flight_assembly_bench": {
+      "source": "assets/galacticraftcore/textures/blocks/rocket_workbench.png",
+      "sha256": "15cda4dbf93c7ab24c089e118964280ec6034e9eaf259bb6396764510d484bc5",
+      "comparison": "legacy-successor"
     },
     "flight_platform_parts": {
       "source": "assets/galacticraftcore/textures/blocks/landing_pad.png",
@@ -428,6 +513,21 @@
       "sha256": "38dd6220509d93b12bac7d90d118a48520e0e0aff311e3703ab313b9d16260f7",
       "comparison": "legacy-successor",
       "legacy_jar_entry": "assets/galacticraftcore/textures/items/oxygenTankHeavyFull.png"
+    },
+    "impact_fragment": {
+      "source": "assets/galacticraftcore/textures/blocks/fallen_meteor.png",
+      "sha256": "547108400db088e98bafad7fad02ea316b926752ad785d1ddcb3434598828777",
+      "comparison": "legacy-successor"
+    },
+    "legacy_battery_empty": {
+      "source": "assets/galacticraftcore/textures/items/battery.png",
+      "sha256": "09a1e5937ec1aa9703341e9bb8deb9924cb1d447fa08481f9c87a89a7a7b5b4d",
+      "comparison": "legacy-successor"
+    },
+    "legacy_battery_full": {
+      "source": "assets/galacticraftcore/textures/items/battery.png",
+      "sha256": "09a1e5937ec1aa9703341e9bb8deb9924cb1d447fa08481f9c87a89a7a7b5b4d",
+      "comparison": "legacy-successor"
     },
     "legacy_buggy_material_seat": {
       "source": "assets/galacticraftcore/textures/items/buggymat.seat.png",
@@ -495,6 +595,31 @@
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftcore/textures/items/canister.copper.png"
     },
+    "legacy_dehydrated_apple": {
+      "source": "assets/galacticraftcore/textures/items/basic_item.dehydrated_apple.png",
+      "sha256": "1d0c1be93ae426076d01f5d0d0166d7add7868a83be9eed5735133d2d5866b3c",
+      "comparison": "legacy-successor"
+    },
+    "legacy_dehydrated_carrot": {
+      "source": "assets/galacticraftcore/textures/items/basic_item.dehydrated_carrot.png",
+      "sha256": "2e2deece69e1eb412af5f47da1b25e07a2bd7b83a1867c18603b6ff9da540a76",
+      "comparison": "legacy-successor"
+    },
+    "legacy_dehydrated_melon": {
+      "source": "assets/galacticraftcore/textures/items/basic_item.dehydrated_melon.png",
+      "sha256": "c2e5e8cb412dc798aac6bf8f40007ec97473f2403798517e864932cb8e9f26a8",
+      "comparison": "legacy-successor"
+    },
+    "legacy_dehydrated_potato": {
+      "source": "assets/galacticraftcore/textures/items/basic_item.dehydrated_potato.png",
+      "sha256": "dcf0e244756d5367cc84b9277bcd8fc552968ebd7bc5068b38e0a2b3364d6a8b",
+      "comparison": "legacy-successor"
+    },
+    "legacy_frequency_module": {
+      "source": "assets/galacticraftcore/textures/items/basic_item.frequency_module.png",
+      "sha256": "6d23201ad3691b073fe66e490f3b38e34f74eaac502215bc43857dd780d3dafb",
+      "comparison": "legacy-successor"
+    },
     "legacy_fuel_canister_full": {
       "source": "assets/galacticraftcore/textures/items/fuel_canister_partial_1.png",
       "sha256": "ed27360a3c8bb11bdfd65e319b7cc00cadfb28c7a1b8a042e4c7e054916bf4de",
@@ -561,6 +686,11 @@
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftcore/textures/items/heavyPlating.png"
     },
+    "legacy_infinite_battery": {
+      "source": "assets/galacticraftplanets/textures/items/atomic_battery.png",
+      "sha256": "805e9bc25c3d896199612f7b0b1784f956049978eb07ae3a349387d1c0fae2b2",
+      "comparison": "legacy-successor"
+    },
     "legacy_infinite_oxygen": {
       "source": "assets/galacticraftcore/textures/items/oxygen_canister_infinite.png",
       "sha256": "82500438e95d3ac330c50f1424b3a5b72464d3437f6cc576fe41d1660162e646",
@@ -603,6 +733,16 @@
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftasteroids/textures/items/canisterPartialLOX_1.png"
     },
+    "legacy_meteor_throwable": {
+      "source": "assets/galacticraftcore/textures/blocks/meteor_chunk.png",
+      "sha256": "9ceba94432f71c208e17ab60eebb040f64e90b76c0b29bef59a530ec3e08f1bb",
+      "comparison": "legacy-successor"
+    },
+    "legacy_meteor_throwable_hot": {
+      "source": "assets/galacticraftcore/textures/blocks/meteor_chunk_hot.png",
+      "sha256": "dded06c7483ab003165401567247edfb5447ecdda5a1e0fb6169e5cf0c5f16cb",
+      "comparison": "legacy-successor"
+    },
     "legacy_methane_canister_full": {
       "source": "assets/galacticraftplanets/textures/items/methane_canister_partial_1.png",
       "sha256": "8f45dbf990a426f7a80da1793eef0bc2ec351114f324ce3ed609f80cdfccd8c2",
@@ -639,17 +779,35 @@
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftcore/textures/items/oxygenMask.png"
     },
+    "legacy_oxygen_tank_heavy_empty": {
+      "source": "assets/galacticraftcore/textures/items/oxygen_tank_heavy_full.png",
+      "sha256": "38dd6220509d93b12bac7d90d118a48520e0e0aff311e3703ab313b9d16260f7",
+      "comparison": "legacy-successor",
+      "legacy_jar_entry": "assets/galacticraftcore/textures/items/oxygenTankHeavyFull.png"
+    },
     "legacy_oxygen_tank_heavy_full": {
       "source": "assets/galacticraftcore/textures/items/oxygen_tank_heavy_full.png",
       "sha256": "38dd6220509d93b12bac7d90d118a48520e0e0aff311e3703ab313b9d16260f7",
       "comparison": "legacy-successor",
       "legacy_jar_entry": "assets/galacticraftcore/textures/items/oxygenTankHeavyFull.png"
     },
+    "legacy_oxygen_tank_light_empty": {
+      "source": "assets/galacticraftcore/textures/items/oxygen_tank_light_full.png",
+      "sha256": "3edb9e3145327dbaa048cba8cb90c8d618c7457caf4abd7e91b027b63ae5d670",
+      "comparison": "legacy-successor",
+      "legacy_jar_entry": "assets/galacticraftcore/textures/items/oxygenTankLightFull.png"
+    },
     "legacy_oxygen_tank_light_full": {
       "source": "assets/galacticraftcore/textures/items/oxygen_tank_light_full.png",
       "sha256": "3edb9e3145327dbaa048cba8cb90c8d618c7457caf4abd7e91b027b63ae5d670",
       "comparison": "legacy-successor",
       "legacy_jar_entry": "assets/galacticraftcore/textures/items/oxygenTankLightFull.png"
+    },
+    "legacy_oxygen_tank_medium_empty": {
+      "source": "assets/galacticraftcore/textures/items/oxygen_tank_med_full.png",
+      "sha256": "fc79ff2fb46bf1ad6cd0a6c350e6d6e838422ef840b229d33bc51b63f0283165",
+      "comparison": "legacy-successor",
+      "legacy_jar_entry": "assets/galacticraftcore/textures/items/oxygenTankMedFull.png"
     },
     "legacy_oxygen_tank_medium_full": {
       "source": "assets/galacticraftcore/textures/items/oxygen_tank_med_full.png",
@@ -831,6 +989,11 @@
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftcore/textures/items/steelPole.png"
     },
+    "legacy_tier1_key": {
+      "source": "assets/galacticraftcore/textures/items/dungeon_key_t1.png",
+      "sha256": "e09e6b6c707bb4d116c2f8a174762d5be562e8f067f4c308ae31e6f08e88a099",
+      "comparison": "legacy-successor"
+    },
     "legacy_tin_canister": {
       "source": "assets/galacticraftcore/textures/items/canister.tin.png",
       "sha256": "9f400ef74a66389faba28f9716ca495b59a92e36a2c904dfba59b806808c3d09",
@@ -969,6 +1132,11 @@
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftmars/textures/items/deshLeggings.png"
     },
+    "mars_desh_pick_slime": {
+      "source": "assets/galacticraftplanets/textures/items/desh_pick_slime.png",
+      "sha256": "53cbf8777f8d370d55e7d8731c0e2f924f8266ae63d4af7b9134ec47b23d371a",
+      "comparison": "legacy-successor"
+    },
     "mars_desh_pickaxe": {
       "source": "assets/galacticraftplanets/textures/items/desh_pick.png",
       "sha256": "8878fb976bdc19a148d2343409f35370768ac672c82d574b78ec5bf8badd99d3",
@@ -986,6 +1154,11 @@
       "sha256": "1e48a014026ee6e637ecc6c2d1a35ffb8c73710239ca444eb30419c3ebd00097",
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftmars/textures/items/deshSword.png"
+    },
+    "mars_key": {
+      "source": "assets/galacticraftplanets/textures/items/key_t2.png",
+      "sha256": "278402bea6e04c84271c369bc18898bbc51b94882142a1133e39cba93a6f0c86",
+      "comparison": "legacy-successor"
     },
     "mars_mars_item_basic": {
       "source": "assets/galacticraftplanets/textures/items/raw_desh.png",
@@ -1035,6 +1208,26 @@
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftcore/textures/items/noseCone.png"
     },
+    "orbital_hub": {
+      "source": "assets/galacticraftcore/textures/blocks/space_station_side.png",
+      "sha256": "69381dd4bce79f0b79cf897af560587f1bc5dea4385b7086fa1829f3bff39088",
+      "comparison": "legacy-successor"
+    },
+    "orbital_slab": {
+      "source": "assets/galacticraftcore/textures/blocks/deco_block.png",
+      "sha256": "e3ea0718d568501a430c3913fe7c2cc3460f9c51d4af60f96f23998d2aa495ae",
+      "comparison": "legacy-successor"
+    },
+    "orbital_slab_double": {
+      "source": "assets/galacticraftcore/textures/blocks/deco_block.png",
+      "sha256": "e3ea0718d568501a430c3913fe7c2cc3460f9c51d4af60f96f23998d2aa495ae",
+      "comparison": "legacy-successor"
+    },
+    "orbital_wall": {
+      "source": "assets/galacticraftcore/textures/blocks/deco_block.png",
+      "sha256": "e3ea0718d568501a430c3913fe7c2cc3460f9c51d4af60f96f23998d2aa495ae",
+      "comparison": "legacy-successor"
+    },
     "oxygen_independent_torch": {
       "source": "assets/galacticraftcore/textures/blocks/glowstone_torch.png",
       "sha256": "5f3b54323c2c2b70558fcb438fd0f716a5995b14a95c665dac0e93aa92ac9075",
@@ -1052,6 +1245,11 @@
       "sha256": "e725f37c47a5064be6ad4cef34a17654a5c705f2a5e868fce80d5d982b4108b8",
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftcore/textures/blocks/solar_basic_0.png"
+    },
+    "planetary_control_station": {
+      "source": "assets/galacticraftplanets/textures/blocks/launch_controller.png",
+      "sha256": "4dd70b50e2d0594691e2462d1dac73f25525361b3f9432d9100eb98b0e691f4b",
+      "comparison": "legacy-successor"
     },
     "planetary_process_station": {
       "source": "assets/galacticraftplanets/textures/blocks/machine_oxygen_input.png",
@@ -1071,6 +1269,11 @@
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftcore/textures/blocks/enclosed_heavy_aluminum_wire.png"
     },
+    "power_station": {
+      "source": "assets/galacticraftcore/textures/blocks/energy_storage_module_0.png",
+      "sha256": "9fe23ea67add447c75fc136c160bb174bb1369a9292ded06640177ad5f8686b0",
+      "comparison": "legacy-successor"
+    },
     "pressure_hatch_controller": {
       "source": "assets/galacticraftcore/textures/blocks/air_lock_controller.png",
       "sha256": "b340c28062cec7ce8e37aa56faa65291a25c98a8a0004d11441496fc0e2a2f66",
@@ -1082,6 +1285,11 @@
       "sha256": "78830b14ab9f9c5a29e2e0b37420243af1ef9cd2ab8691297c61f351c2d235b8",
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftcore/textures/blocks/airlock_off.png"
+    },
+    "pressure_hatch_segment": {
+      "source": "assets/galacticraftcore/textures/blocks/air_lock_seal.png",
+      "sha256": "969c072ca808e72e6ee92b4baadf203591c0497ed1997f6b8218988156bfaeab",
+      "comparison": "legacy-successor"
     },
     "pressure_torch_cold": {
       "source": "assets/galacticraftcore/textures/blocks/unlit_torch.png",
@@ -1101,6 +1309,11 @@
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftcore/textures/blocks/machine_fuelloader.png"
     },
+    "radio_array": {
+      "source": "assets/galacticraftcore/textures/blocks/dishbase.png",
+      "sha256": "2af6db1204b013fdb440d438a94cdca42e990e84d011ebd178f78a446df8c3c7",
+      "comparison": "legacy-successor"
+    },
     "ration_block": {
       "source": "assets/galacticraftcore/textures/blocks/cheese_block.png",
       "sha256": "05a2daaaca23919b4de6a37e24e614ddc2a2d2824c7bd0057799a1c060a89424",
@@ -1119,6 +1332,11 @@
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftmars/textures/blocks/copper.png"
     },
+    "red_rubble_stairs": {
+      "source": "assets/galacticraftplanets/textures/blocks/cobblestone.png",
+      "sha256": "44c76b739c1575db8bdcb690748590d49ca640a537464daa7df5a76d985283d5",
+      "comparison": "legacy-successor"
+    },
     "sealed_service_port": {
       "source": "assets/galacticraftcore/textures/blocks/enclosed_copper_cable.png",
       "sha256": "6235b11006ecbf048193109a33fceca73a4c9d31e87509f917ea5318eec28cc9",
@@ -1131,11 +1349,41 @@
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftcore/textures/blocks/screenFront.png"
     },
+    "tin_panel_stairs": {
+      "source": "assets/galacticraftcore/textures/blocks/deco_block.png",
+      "sha256": "e3ea0718d568501a430c3913fe7c2cc3460f9c51d4af60f96f23998d2aa495ae",
+      "comparison": "legacy-successor"
+    },
+    "tin_trim_stairs": {
+      "source": "assets/galacticraftcore/textures/blocks/deco_block_side.png",
+      "sha256": "bcf4a65cb832be2d2b6a1f625186d75756059e2a15d4a08c7ee53a394bba9e5b",
+      "comparison": "legacy-successor"
+    },
     "vehicle_platform": {
       "source": "assets/galacticraftcore/textures/blocks/landing_pad.png",
       "sha256": "c5f884909f9c9f84f58f5e2b350f9129f59e58b4d105d7757625592441cef839",
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftcore/textures/blocks/launch_pad.png"
+    },
+    "volatile_egg": {
+      "source": "assets/galacticraftplanets/textures/blocks/creeper_egg.png",
+      "sha256": "463f2a69a6ca85ff8c9db14d2caf195c164375da3bef0bfcfa575c92863ef79b",
+      "comparison": "legacy-successor"
+    },
+    "volatile_gas_duct": {
+      "source": "assets/galacticraftplanets/textures/blocks/pipe_hydrogen.png",
+      "sha256": "7154fa3654ef18e0e774886412c3bee5940960b44e6e5f9d4230209ef04a8c4b",
+      "comparison": "legacy-successor"
+    },
+    "walkway_air_duct": {
+      "source": "assets/galacticraftplanets/textures/blocks/walkway.png",
+      "sha256": "07b1fbac6e281653aab51701a10ef3bae4651847d4d14a7bf326baef5c4af68b",
+      "comparison": "legacy-successor"
+    },
+    "walkway_power_bus": {
+      "source": "assets/galacticraftplanets/textures/blocks/walkway.png",
+      "sha256": "07b1fbac6e281653aab51701a10ef3bae4651847d4d14a7bf326baef5c4af68b",
+      "comparison": "legacy-successor"
     },
     "workshop_station": {
       "source": "assets/galacticraftcore/textures/blocks/compressor.png",
@@ -1143,5 +1391,312 @@
       "comparison": "byte-match",
       "legacy_jar_entry": "assets/galacticraftcore/textures/blocks/compressor.png"
     }
+  },
+  "inventory_models": {
+    "rocket_t1": {
+      "obj": {
+        "source": "assets/galacticraftcore/models/rocket_t1.obj",
+        "sha256": "bc24c7296f3a16fc35fb76c36b09833fa0246ba3a04509f02a6a88aa73eabc40"
+      },
+      "textures": {
+        "None": {
+          "source": "assets/galacticraftcore/textures/model/rocket_t1.png",
+          "sha256": "4e5b4e89ee64e8a905d44f19df2f15bf678e7c243d5f83209bc6ab5f52969f0a"
+        },
+        "None_rocketT1.png.001": {
+          "source": "assets/galacticraftcore/textures/model/rocket_t1.png",
+          "sha256": "4e5b4e89ee64e8a905d44f19df2f15bf678e7c243d5f83209bc6ab5f52969f0a"
+        }
+      },
+      "ids": [
+        "rocket",
+        "core_rocket_tier1",
+        "legacy_rocket_tier1",
+        "legacy_rocket_tier1_18cargo",
+        "legacy_rocket_tier1_36cargo",
+        "legacy_rocket_tier1_54cargo",
+        "legacy_rocket_tier1_prefueled"
+      ]
+    },
+    "rocket_t2": {
+      "obj": {
+        "source": "assets/galacticraftplanets/models/rocket_t2.obj",
+        "sha256": "49dfb5bd828c908b172768c5d69f956b6d697670254aafd4b1654456eac83347"
+      },
+      "textures": {
+        "None": {
+          "source": "assets/galacticraftplanets/textures/blocks/rocket_t2.png",
+          "sha256": "5fe6dc5204df7c6c68460a643da247755c3b5e4f622bc9702523148c816a4fee"
+        },
+        "None_rocketT1.png": {
+          "source": "assets/galacticraftplanets/textures/blocks/rocket_t2.png",
+          "sha256": "5fe6dc5204df7c6c68460a643da247755c3b5e4f622bc9702523148c816a4fee"
+        },
+        "None_rocketT1.png.002": {
+          "source": "assets/galacticraftplanets/textures/blocks/rocket_t2.png",
+          "sha256": "5fe6dc5204df7c6c68460a643da247755c3b5e4f622bc9702523148c816a4fee"
+        },
+        "None_rocketT1.png.004": {
+          "source": "assets/galacticraftplanets/textures/blocks/rocket_t2.png",
+          "sha256": "5fe6dc5204df7c6c68460a643da247755c3b5e4f622bc9702523148c816a4fee"
+        }
+      },
+      "ids": [
+        "rocket_t2",
+        "mars_spaceship"
+      ]
+    },
+    "tier3rocket": {
+      "obj": {
+        "source": "assets/galacticraftplanets/models/tier3rocket.obj",
+        "sha256": "4e0d316d3270e2d0e76e07e44980cd83d8aa02217c6bf187c4c1a305471b9e3a"
+      },
+      "textures": {
+        "tier3rocket": {
+          "source": "assets/galacticraftplanets/textures/blocks/tier3rocket.png",
+          "sha256": "f6b957f9e46e68b7f4f4f29d2ae6d93beebd94309e17035a7b89393cca664669"
+        },
+        "tier3rocket_tier3rocket.png": {
+          "source": "assets/galacticraftplanets/textures/blocks/tier3rocket.png",
+          "sha256": "f6b957f9e46e68b7f4f4f29d2ae6d93beebd94309e17035a7b89393cca664669"
+        }
+      },
+      "ids": [
+        "rocket_t3",
+        "asteroids_tier3_rocket"
+      ]
+    },
+    "cargo_rocket": {
+      "obj": {
+        "source": "assets/galacticraftplanets/models/cargo_rocket.obj",
+        "sha256": "45131b224576c281fa1813a08ce20f314f949c9cc9c448623c12d70c2f0d0881"
+      },
+      "textures": {
+        "None": {
+          "source": "assets/galacticraftplanets/textures/blocks/cargo_rocket.png",
+          "sha256": "5dba9a766fd4887c088f2ab3a37bb41f11367f2b8cfbf2edd4c663d3c0b5ac94"
+        },
+        "None_NONE": {
+          "source": "assets/galacticraftplanets/textures/blocks/cargo_rocket.png",
+          "sha256": "5dba9a766fd4887c088f2ab3a37bb41f11367f2b8cfbf2edd4c663d3c0b5ac94"
+        },
+        "None_uv.png": {
+          "source": "assets/galacticraftplanets/textures/blocks/cargo_rocket.png",
+          "sha256": "5dba9a766fd4887c088f2ab3a37bb41f11367f2b8cfbf2edd4c663d3c0b5ac94"
+        },
+        "None_uv.png.004": {
+          "source": "assets/galacticraftplanets/textures/blocks/cargo_rocket.png",
+          "sha256": "5dba9a766fd4887c088f2ab3a37bb41f11367f2b8cfbf2edd4c663d3c0b5ac94"
+        },
+        "None_uv.png.005": {
+          "source": "assets/galacticraftplanets/textures/blocks/cargo_rocket.png",
+          "sha256": "5dba9a766fd4887c088f2ab3a37bb41f11367f2b8cfbf2edd4c663d3c0b5ac94"
+        }
+      },
+      "ids": [
+        "cargo_rocket"
+      ]
+    },
+    "grapple": {
+      "obj": {
+        "source": "assets/galacticraftplanets/models/grapple.obj",
+        "sha256": "ab8333f8fa22fd9fcc6fac5ca20d7a227ea2ee013f6564f6e38d37ebe09cc061"
+      },
+      "textures": {
+        "Material.001": {
+          "source": "assets/galacticraftplanets/textures/blocks/grapple.png",
+          "sha256": "496bf37f70b741b64b5c5a7f238748011d959540e8c2e29d8aba1fd2bdd7ec70"
+        },
+        "Material.002": {
+          "source": "assets/galacticraftplanets/textures/blocks/grapple.png",
+          "sha256": "496bf37f70b741b64b5c5a7f238748011d959540e8c2e29d8aba1fd2bdd7ec70"
+        },
+        "Material.004": {
+          "source": "assets/galacticraftplanets/textures/blocks/grapple.png",
+          "sha256": "496bf37f70b741b64b5c5a7f238748011d959540e8c2e29d8aba1fd2bdd7ec70"
+        },
+        "Material.005": {
+          "source": "assets/galacticraftplanets/textures/blocks/grapple.png",
+          "sha256": "496bf37f70b741b64b5c5a7f238748011d959540e8c2e29d8aba1fd2bdd7ec70"
+        },
+        "Material.006": {
+          "source": "assets/galacticraftplanets/textures/blocks/grapple.png",
+          "sha256": "496bf37f70b741b64b5c5a7f238748011d959540e8c2e29d8aba1fd2bdd7ec70"
+        },
+        "Material.007": {
+          "source": "assets/galacticraftplanets/textures/blocks/grapple.png",
+          "sha256": "496bf37f70b741b64b5c5a7f238748011d959540e8c2e29d8aba1fd2bdd7ec70"
+        },
+        "Material.008": {
+          "source": "assets/galacticraftplanets/textures/blocks/grapple.png",
+          "sha256": "496bf37f70b741b64b5c5a7f238748011d959540e8c2e29d8aba1fd2bdd7ec70"
+        },
+        "Material.009": {
+          "source": "assets/galacticraftplanets/textures/blocks/grapple.png",
+          "sha256": "496bf37f70b741b64b5c5a7f238748011d959540e8c2e29d8aba1fd2bdd7ec70"
+        }
+      },
+      "ids": [
+        "asteroids_grapple"
+      ]
+    },
+    "buggy_inv": {
+      "obj": {
+        "source": "assets/galacticraftcore/models/buggy_inv.obj",
+        "sha256": "99b07589131215635e6fe8929fbed8cae4e0939327f76f95c6613e140c4d1e88"
+      },
+      "textures": {
+        "None": {
+          "source": "assets/galacticraftcore/textures/model/buggy_main.png",
+          "sha256": "a4376747813dfc2ca7dcf646a75f23e737ebc00eb7adddc175ff907b5f205353"
+        },
+        "None.001": {
+          "source": "assets/galacticraftcore/textures/model/buggy_wheels.png",
+          "sha256": "8e76c96a47aa17e09552e14c87fe135eb0767cc1d08a1bb635b993bbd1e10c91"
+        },
+        "None.010": {
+          "source": "assets/galacticraftcore/textures/model/buggy_wheels.png",
+          "sha256": "8e76c96a47aa17e09552e14c87fe135eb0767cc1d08a1bb635b993bbd1e10c91"
+        },
+        "None.014": {
+          "source": "assets/galacticraftcore/textures/model/buggy_wheels.png",
+          "sha256": "8e76c96a47aa17e09552e14c87fe135eb0767cc1d08a1bb635b993bbd1e10c91"
+        },
+        "None.022": {
+          "source": "assets/galacticraftcore/textures/model/buggy_wheels.png",
+          "sha256": "8e76c96a47aa17e09552e14c87fe135eb0767cc1d08a1bb635b993bbd1e10c91"
+        },
+        "None_storage.png": {
+          "source": "assets/galacticraftcore/textures/model/buggy_storage.png",
+          "sha256": "a3af9ff373e9ae5c378e261508274ee2e67082bcf641a7dd590018cb3252b826"
+        }
+      },
+      "ids": [
+        "core_buggy",
+        "legacy_moon_buggy",
+        "legacy_moon_buggy_18cargo",
+        "legacy_moon_buggy_36cargo",
+        "legacy_moon_buggy_54cargo"
+      ]
+    },
+    "flag": {
+      "obj": {
+        "source": "assets/galacticraftcore/models/flag.obj",
+        "sha256": "1f53766264477788fd2ccf9cd8f2c73cc73df8619f858c8a5be2d025ab0eeda9"
+      },
+      "textures": {
+        "None": {
+          "source": "assets/galacticraftcore/textures/model/flag0.png",
+          "sha256": "e1c069bd5af97057e1df6de3ab5c13c2458e2936adc33331486a9a8821786c60"
+        }
+      },
+      "ids": [
+        "core_flag",
+        "legacy_flag_american",
+        "legacy_flag_black",
+        "legacy_flag_blue",
+        "legacy_flag_brown",
+        "legacy_flag_cyan",
+        "legacy_flag_gray",
+        "legacy_flag_green",
+        "legacy_flag_light_blue",
+        "legacy_flag_light_gray",
+        "legacy_flag_lime",
+        "legacy_flag_magenta",
+        "legacy_flag_orange",
+        "legacy_flag_pink",
+        "legacy_flag_purple",
+        "legacy_flag_red",
+        "legacy_flag_white",
+        "legacy_flag_yellow"
+      ]
+    },
+    "receiver": {
+      "obj": {
+        "source": "assets/galacticraftplanets/models/block/receiver.obj",
+        "sha256": "0860ff0c6c02c82add01c297e6daf613813809e30694017af3b855895271885b"
+      },
+      "textures": {
+        "Receiver": {
+          "source": "assets/galacticraftplanets/textures/blocks/beam_receiver.png",
+          "sha256": "8bb68c2244c02203899b3dc3c3e493411e3d01a6456ee09cef88f2818a584fe1"
+        },
+        "None": {
+          "source": "assets/galacticraftplanets/textures/blocks/beam_receiver.png",
+          "sha256": "8bb68c2244c02203899b3dc3c3e493411e3d01a6456ee09cef88f2818a584fe1"
+        }
+      },
+      "ids": [
+        "beam_intake"
+      ]
+    },
+    "reflector": {
+      "obj": {
+        "source": "assets/galacticraftplanets/models/block/reflector.obj",
+        "sha256": "9d0de0a80cf70254257f1d983ea5fe005d7ce3f23607ad07a4582af238aa2343"
+      },
+      "textures": {
+        "Reflector": {
+          "source": "assets/galacticraftplanets/textures/blocks/beam_reflector.png",
+          "sha256": "8bb68c2244c02203899b3dc3c3e493411e3d01a6456ee09cef88f2818a584fe1"
+        }
+      },
+      "ids": [
+        "beam_relay"
+      ]
+    },
+    "telepad_short": {
+      "obj": {
+        "source": "assets/galacticraftplanets/models/block/telepad_short.obj",
+        "sha256": "429489ad98e83daaf7f85fe7bd954ec27186397032848c7274707ea7fc30268d"
+      },
+      "textures": {
+        "Connector": {
+          "source": "assets/galacticraftplanets/textures/blocks/telepad_short0.png",
+          "sha256": "7b24de070b8a344344b8cce6f61c72e537353628fb12411556f4a4528670ae1c"
+        },
+        "Main": {
+          "source": "assets/galacticraftplanets/textures/blocks/telepad_short.png",
+          "sha256": "8bb68c2244c02203899b3dc3c3e493411e3d01a6456ee09cef88f2818a584fe1"
+        }
+      },
+      "ids": [
+        "relay_platform",
+        "relay_platform_cell"
+      ]
+    },
+    "minerbase0": {
+      "obj": {
+        "source": "assets/galacticraftplanets/models/minerbase0.obj",
+        "sha256": "2241429aef631e5b3f2c97beda6c923c7a0a54d572e66660f235c68ea2cf444a"
+      },
+      "textures": {
+        "MinerBase": {
+          "source": "assets/galacticraftplanets/textures/blocks/minerbase.png",
+          "sha256": "63cb51c849ba5ad22cb3ac69417649b84131326f5377ae00d4edd05efed636e5"
+        }
+      },
+      "ids": [
+        "extractor_dock"
+      ]
+    }
+  },
+  "fluid_strips": {
+    "unrefined_feedstock": {
+      "source": "assets/galacticraftcore/textures/blocks/fluids/oil_still.png",
+      "sha256": "ff8cbae41d706de899a675d5d940e59ffda3c1209d67e229c531ae55cec41e3d"
+    },
+    "liquid_propellant": {
+      "source": "assets/galacticraftcore/textures/blocks/fluids/fuel_still.png",
+      "sha256": "323d67c708da9f2e786cff3ba196cf1742e50fe8fe8bc024b2ec4e367f621490"
+    },
+    "bio_suspension": {
+      "source": "assets/galacticraftplanets/textures/blocks/fluids/sludge_still.png",
+      "sha256": "c4bbeb2a5e12810d845f32e0f50f4192060cda535fd825fffff8591131300794"
+    }
+  },
+  "local_extractor": {
+    "source": "assets/galacticraftcore/textures/items/oilExtractor_1.png",
+    "sha256": "9739cf34cb63fdcc87bc63bb3bd7d0a3288224499996597599dc9f14d0dcc4a4"
   }
 }
