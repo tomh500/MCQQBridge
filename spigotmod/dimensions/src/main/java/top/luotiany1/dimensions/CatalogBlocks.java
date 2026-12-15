@@ -24,7 +24,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 
-/** Preserves the identity of inert catalog blocks carried by vanilla building materials. */
+/** Preserves the identity of catalog blocks carried by vanilla building materials. */
 final class CatalogBlocks implements Listener {
     private final JavaPlugin plugin;
     private final boolean packEnabled;
@@ -36,8 +36,7 @@ final class CatalogBlocks implements Listener {
         this.plugin = plugin;
         itemKey = new NamespacedKey(plugin, "catalog_item_v1");
         carriers = LunarBlockCatalog.entries().stream()
-                .filter(LunarBlockCatalog.Entry::decorativePlacement)
-                .map(LunarBlockCatalog.Entry::carrier)
+                .map(LunarBlockCatalog.Entry::placedCarrier)
                 .collect(Collectors.toUnmodifiableSet());
     }
 
@@ -50,11 +49,11 @@ final class CatalogBlocks implements Listener {
     }
 
     ItemStack item(String id, int amount) {
-        var entry = decorativeEntry(id);
-        if (entry == null || amount < 1 || amount > entry.carrier().getMaxStackSize()) {
+        var entry = LunarBlockCatalog.find(id).orElse(null);
+        if (entry == null || amount < 1 || amount > entry.placedCarrier().getMaxStackSize()) {
             return null;
         }
-        return taggedItem(entry, new ItemStack(entry.carrier(), amount));
+        return taggedItem(entry, new ItemStack(entry.placedCarrier(), amount));
     }
 
     String idAt(Block block) {
@@ -93,11 +92,11 @@ final class CatalogBlocks implements Listener {
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onBreakWithoutDrops(BlockBreakEvent event) {
+    public void onBreak(BlockBreakEvent event) {
         Block block = event.getBlock();
         Material formerType = block.getType();
-        if (!event.isDropItems() && placedEntry(block, formerType) != null) {
-            // BlockDropItemEvent is skipped when another listener suppresses drops.
+        if (placedEntry(block, formerType) != null) {
+            // The drop event may be skipped in creative mode, with unsuitable tools or when drops are suppressed.
             Bukkit.getScheduler().runTask(plugin, () -> {
                 if (block.getWorld().isChunkLoaded(block.getX() >> 4, block.getZ() >> 4)
                         && block.getType() != formerType && idAt(block) == null) {
@@ -176,6 +175,9 @@ final class CatalogBlocks implements Listener {
     private ItemStack taggedItem(LunarBlockCatalog.Entry entry, ItemStack item) {
         var meta = item.getItemMeta();
         meta.setDisplayName(entry.displayName());
+        if (!entry.decorativePlacement()) {
+            meta.setLore(java.util.List.of("兼容方块 · 基础放置与回收", entry.scope()));
+        }
         if (packEnabled) meta.setItemModel(new NamespacedKey(plugin, entry.id()));
         meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, entry.id());
         item.setItemMeta(meta);
@@ -207,13 +209,8 @@ final class CatalogBlocks implements Listener {
         return new NamespacedKey(plugin, "catalog_block_v1/" + position);
     }
 
-    private static LunarBlockCatalog.Entry decorativeEntry(String id) {
-        return id == null ? null : LunarBlockCatalog.find(id)
-                .filter(LunarBlockCatalog.Entry::decorativePlacement).orElse(null);
-    }
-
     private static LunarBlockCatalog.Entry entryForCarrier(String id, Material type) {
-        var entry = decorativeEntry(id);
-        return entry != null && entry.carrier() == type ? entry : null;
+        var entry = LunarBlockCatalog.find(id).orElse(null);
+        return entry != null && entry.placedCarrier() == type ? entry : null;
     }
 }

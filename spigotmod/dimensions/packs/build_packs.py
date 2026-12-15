@@ -1,6 +1,7 @@
 """Build Java and Bedrock packs, optionally with verified Galacticraft Legacy art."""
 
 import argparse
+import csv
 import hashlib
 import json
 import struct
@@ -14,7 +15,7 @@ ROOT = Path(__file__).resolve().parent
 DIST = ROOT / "dist"
 NAMESPACE = "shenggaladimensions"
 PACK_NAME = "圣旮旯月面材料"
-BEDROCK_VERSION = [0, 2, 11]
+BEDROCK_VERSION = [0, 2, 12]
 MENU_FOLDER = f"textures/ui/{NAMESPACE}"
 UPSTREAM_NOTICE = "licenses/galacticraft-legacy-mit.txt"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -152,6 +153,47 @@ def prepare_upstream_ui(art):
         art[f"oxygen_{state}"] = png(icon)
 
 
+def compatibility_blocks():
+    inventory = ROOT.parent / "inventory-registry/registry-entries.csv"
+    with inventory.open(encoding="utf-8-sig", newline="") as handle:
+        return {row["current_mapping"]: row["current_label"] for row in csv.DictReader(handle)
+                if row["kind"] == "BLOCK" and row["registration"] == "GameRegistry_object"}
+
+
+def compatibility_items():
+    catalog = ROOT.parent / "src/main/resources/compatibility-items.csv"
+    with catalog.open(encoding="utf-8-sig", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def compatible_block_model(java, item_id, texture, fallback):
+    identifier = fallback
+    if texture is not None:
+        identifier = f"{NAMESPACE}:block/{item_id}"
+        java[f"assets/{NAMESPACE}/textures/block/{item_id}.png"] = texture
+        if item_id.endswith("_stairs"):
+            surface = {"parent": "minecraft:block/stairs", "textures": dict.fromkeys(("bottom", "top", "side"), identifier)}
+        else:
+            surface = {"parent": "minecraft:block/cube_all", "textures": {"all": identifier}}
+        java[f"assets/{NAMESPACE}/models/block/{item_id}.json"] = json_bytes(surface)
+    java[f"assets/{NAMESPACE}/items/{item_id}.json"] = json_bytes({
+        "model": {"type": "minecraft:model", "model": identifier}})
+
+
+def add_mapping(bedrock, mappings, atlas, item_id, display_name, carrier, texture, default_icon):
+    model = f"{NAMESPACE}:{item_id}"
+    icon = default_icon
+    if texture is not None:
+        icon = f"{NAMESPACE}.{item_id}"
+        asset = f"textures/items/{NAMESPACE}/{item_id}"
+        bedrock[f"{asset}.png"] = texture
+        atlas[icon] = {"textures": asset}
+    mappings.setdefault(carrier, []).append({
+        "type": "definition", "model": model, "bedrock_identifier": model,
+        "display_name": display_name, "bedrock_options": {"icon": icon},
+    })
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--legacy-source", type=Path, help="Local pinned Galacticraft Legacy checkout")
@@ -259,17 +301,7 @@ def main():
         model = {"iron_door": "item/iron_door", "polished_tuff_wall": "block/polished_tuff_wall_inventory",
                  "waxed_cut_copper_stairs": "block/cut_copper_stairs",
                  "waxed_exposed_cut_copper_stairs": "block/exposed_cut_copper_stairs"}.get(carrier, "block/" + carrier)
-        identifier = "minecraft:" + model
-        if item_id in ("lunar_brick_stairs", "flight_platform_parts") and item_id in upstream:
-            identifier = f"{NAMESPACE}:block/{item_id}"
-            java[f"assets/{NAMESPACE}/textures/block/{item_id}.png"] = upstream[item_id]
-            if item_id == "lunar_brick_stairs":
-                surface = {"parent": "minecraft:block/stairs", "textures": dict.fromkeys(("bottom", "top", "side"), identifier)}
-            else:
-                surface = {"parent": "minecraft:block/cube_all", "textures": {"all": identifier}}
-            java[f"assets/{NAMESPACE}/models/block/{item_id}.json"] = json_bytes(surface)
-        java[f"assets/{NAMESPACE}/items/{item_id}.json"] = json_bytes({
-            "model": {"type": "minecraft:model", "model": identifier}})
+        compatible_block_model(java, item_id, upstream.get(item_id), "minecraft:" + model)
         asset = f"textures/items/{NAMESPACE}/{item_id}"
         # Shared building icon silhouettes with different material colors.
         color = "C27B53" if "red_" in item_id or "copper" in carrier else "83C5D8" if "ice" in item_id else "91A6B8"
@@ -291,6 +323,25 @@ def main():
         atlas[icon] = {"textures": asset}
         mappings.setdefault(f"minecraft:{carrier}", []).append({"type":"definition", "model":f"{NAMESPACE}:{item_id}",
             "bedrock_identifier":f"{NAMESPACE}:{item_id}", "display_name": details["name"], "bedrock_options":{"icon":icon}})
+    for item_id, label in compatibility_blocks().items():
+        if item_id in aliases:
+            continue
+        texture = upstream.get(item_id)
+        compatible_block_model(java, item_id, texture, "minecraft:block/smooth_stone")
+        add_mapping(bedrock, mappings, atlas, item_id, label, "minecraft:smooth_stone", texture, "stone")
+    for entry in compatibility_items():
+        item_id = entry["id"]
+        carrier = entry["carrier"].lower()
+        model = f"minecraft:item/{carrier}"
+        texture = upstream.get(item_id)
+        if texture is not None:
+            model = f"{NAMESPACE}:item/{item_id}"
+            java[f"assets/{NAMESPACE}/textures/item/{item_id}.png"] = texture
+            java[f"assets/{NAMESPACE}/models/item/{item_id}.json"] = json_bytes({
+                "parent": "minecraft:item/generated", "textures": {"layer0": model}})
+        java[f"assets/{NAMESPACE}/items/{item_id}.json"] = json_bytes({
+            "model": {"type": "minecraft:model", "model": model}})
+        add_mapping(bedrock, mappings, atlas, item_id, entry["display_name"], "minecraft:" + carrier, texture, carrier)
     bedrock["textures/item_texture.json"] = json_bytes({
         "resource_pack_name": NAMESPACE,
         "texture_name": "atlas.items",

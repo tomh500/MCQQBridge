@@ -1,0 +1,91 @@
+"""Verify the compatibility identities against the local JAR and candidate packs."""
+import argparse
+import csv
+import hashlib
+import json
+import re
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+from build_packs import NAMESPACE, ROOT, compatibility_blocks, compatibility_items
+
+
+def source_id(symbol):
+    separated = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", symbol)
+    separated = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", separated)
+    return re.sub(r"[^a-zA-Z0-9]+", "_", separated).strip("_").lower()
+
+
+def verify(jar_path, pack_dir):
+    items = compatibility_items()
+    blocks = compatibility_blocks()
+    bases = [row for row in items if row["record_type"] == "BASE"]
+    aliases = [row for row in items if row["record_type"] == "ALIAS"]
+    item_ids = {row["id"] for row in items}
+    base_ids = {row["id"] for row in bases}
+    assert len(bases) == len(base_ids) == 80
+    assert len(aliases) == 112 and len(item_ids) == len(items) == 192
+    assert len(blocks) == 73 and not item_ids.intersection(blocks)
+    assert all(row["object_id"] in base_ids and row["carrier"] == "PAPER" for row in items)
+    assert {"asteroids_astro_miner", "core_basic_item", "asteroids_canister_lox"} <= base_ids
+    assert all(re.fullmatch("[a-z0-9_]+", item_id) for item_id in item_ids | blocks.keys())
+    assert all(row["id"] == row["component"].lower() + "_" + source_id(row["source_symbol"].split(":", 1)[1])
+               for row in bases)
+    alias_counts = Counter(row["legacy_alias"] for row in aliases)
+    for row in aliases:
+        key = row["legacy_alias"]
+        expected = "legacy_" + source_id(key)
+        if alias_counts[key] > 1:
+            expected += "_meta_" + source_id(row["metadata"])
+        assert row["id"] == expected, key
+    with (ROOT.parent / "inventory-registry/registry-entries.csv").open(encoding="utf-8-sig", newline="") as handle:
+        source = list(csv.DictReader(handle))
+    assert Counter(row["source_symbol"] for row in bases) == Counter(
+        f"{row['component']}:{row['source_symbol']}" for row in source if row["registration"] == "component_item_singleton")
+    assert Counter((row["legacy_alias"], row["metadata"]) for row in aliases) == Counter(
+        (row["registry_key"], row["metadata"]) for row in source
+        if row["kind"] == "ITEM" and row["registration"] == "named_alias")
+
+    with ZipFile(jar_path) as jar:
+        descriptor = jar.read("plugin.yml").decode("utf-8")
+        version = re.search(r"^version: '([^']+)'$", descriptor, re.MULTILINE)
+        assert version and jar_path.name == f"ShengGalaDimensions-{version[1]}.jar"
+        assert jar.testzip() is None
+        table = jar.read("compatibility-items.csv")
+        assert all(line.count(b",") == 8 for line in table.splitlines())
+        assert table == (ROOT.parent / "src/main/resources/compatibility-items.csv").read_bytes()
+        assert not any(member.endswith(".png") or "bytecode-reference" in member for member in jar.namelist())
+
+    java_path = pack_dir / "shenggala-lunar-java.zip"
+    checksum = (pack_dir / "resource-pack.sha1").read_text(encoding="ascii").strip()
+    assert hashlib.sha1(java_path.read_bytes(), usedforsecurity=False).hexdigest() == checksum
+    manifest = json.loads((ROOT / "legacy-textures.json").read_bytes())
+    registered = json.loads((pack_dir / "shenggala-lunar.json").read_bytes())["items"]
+    bedrock_counts = Counter(mapping["model"] for group in registered.values() for mapping in group)
+    with ZipFile(java_path) as java, ZipFile(pack_dir / "shenggala-lunar.mcpack") as bedrock:
+        for archive in (java, bedrock):
+            assert archive.testzip() is None
+            notice = archive.read("licenses/galacticraft-legacy-mit.txt")
+            assert hashlib.sha256(notice).hexdigest() == manifest["license_sha256"]
+        for item_id in item_ids | blocks.keys():
+            definition = json.loads(java.read(f"assets/{NAMESPACE}/items/{item_id}.json"))
+            model_namespace, model = definition["model"]["model"].split(":", 1)
+            if model_namespace == NAMESPACE:
+                json.loads(java.read(f"assets/{NAMESPACE}/models/{model}.json"))
+            assert bedrock_counts[f"{NAMESPACE}:{item_id}"] == 1, item_id
+            if item_id in manifest["assets"]:
+                category = "item" if item_id in item_ids else "block"
+                texture = java.read(f"assets/{NAMESPACE}/textures/{category}/{item_id}.png")
+                assert hashlib.sha256(texture).hexdigest() == manifest["assets"][item_id]["sha256"], item_id
+    print(f"PASS {len(bases)} item objects, {len(aliases)} item alias rows, {len(blocks)} block objects")
+    print(f"Selected Legacy art: {len(item_ids & manifest['assets'].keys())} item IDs and "
+          f"{len(blocks.keys() & manifest['assets'].keys())} block IDs; {len(bedrock_counts)} pack mappings")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("jar", type=Path)
+    parser.add_argument("pack_dir", type=Path)
+    args = parser.parse_args()
+    verify(args.jar, args.pack_dir)

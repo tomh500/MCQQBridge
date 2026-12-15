@@ -369,7 +369,7 @@ final class LunarMaterials implements Listener {
     }
 
     byte[] catalog(boolean compact, Map<String, ItemStack> templates) {
-        var items = templates.values().stream().limit(compact ? 8 : Long.MAX_VALUE).map(this::describe).toList();
+        var items = templates.values().stream().limit(compact ? 8 : 128).map(this::describe).toList();
         var recipes = inputs.keySet().stream().filter(key -> !compact || key.equals(lampRecipeKey)).map(key -> {
             var registered = (ShapelessRecipe) java.util.Objects.requireNonNull(Bukkit.getRecipe(key));
             var choices = registered.getChoiceList().stream().map(choice -> {
@@ -381,8 +381,27 @@ final class LunarMaterials implements Listener {
             return Map.of("id", key.toString(), "label", "工作台 · 无序",
                     "inputs", choices, "output", describe(registered.getResult()));
         }).toList();
-        return new com.google.gson.Gson().toJson(Map.of("version", 1, "namespace", itemKey.getNamespace(),
-                "items", items, "recipes", recipes)).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        var gson = new com.google.gson.Gson();
+        for (int count = items.size(); ; count = Math.max(0, count - 8)) {
+            byte[] json = gson.toJson(Map.of("version", 1, "namespace", itemKey.getNamespace(),
+                    "items", items.subList(0, count), "recipes", recipes))
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            if (fitsCatalog(json, compact)) return json;
+            if (count == 0) throw new IllegalStateException("Lunar recipe catalog exceeds the GAL frame budget");
+        }
+    }
+
+    private static boolean fitsCatalog(byte[] json, boolean compact) {
+        int limit = top.luotiany1.mcqq.crossplay.GalPacket.MAX_PAYLOAD;
+        if (json.length <= limit) return true;
+        if (compact || json.length > 65_536) return false;
+        var output = new java.io.ByteArrayOutputStream();
+        try (var gzip = new java.util.zip.GZIPOutputStream(output)) {
+            gzip.write(json);
+        } catch (java.io.IOException failure) {
+            throw new java.io.UncheckedIOException(failure);
+        }
+        return output.size() <= limit;
     }
 
     private Map<String, Object> describe(ItemStack stack) {

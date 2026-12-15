@@ -18,8 +18,9 @@ python .\build_packs.py
 从 `spigotmod/dimensions` 构建到独立的本地输出目录。可选流程需要 Python Pillow，默认构建沿用项目素材。候选包的贴图数据由构建器从提供的官方源码工作树读取，Git 中只维护来源、映射和哈希。
 
 ```powershell
-python .\packs\build_packs.py --legacy-source '..\期望还原\星系主体-1.7.10\参考源码仓库' --output '..\build\dimensions-0.2.11-legacy-pack'
+python .\packs\build_packs.py --legacy-source '..\期望还原\星系主体-1.7.10\参考源码仓库' --output '..\build\dimensions-0.2.12-legacy-pack'
 .\build.ps1
+python .\packs\verify_foundation.py '..\build\ShengGalaDimensions-0.2.12.jar' '..\build\dimensions-0.2.12-legacy-pack'
 ```
 
 | 使用位置 | 来源与范围 |
@@ -31,6 +32,7 @@ python .\packs\build_packs.py --legacy-source '..\期望还原\星系主体-1.7.
 | `/space` 菜单 | 使用独立的芯片、月球和地球图标。通用菜单和原版后备入口继续提供三个操作，地球图标采用 Legacy 版本。 |
 | Java 氧气 HUD | 从官方 `gui.png` 取气瓶轮廓和容量填充，裁剪区域与 1.7.10 的 RGBA 像素一致。适配当前通用 HUD 的空、半、满三种状态。 |
 | 航行平台组件与整备界面（0.2.11） | 组件物品模型沿用与 1.7.10 字节一致的发射台图片，世界方块沿用磨制深板岩。火箭整备和装备界面引用已有物品图标。四种火箭共享当前火箭图标，各有独立物品 ID。 |
+| 基础身份与贴图（0.2.12） | 131 个物品及具名变体、36 个方块的物品模型绑定已核对的 Legacy 素材，其余使用载体外观。这个数字统计绑定 ID，同一图片可能用于多个 ID。基础方块放入世界后仍按载体状态渲染。 |
 
 辉月晶屑、辉月晶矿、月面勘测灯沿用项目贴图。旧版火箭是带贴图的三维模型，候选包沿用现有火箭物品图标。旧版整屏 UI、三维实体模型、文字、声音和地图均未纳入候选包。基岩包提供物品图标和表单图标，氧气 HUD 仍由现有服务端后备入口提供。
 
