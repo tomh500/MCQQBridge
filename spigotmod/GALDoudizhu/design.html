@@ -31,9 +31,16 @@
   #cards {
     gap: 4px;
   }
-  #cards svg {
-    width: 46px;
-    height: 65px;
+  #cards img {
+    width: 96px;
+    height: auto;
+    border-radius: 5px;
+    box-shadow: 1px 3px 5px #001a19;
+  }
+  #cards img:nth-child(4),
+  #cards img:nth-child(5) {
+    transform: translateY(-10px);
+    outline: 3px solid #ffcf52;
   }
   #buttons svg {
     width: 186px;
@@ -111,29 +118,9 @@
       ),
     )
     .join("");
-  const ranks = "3 4 5 6 7 8 9 10 J Q K A 2 小 大".split(" ");
-  cards.innerHTML = [0, 1, 2]
-    .map((k) =>
-      ranks
-        .map((v, i) =>
-          svg(
-            "c" + (15 * k + i),
-            48,
-            68,
-            rect(0, 0, 48, 68, "#161c28") +
-              rect(2, 2, 44, 64, ["#cbbaa1", "#eda928", "#0cbec3"][k]) +
-              rect(4, 4, 40, 56, ["#fff9e9", "#ffe398", "#adffff"][k]) +
-              txt(24, 34, v, i === 14 ? "#bb302d" : "#172338", 29) +
-              txt(
-                24,
-                55,
-                k === 1 ? "✓" : k === 2 ? "▲" : i > 12 ? "★" : "◆",
-                k === 2 ? "#007375" : "#b73c32",
-                18,
-              ),
-          ),
-        )
-        .join(""),
-    )
+  cards.innerHTML = [
+    0, 5, 10, 15, 16, 21, 26, 31, 32, 37, 42, 47, 48, 49, 52, 53,
+  ]
+    .map((i) => '<img src="pack/assets/minecraft/textures/ddz/c' + i + '.png">')
     .join("");
 </script>

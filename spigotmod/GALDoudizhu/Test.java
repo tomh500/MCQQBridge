@@ -47,15 +47,54 @@ public class Test {
       Rules last = Rules.read(ranks(pair[0]));
       assert Rules.read(Rules.hint(ranks(pair[1]), last)).beats(last);
     }
+    TurnClock clock = new TurnClock();
+    clock.restart(0);
+    assert clock.seconds(0) == 25;
+    assert clock.seconds(24_999_999_999L) == 1;
+    assert clock.seconds(25_000_000_000L) == 0;
+    Round demo = new Round();
+    BitSet picked = new BitSet();
+    assert demo.onTimeout(picked) == 3;
+    demo.bid(true);
+    demo.cards.set(demo.turn, new ArrayList<>(List.of(0, 1, 2, 3)));
+    picked.set(2);
+    demo.play(picked);
+    assert demo.cards.get(demo.boss).equals(List.of(0, 1, 3));
+    assert demo.onTimeout(picked) == 1;
+    demo.pass();
+    demo.pass();
+    assert demo.onTimeout(picked) == 0 &&
+      picked.equals(BitSet.valueOf(new long[] { 1 }));
+    for (int n = 1; n <= 20; n++) {
+      for (int[] opts : List.of(
+        new int[] { 0, 1, 2, 5, 6 },
+        new int[] { 3, 4, 5, 6 },
+        new int[] { 5, 6 }
+      )) {
+        List<Slot> slots = Slot.layout(n, opts);
+        assert slots.size() == n + opts.length;
+        for (Slot slot : slots)
+          assert slots
+            .stream()
+            .filter(s -> s.contains(slot.x(), slot.y()))
+            .count() == 1;
+      }
+    }
     for (int n = 0; n < 500; n++) {
       Round g = new Round();
       assert g.bottom.size() == 3;
       g.bid(false);
       g.bid(false);
       g.bid(true);
-      assert g.hands.get(g.boss).size() == 20;
+      assert g.cards.get(g.boss).size() == 20;
       int[] count = new int[15];
-      for (List<Integer> h : g.hands) for (int r : h) count[r]++;
+      BitSet dealt = new BitSet();
+      for (List<Integer> h : g.cards)
+        for (int id : h) {
+          count[Round.rank(id)]++;
+          dealt.set(id);
+        }
+      assert dealt.cardinality() == 54;
       for (int r = 0; r < 15; r++) assert count[r] == (r < 13 ? 4 : 1);
       try {
         g.pass();
@@ -64,10 +103,10 @@ public class Test {
       for (int i = 0; ; i++) {
         assert i < 163;
         int who = g.turn;
-        List<Integer> hint = Rules.hint(g.hands.get(who), g.last);
+        BitSet hint = g.hint(who);
         if (hint.isEmpty()) g.pass();
         else g.play(hint);
-        if (g.hands.get(who).isEmpty()) break;
+        if (g.cards.get(who).isEmpty()) break;
       }
     }
     System.out.println("Rules + 500 rounds OK");

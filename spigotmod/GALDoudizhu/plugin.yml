@@ -1,6 +1,6 @@
 name: GALDoudizhu
 main: top.luotiany1.ddz.Ddz
-version: 0.1.2
+version: 0.1.3
 depend: [SpigotMasterGAL]
 commands:
   ddz:

@@ -7,26 +7,27 @@ import org.bukkit.craftbukkit.v1_12_R1.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 
-// Packet-only markers are never added to the world or tracked by other clients.
+// Private card faces and action buttons share the same projection and hit boxes.
 final class Rack {
 
+  private static final double DEPTH = 3.15;
   private final EntityPlayer viewer;
   private final List<EntityArmorStand> markers = new ArrayList<>();
-  private final List<Vector> centers = new ArrayList<>();
+  private final List<Slot> slots = new ArrayList<>();
   private final Vector eye, forward, right;
 
-  Rack(Player p, Location table) {
-    viewer = ((CraftPlayer) p).getHandle();
-    eye = p.getEyeLocation().toVector();
+  Rack(Player player, Location table) {
+    viewer = ((CraftPlayer) player).getHandle();
+    eye = player.getEyeLocation().toVector();
     Vector delta = table
       .toVector()
       .add(new Vector(.5, 0, .5))
       .subtract(eye)
       .setY(0);
     if (delta.lengthSquared() < .01) {
-      Location l = p.getLocation();
-      l.setPitch(0);
-      delta = l.getDirection();
+      Location view = player.getLocation();
+      view.setPitch(0);
+      delta = view.getDirection();
     }
     forward = delta.normalize();
     right = new Vector(-forward.getZ(), 0, forward.getX());
@@ -39,58 +40,58 @@ final class Rack {
       )
     );
     markers.clear();
-    centers.clear();
+    slots.clear();
   }
 
-  void draw(List<Integer> hand, BitSet selected, int cursor, boolean art) {
-    boolean fresh = markers.size() != hand.size();
-    if (fresh) clear();
-    for (int i = 0; i < hand.size(); i++) {
-      int col = i % 10,
-        row = i / 10,
-        count = Math.min(10, hand.size() - row * 10);
-      int rank = hand.get(i);
-      String label = art
-        ? String.valueOf(
-            (char) (0xe110 +
-              rank +
-              (i == cursor ? 30 : selected.get(i) ? 15 : 0))
-          )
-        : (i == cursor ? "§b" : selected.get(i) ? "§e" : "§f") +
-          "【" +
-          Rules.NAMES[rank] +
-          "】";
-      if (i == cursor && selected.get(i)) label = "§e✓§f" + label;
-      if (fresh) {
-        Vector v = eye
+  void draw(List<Integer> ids, BitSet selected, boolean art, int[] actions) {
+    List<Slot> layout = Slot.layout(ids.size(), actions);
+    if (!slots.equals(layout)) {
+      clear();
+      slots.addAll(layout);
+    }
+    for (int i = 0; i < slots.size(); i++) {
+      Slot slot = slots.get(i);
+      String text;
+      if (slot.action() >= 0) {
+        int a = slot.action();
+        text = art
+          ? String.valueOf((char) (0xe150 + a))
+          : "§e[ " + Ddz.LABELS[a] + " ]";
+      } else {
+        int id = ids.get(i);
+        text = art
+          ? String.valueOf((char) (0xe110 + id))
+          : (id % 2 == 1 ? "§c" : "§f") + Round.face(id);
+        if (selected.get(i)) text = "§e✓§f" + text;
+      }
+      if (i >= markers.size()) {
+        Vector center = eye
           .clone()
-          .add(forward.clone().multiply(2.05))
-          .add(right.clone().multiply((col - (count - 1) * .5) * .36))
-          .add(new Vector(0, -.47 - row * .44, 0));
-        centers.add(v);
-        EntityArmorStand card = new EntityArmorStand(
+          .add(forward.clone().multiply(DEPTH))
+          .add(right.clone().multiply(slot.x()));
+        EntityArmorStand marker = new EntityArmorStand(
           viewer.world,
-          v.getX(),
-          v.getY() - .5,
-          v.getZ()
+          center.getX(),
+          center.getY() + slot.y() - .40,
+          center.getZ()
         );
-        card.setMarker(true);
-        card.setNoGravity(true);
-        card.setInvisible(true);
-        card.setCustomNameVisible(true);
-        card.setCustomName(label);
-        markers.add(card);
+        marker.setMarker(true);
+        marker.setNoGravity(true);
+        marker.setInvisible(true);
+        marker.setCustomNameVisible(true);
+        marker.setCustomName(text);
+        markers.add(marker);
         viewer.playerConnection.sendPacket(
-          new PacketPlayOutSpawnEntityLiving(card)
+          new PacketPlayOutSpawnEntityLiving(marker)
         );
       } else {
-        EntityArmorStand card = markers.get(i);
-        if (!label.equals(card.getCustomName())) {
-          card.setCustomName(label);
+        EntityArmorStand marker = markers.get(i);
+        if (!text.equals(marker.getCustomName())) {
+          marker.setCustomName(text);
           viewer.playerConnection.sendPacket(
             new PacketPlayOutEntityMetadata(
-              card.getId(),
-              card.getDataWatcher(),
+              marker.getId(),
+              marker.getDataWatcher(),
               true
             )
           );
@@ -99,17 +100,16 @@ final class Rack {
     }
   }
 
-  int aim(Location eyes) {
+  Slot aim(Location eyes) {
     Vector dir = eyes.getDirection();
     double depth = dir.dot(forward);
-    if (depth < .45) return -1;
-    Vector hit = eyes.toVector().add(dir.multiply(2.05 / depth));
-    for (int i = 0; i < centers.size(); i++) {
-      Vector delta = centers.get(i).clone().subtract(hit);
-      if (
-        Math.abs(delta.dot(right)) < .18 && Math.abs(delta.getY()) < .22
-      ) return i;
-    }
-    return -1;
+    if (depth < .45) return null;
+    Vector hit = eyes
+      .toVector()
+      .add(dir.multiply(DEPTH / depth))
+      .subtract(eye);
+    for (Slot slot : slots)
+      if (slot.contains(hit.dot(right), hit.getY())) return slot;
+    return null;
   }
 }

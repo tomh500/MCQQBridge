@@ -6,6 +6,7 @@ import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.*;
 import org.bukkit.block.Block;
+import org.bukkit.boss.*;
 import org.bukkit.command.*;
 import org.bukkit.entity.*;
 import org.bukkit.event.*;
@@ -64,10 +65,7 @@ public final class Ddz extends JavaPlugin implements Listener {
           Integer.parseInt(v[2]),
           Integer.parseInt(v[3])
         );
-        if (l.getBlock().getType() == Material.WOOD) tables.put(
-          l,
-          new Table(l)
-        );
+        if (isOak(l.getBlock())) tables.put(l, new Table(l));
       }
     }
     Bukkit.getPluginManager().registerEvents(this, this);
@@ -80,7 +78,9 @@ public final class Ddz extends JavaPlugin implements Listener {
       5L,
       5L
     );
-    getLogger().info("已加载牌桌 " + tables.size() + "，牌面由 Gal SMP 统一分发");
+    getLogger().info(
+      "已加载牌桌 " + tables.size() + "，牌面由 Gal SMP 统一分发"
+    );
   }
 
   @Override
@@ -154,9 +154,7 @@ public final class Ddz extends JavaPlugin implements Listener {
     final BitSet selected = new BitSet();
     Seat seat;
     Rack rack;
-    boolean wheel;
-    long lastSwing, wheelTime;
-    int cursor;
+    long lastSwing;
     Inventory inv;
     int[] actions;
     int invRev;
@@ -172,65 +170,35 @@ public final class Ddz extends JavaPlugin implements Listener {
     }
 
     List<Integer> hand() {
-      return table.game.hands.get(index());
+      return table.game.cards.get(index());
     }
 
     List<Integer> picked() {
-      List<Integer> out = new ArrayList<>();
-      for (int i = 0; i < hand().size(); i++) if (selected.get(i)) out.add(
-        hand().get(i)
-      );
-      return out;
+      return table.game.pick(selected, index());
     }
 
     void hint() {
-      List<Integer> hint = Rules.hint(hand(), table.game.last);
       selected.clear();
-      for (Integer r : hint) {
-        int i = hand().indexOf(r);
-        selected.set(selected.nextClearBit(i));
-      }
-      if (hint.isEmpty()) p.sendMessage("§e没有能压过的牌，可跳过。");
-      else p.sendMessage("§a提示已选中 " + Rules.text(hint));
+      selected.or(table.game.hint(index()));
+      if (selected.isEmpty()) p.sendMessage("§e没有能压过的牌，可跳过。");
     }
 
     void bar() {
-      if (seat == null) return;
-      List<Integer> h = hand();
-      if (h.isEmpty()) return;
-      cursor = Math.floorMod(cursor, h.size());
-      StringBuilder b = new StringBuilder();
-      boolean icons = art(p);
-      rack.draw(h, selected, cursor, icons);
-      for (int i = 0; i < h.size(); i++) {
-        int r = h.get(i);
-        if (icons) {
-          if (i == cursor && selected.get(i)) b.append("§e▸§f");
-          b.append(
-            (char) (0xe110 + r + (i == cursor ? 30 : selected.get(i) ? 15 : 0))
-          );
-        } else b.append(i == cursor ? "§b[" : selected.get(i) ? "§e" : "§f")
-          .append(selected.get(i) ? "↑" : "")
-          .append(Rules.NAMES[r])
-          .append(i == cursor ? "]" : "")
-          .append(" ");
-      }
+      if (seat == null || hand().isEmpty()) return;
+      Round g = table.game;
+      rack.draw(hand(), selected, art(p), g.options(index()));
+      String msg = selected.isEmpty()
+        ? "§f" + g.table + "  §7·  手牌 " + hand().size()
+        : "§e已选 " + Round.faces(picked());
       p.spigot().sendMessage(
         ChatMessageType.ACTION_BAR,
-        TextComponent.fromLegacyText(b.toString())
+        TextComponent.fromLegacyText(msg)
       );
     }
 
     void menu() {
       Round g = table.game;
-      int[] opts =
-        g == null
-          ? new int[] { 6 }
-          : g.turn != index()
-            ? new int[] { 5, 6 }
-            : g.boss < 0
-              ? new int[] { 4, 3, 5, 6 }
-              : new int[] { 0, 1, 2, 5, 6 };
+      int[] opts = g == null ? new int[] { 6 } : g.options(index());
       List<GalMenu.Button> buttons = new ArrayList<>();
       for (int a : opts)
         buttons.add(
@@ -245,7 +213,7 @@ public final class Ddz extends JavaPlugin implements Listener {
         p,
         new GalMenu(
           "斗地主 · " + table.status(),
-          g == null ? "满三人自动发牌" : "已选 " + Rules.text(picked()),
+          g == null ? "满三人自动发牌" : "已选 " + Round.faces(picked()),
           buttons
         ),
         i -> {
@@ -293,7 +261,40 @@ public final class Ddz extends JavaPlugin implements Listener {
     final List<User> list = new ArrayList<>();
     ArmorStand label, info;
     Round game;
-    int deadline, revision;
+    int revision;
+    final TurnClock clock = new TurnClock();
+    final BossBar timer = Bukkit.createBossBar(
+      "斗地主",
+      BarColor.GREEN,
+      BarStyle.SOLID
+    );
+    int shown = -1;
+
+    void countdown() {
+      int seconds = clock.seconds(System.nanoTime());
+      if (seconds == shown) return;
+      shown = seconds;
+      timer.setTitle(status() + "  ·  " + seconds + " 秒");
+      timer.setProgress(seconds / (double) TurnClock.LIMIT);
+      timer.setColor(
+        seconds <= 5
+          ? BarColor.RED
+          : seconds <= 10
+            ? BarColor.YELLOW
+            : BarColor.GREEN
+      );
+      if (seconds > 0 && seconds <= 5) {
+        Player p = list.get(game.turn).p;
+        p.playSound(p.getLocation(), Sound.BLOCK_NOTE_HAT, .6f, 1.5f);
+      }
+    }
+
+    void timeout() {
+      User u = list.get(game.turn);
+      int a = game.onTimeout(u.selected);
+      say(u.p.getName() + " 超时，自动" + LABELS[a]);
+      apply(u, a);
+    }
 
     Table(Location l) {
       loc = l;
@@ -344,7 +345,7 @@ public final class Ddz extends JavaPlugin implements Listener {
         users.get(p).menu();
         return;
       }
-      if (game != null || !near(p)) {
+      if (game != null || !near(p) || !isOak(loc.getBlock())) {
         p.sendMessage("请靠近空闲牌桌");
         return;
       }
@@ -358,10 +359,11 @@ public final class Ddz extends JavaPlugin implements Listener {
         return;
       }
       User u = new User(this, p);
+      u.lastSwing = System.nanoTime();
       users.put(p, u);
       list.add(u);
       say(p.getName() + " 入座 · " + status() + " · 右键菜单 /ddz leave 退出");
-      master.requestResourcePack(p);
+      if (!loaded.contains(p)) master.requestResourcePack(p);
       if (list.size() == 3) {
         for (User who : new ArrayList<>(list)) {
           if (
@@ -397,31 +399,31 @@ public final class Ddz extends JavaPlugin implements Listener {
     void deal() {
       game = new Round();
       for (User u : list) {
-        u.cursor = 0;
+        timer.addPlayer(u.p);
         u.selected.clear();
-        u.wheel = false;
-        u.p.sendMessage(
-          "§a对准牌或滚轮定位 · 攻击选牌 · 右键菜单 · F 叫地主/打出 · 潜行+F 不叫/跳过"
-        );
+
+        u.p.sendMessage("§a左键点牌选取，点手牌下方按钮操作 · 每轮 25 秒");
       }
       advance();
     }
 
     void advance() {
       revision++;
-      deadline = tick + 180;
+      clock.restart(System.nanoTime());
+      shown = -1;
+      countdown();
       refresh();
       say(status() + " · " + game.table);
       for (User u : list) {
         u.bar();
         if (game.open[u.index()]) say(
-          u.p.getName() + " 明牌 " + Rules.text(u.hand())
+          u.p.getName() + " 明牌 " + Round.faces(u.hand())
         );
       }
       Player p = list.get(game.turn).p;
       p.sendTitle(
         "",
-        "§e" + (game.boss < 0 ? "F 叫地主  ·  潜行+F 不叫" : "轮到你出牌"),
+        "§e" + (game.boss < 0 ? "请选择是否叫地主" : "轮到你出牌"),
         2,
         25,
         5
@@ -435,11 +437,19 @@ public final class Ddz extends JavaPlugin implements Listener {
         return;
       }
       if (game == null) return;
+      if (clock.seconds(System.nanoTime()) == 0) {
+        timeout();
+        return;
+      }
+      apply(u, a);
+    }
+
+    void apply(User u, int a) {
       int i = u.index();
       String name = u.p.getName();
       if (a == 5) {
         game.open[i] = true;
-        say(name + " 明牌 " + Rules.text(u.hand()));
+        say(name + " 明牌 " + Round.faces(u.hand()));
         return;
       }
       if (game.turn != i) {
@@ -455,7 +465,9 @@ public final class Ddz extends JavaPlugin implements Listener {
           game.bid(a == 4);
           say(
             name +
-              (a == 4 ? " 成为地主 · 底牌 " + Rules.text(game.bottom) : " 不叫")
+              (a == 4
+                ? " 成为地主 · 底牌 " + Round.faces(game.bottom)
+                : " 不叫")
           );
           if (game.declines == 3) {
             say("无人叫地主，重新发牌");
@@ -473,7 +485,7 @@ public final class Ddz extends JavaPlugin implements Listener {
             game.pass();
             say(name + " 跳过");
           } else if (a == 0) {
-            game.play(u.picked());
+            game.play(u.selected);
             say(
               name + " 打出 " + game.table + " · 剩 " + u.hand().size() + " 张"
             );
@@ -501,7 +513,7 @@ public final class Ddz extends JavaPlugin implements Listener {
         if (!list.isEmpty()) end("牌桌已卸载");
         return;
       }
-      if (loc.getBlock().getType() != Material.WOOD) {
+      if (!isOak(loc.getBlock())) {
         removeTable(this);
         return;
       }
@@ -532,7 +544,10 @@ public final class Ddz extends JavaPlugin implements Listener {
           if (tick % 3 == 0) u.bar();
         }
       }
-      if (game != null && tick >= deadline) end("本轮超时，牌局结束");
+      if (game != null) {
+        countdown();
+        if (shown == 0) timeout();
+      }
     }
 
     void leave(User u) {
@@ -547,6 +562,7 @@ public final class Ddz extends JavaPlugin implements Listener {
     }
 
     void end(String msg) {
+      timer.removeAll();
       say(msg);
       for (User u : list) u.release();
       list.clear();
@@ -583,7 +599,7 @@ public final class Ddz extends JavaPlugin implements Listener {
           ? "join"
           : "menu"
         : args[0].toLowerCase(Locale.ROOT);
-    if (op.equals("give") && p.hasPermission("ddz.admin")) {
+    if (op.equals("give") && admin(p)) {
       if (
         !p.getInventory().addItem(item(Material.WOOD, ITEM)).isEmpty()
       ) p.sendMessage("背包已满");
@@ -619,40 +635,53 @@ public final class Ddz extends JavaPlugin implements Listener {
       return;
     }
     if (!e.getItemInHand().isSimilar(item(Material.WOOD, ITEM))) return;
-    if (!e.getPlayer().hasPermission("ddz.admin")) {
+    if (!admin(e.getPlayer())) {
       e.setCancelled(true);
       return;
     }
     Location l = e.getBlockPlaced().getLocation();
     Bukkit.getScheduler().runTask(this, () -> {
-      if (l.getBlock().getType() == Material.WOOD && !tables.containsKey(l)) {
+      if (isOak(l.getBlock()) && !tables.containsKey(l)) {
         tables.put(l, new Table(l));
         saveTables();
       }
     });
   }
 
-  @EventHandler(priority = EventPriority.HIGHEST)
+  @SuppressWarnings("deprecation")
+  static boolean isOak(Block block) {
+    return block.getType() == Material.WOOD && block.getData() == 0;
+  }
+
+  boolean admin(Player p) {
+    return p.isOp() || p.hasPermission("ddz.admin");
+  }
+
+  // Restrict the override to the registered oak table. Never grant global build or use.
+  void dismantle(Table t, Player p) {
+    if (!admin(p) || active(p) || !t.near(p) || tables.get(t.loc) != t) return;
+    if (t.game != null) {
+      p.sendMessage("§e正在对局，请结束后拆桌。");
+      return;
+    }
+    Block block = t.loc.getBlock();
+    if (!isOak(block)) return;
+    block.setType(Material.AIR);
+    removeTable(t);
+    if (p.getGameMode() != GameMode.CREATIVE) for (ItemStack extra : p
+      .getInventory()
+      .addItem(item(Material.WOOD, ITEM))
+      .values())
+      p.getWorld().dropItemNaturally(t.loc, extra);
+    p.sendMessage("§a已拆除斗地主牌桌");
+  }
+
+  @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
   public void broken(BlockBreakEvent e) {
-    Location l = e.getBlock().getLocation();
-    Table t = tables.get(l);
-    if (active(e.getPlayer())) {
-      e.setCancelled(true);
-      return;
-    }
-    if (t == null) return;
-    if (
-      e.isCancelled() ||
-      !e.getPlayer().hasPermission("ddz.admin") ||
-      !e.getPlayer().isSneaking() ||
-      !t.list.isEmpty()
-    ) {
-      e.setCancelled(true);
-      return;
-    }
-    Bukkit.getScheduler().runTask(this, () -> {
-      if (l.getBlock().getType() != Material.WOOD) removeTable(t);
-    });
+    Table t = tables.get(e.getBlock().getLocation());
+    if (t == null && !active(e.getPlayer())) return;
+    e.setCancelled(true);
+    if (t != null) dismantle(t, e.getPlayer());
   }
 
   void removeTable(Table t) {
@@ -663,27 +692,31 @@ public final class Ddz extends JavaPlugin implements Listener {
     saveTables();
   }
 
-  @EventHandler
+  @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
   public void interact(PlayerInteractEvent e) {
-    if (e.getHand() != EquipmentSlot.HAND) {
-      if (active(e.getPlayer())) e.setCancelled(true);
-      return;
-    }
     Player p = e.getPlayer();
     User u = users.get(p);
     if (active(p)) e.setCancelled(true);
-    if (
-      e.getAction() != Action.RIGHT_CLICK_BLOCK &&
-      e.getAction() != Action.RIGHT_CLICK_AIR
-    ) return;
+    if (e.getHand() != EquipmentSlot.HAND) return;
+    Action a = e.getAction();
     Table t =
       e.getClickedBlock() == null
         ? null
         : tables.get(e.getClickedBlock().getLocation());
+    if (t != null && a == Action.LEFT_CLICK_BLOCK && !active(p)) {
+      e.setCancelled(true);
+      if (admin(p)) dismantle(t, p);
+      else if (u == null) t.join(p);
+      return;
+    }
+    if (a != Action.RIGHT_CLICK_AIR && a != Action.RIGHT_CLICK_BLOCK) return;
+    if (t == null && u == null && a == Action.RIGHT_CLICK_AIR) t = target(p);
     if (u != null) {
       e.setCancelled(true);
       u.lastSwing = System.nanoTime();
-      u.menu();
+      Slot hit = u.seat == null ? null : u.rack.aim(u.seat.eyes(p));
+      if (hit != null && hit.action() >= 0) u.table.action(u, hit.action());
+      else u.menu();
     } else if (t != null) {
       e.setCancelled(true);
       t.join(p);
@@ -729,26 +762,29 @@ public final class Ddz extends JavaPlugin implements Listener {
     return u != null && u.seat != null;
   }
 
-  @EventHandler
-  public void scroll(PlayerItemHeldEvent e) {
-    User u = users.get(e.getPlayer());
-    if (u == null || u.seat == null) return;
-    e.setCancelled(true);
-    int delta = Math.floorMod(e.getNewSlot() - e.getPreviousSlot() + 4, 9) - 4;
-    u.wheelTime = System.nanoTime();
-    u.wheel = true;
-    u.cursor += delta;
-    u.bar();
+  // In adventure mode the client can send only a swing when it cannot mine the block.
+  Table target(Player p) {
+    if (tables.isEmpty()) return null;
+    Block b = p.getTargetBlock(EnumSet.of(Material.AIR), 5);
+    return b == null ? null : tables.get(b.getLocation());
   }
 
-  @EventHandler
+  @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
   public void swing(PlayerAnimationEvent e) {
     User u = users.get(e.getPlayer());
-    if (
-      u == null ||
-      u.seat == null ||
-      e.getAnimationType() != PlayerAnimationType.ARM_SWING
-    ) return;
+    if (e.getAnimationType() != PlayerAnimationType.ARM_SWING) return;
+    if (u == null) {
+      Player p = e.getPlayer();
+      if (p.getGameMode() == GameMode.ADVENTURE && !admin(p)) {
+        Table t = target(p);
+        if (t != null) {
+          e.setCancelled(true);
+          t.join(p);
+        }
+      }
+      return;
+    }
+    if (u.seat == null) return;
     e.setCancelled(true);
     attack(u);
   }
@@ -757,29 +793,20 @@ public final class Ddz extends JavaPlugin implements Listener {
     long now = System.nanoTime();
     if (now - u.lastSwing < 100000000L) return;
     u.lastSwing = now;
-    if (!u.wheel || System.nanoTime() - u.wheelTime > 2500000000L) {
-      int aimed = u.rack.aim(u.seat.eyes(u.p));
-      if (aimed < 0) return;
-      u.cursor = aimed;
+    Slot hit = u.rack.aim(u.seat.eyes(u.p));
+    if (hit == null) return;
+    if (hit.action() >= 0) {
+      u.table.action(u, hit.action());
+      return;
     }
-
-    u.selected.flip(u.cursor);
+    u.selected.flip(hit.card());
     u.bar();
     u.p.playSound(
       u.p.getLocation(),
       Sound.UI_BUTTON_CLICK,
       .45f,
-      u.selected.get(u.cursor) ? 1.6f : 1f
+      u.selected.get(hit.card()) ? 1.6f : 1f
     );
-  }
-
-  @EventHandler
-  public void swap(PlayerSwapHandItemsEvent e) {
-    User u = users.get(e.getPlayer());
-    if (u == null || u.seat == null) return;
-    e.setCancelled(true);
-    boolean skip = u.p.isSneaking();
-    u.table.action(u, u.table.game.boss < 0 ? (skip ? 3 : 4) : skip ? 1 : 0);
   }
 
   @EventHandler
@@ -799,7 +826,10 @@ public final class Ddz extends JavaPlugin implements Listener {
 
   @EventHandler
   public void food(FoodLevelChangeEvent e) {
-    if (active(e.getEntity()) && e.getFoodLevel()<((Player)e.getEntity()).getFoodLevel()) e.setCancelled(true);
+    if (
+      active(e.getEntity()) &&
+      e.getFoodLevel() < ((Player) e.getEntity()).getFoodLevel()
+    ) e.setCancelled(true);
   }
 
   @EventHandler
@@ -807,9 +837,25 @@ public final class Ddz extends JavaPlugin implements Listener {
     if (active(e.getPlayer())) e.setCancelled(true);
   }
 
-  @EventHandler
+  @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
   public void entity(PlayerInteractEntityEvent e) {
-    if (active(e.getPlayer())) e.setCancelled(true);
+    if (active(e.getPlayer())) {
+      e.setCancelled(true);
+      return;
+    }
+    if (
+      e.getHand() != EquipmentSlot.HAND ||
+      !e.getRightClicked().getScoreboardTags().contains(TAG)
+    ) return;
+    e.setCancelled(true);
+    for (Table t : tables.values())
+      if (
+        e.getRightClicked().equals(t.label) ||
+        e.getRightClicked().equals(t.info)
+      ) {
+        t.join(e.getPlayer());
+        return;
+      }
   }
 
   @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
