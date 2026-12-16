@@ -1,6 +1,7 @@
 package top.luotiany1.dimensions;
 
 import java.util.List;
+import java.util.HashMap;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -20,11 +21,14 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerPortalEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.inventory.EquipmentSlotGroup;
@@ -45,10 +49,15 @@ import top.luotiany1.mcqq.crossplay.SpigotMasterGAL;
 public final class DimensionPlugin extends JavaPlugin implements Listener {
     private static final String DEFAULT_WORLD_NAME = "shenggala_lunar_field";
     private static final String GENERATOR = "ShengGalaDimensions:lunar";
-    static final String ACCESS = "shenggala.dimensions.use";
-    private static final String ADMIN = "shenggala.dimensions.admin";
+    static final String ACCESS = SpaceAccess.USE;
+    private static final String ADMIN = SpaceAccess.ADMIN;
+    private final Map<UUID, Location> pendingLaunches = new HashMap<>();
+
+    private static SpaceAccess access(CommandSender sender) {
+        return new SpaceAccess(sender.hasPermission(ACCESS), sender.hasPermission(ADMIN));
+    }
     private static final String TITLE = "圣旮旯 · 航行终端";
-    private static final String[] LABELS = {"维度状态", "进入月面试验区", "安全返回"};
+    private static final String[] LABELS = {"维度状态", "平台发射", "安全返回"};
     private final LunarGenerator generator = new LunarGenerator();
     private NamespacedKey originKey;
     private AttributeModifier gravity;
@@ -80,6 +89,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(this, this);
         blocks = new CatalogBlocks(this, packEnabled);
         blocks.register();
+        Bukkit.getPluginManager().registerEvents(new SpaceItems(), this);
         materials = new LunarMaterials(this, packEnabled);
         materials.register(blocks.item(RocketPlatform.PAD_ID, 3));
         equipment = new LunarEquipment(this, materials);
@@ -95,7 +105,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         master.items().register(this, templates, stack -> {
             var meta = stack.getItemMeta();
             return meta != null && meta.hasItemModel() ? meta.getItemModel().toString() : null;
-        });
+        }, this::canGive);
         if (packEnabled && master.sdk().enabled()) {
             var playable = new LinkedHashSet<>(LunarMaterials.itemIds());
             for (var entry : LunarBlockCatalog.entries()) {
@@ -125,8 +135,11 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         master.programs().register(this, LunarLifeSupport.TELEMETRY, player -> player.hasPermission(ACCESS));
         lifeSupport = new LunarLifeSupport(this, master, materials);
         Bukkit.getScheduler().runTaskTimer(this, () -> {
-            if (lunar != null) for (Player player : lunar.getPlayers()) {
-                if (lifeSupport.tick(player)) returnHome(player);
+            // A permission can be revoked in the middle of a session or after a world change.
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                if (!isLunar(player.getWorld())) continue;
+                if (!player.hasPermission(ACCESS)) evacuate(player);
+                else if (player.getWorld().equals(lunar) && lifeSupport.tick(player)) returnHome(player);
             }
         }, 20L, 20L);
         Bukkit.getScheduler().runTask(this, this::openWorld);
@@ -155,7 +168,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
             managed = result.get();
         }
         World world = managed.getBukkitWorld().getOrNull();
-        if (world == null || !isLunar(world) || !(world.getGenerator() instanceof LunarGenerator)) {
+        if (world == null || !worldName.equals(world.getName()) || !(world.getGenerator() instanceof LunarGenerator)) {
             getLogger().severe("Multiverse returned a world with an unexpected name or generator for " + worldName);
             return;
         }
@@ -167,7 +180,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         world.setTime(18000);
         lunar = world;
         for (Player player : Bukkit.getOnlinePlayers()) {
-            updateGravity(player, isLunar(player.getWorld()));
+            checkWorld(player);
             publishStatus(player);
         }
         getLogger().info("Lunar field " + (registered ? "reused" : "created") + " " + world.getKey()
@@ -192,10 +205,15 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (args.length > 0 && "prospect".equalsIgnoreCase(args[0])) {
+        String action = args.length == 0 ? "" : args[0];
+        if (!access(sender).command(action, sender instanceof Player p && isLunar(p.getWorld()))) {
+            sender.sendMessage("星系玩法开发中，暂未开放此操作。");
+            return true;
+        }
+        if ("prospect".equalsIgnoreCase(action)) {
             return prospect(sender, args);
         }
-        if (!(sender instanceof Player player) || !player.hasPermission(ACCESS)) {
+        if (!(sender instanceof Player player)) {
             sender.sendMessage("请使用有航行权限的玩家账号。");
             return true;
         }
@@ -222,7 +240,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
                 case "vanilla" -> openConsole(player, false);
                 case "chat" -> {
                     player.sendMessage(status(player));
-                    player.sendMessage("/space enter — 进入月面    /space return — 返回    /space status — 查看状态");
+                    player.sendMessage("/space launch — 发射    /space return — 返回    /space status — 查看状态");
                 }
                 case "blocks" -> showBlockCatalog(player);
                 case "items" -> player.openInventory(new ItemCatalog(0).getInventory());
@@ -267,7 +285,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
     }
 
     private boolean canGive(Player player) {
-        return player.hasPermission(ADMIN) || getConfig().getBoolean("testing.allow-item-claims");
+        return access(player).privileged();
     }
 
     void giveItem(Player player, ItemStack item) {
@@ -344,10 +362,15 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length == 0) return List.of();
+        SpaceAccess rights = access(sender);
+        boolean inMoon = sender instanceof Player p && isLunar(p.getWorld());
+        if (args.length >= 2 && !rights.privileged()) return List.of();
         List<String> choices = args.length == 1
                 ? List.of("status", "guide", "launch", "gear", "oxygen", "enter", "return", "gal", "vanilla", "chat", "blocks", "items", "give", "prospect", "mine")
                 : args.length == 2 && "give".equalsIgnoreCase(args[0]) ? catalogIds : List.of();
-        return choices.stream().filter(value -> value.startsWith(args[args.length - 1].toLowerCase(java.util.Locale.ROOT)))
+        return choices.stream().filter(value -> args.length != 1 || rights.command(value, inMoon))
+                .filter(value -> value.startsWith(args[args.length - 1].toLowerCase(java.util.Locale.ROOT)))
                 .toList();
     }
 
@@ -386,7 +409,10 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
                 new GalMenu.Button(LABELS[2], icons + "return.png"));
         openActions(player, TITLE, status(player), buttons,
                 List.of(Material.COMPASS, Material.FIREWORK_ROCKET, Material.RECOVERY_COMPASS),
-                index -> perform(player, index), galMenu);
+                index -> {
+                    if (index == 1) launch(player);
+                    else perform(player, index);
+                }, galMenu);
     }
 
     void openActions(Player player, String title, String description, List<GalMenu.Button> buttons,
@@ -414,9 +440,9 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
     private void perform(Player player, int index) {
         switch (index) {
             case 0 -> player.sendMessage(status(player));
-            case 1 -> enter(player);
+            case 1 -> enter(player, false);
             case 2 -> returnHome(player);
-            case GalMenu.UNAVAILABLE -> player.sendMessage("终端超时，请使用 /space enter 或 /space return。");
+            case GalMenu.UNAVAILABLE -> player.sendMessage("终端超时，请使用 /space launch 或 /space return。");
             default -> { }
         }
     }
@@ -427,7 +453,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         }
         return isLunar(player.getWorld())
                 ? "当前位于月面试验区。使用 /space return 返回。"
-                : "月面试验区已开放。使用 /space enter 进入低重力地形。";
+                : "月面试验区可用。请在发射平台使用 /space launch。";
     }
 
     private void publishStatus(Player player) {
@@ -441,6 +467,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
     }
 
     private void launch(Player player) {
+        if (!player.hasPermission(ACCESS) || pendingLaunches.containsKey(player.getUniqueId())) return;
         if (isLunar(player.getWorld()) || player.getWorld().getEnvironment() != World.Environment.NORMAL
                 || !player.isOnGround() || player.isInsideVehicle()) {
             player.sendMessage("请在主世界发射平台上起飞。");
@@ -466,13 +493,14 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         after.setAmount(before.getAmount() - 1);
         inventory.setItem(fuel, after.getAmount() > 0 ? after : null);
         try {
-            enter(player);
+            enter(player, true);
         } finally {
             if (!isLunar(player.getWorld())) giveItem(player, materials.partItem(LunarMaterials.Part.FUEL));
         }
     }
 
-    private void enter(Player player) {
+    private void enter(Player player, boolean launch) {
+        if (!access(player).canTravel(true, false, launch)) return;
         if (lunar == null || isLunar(player.getWorld()) || player.isDead()
                 || player.isInsideVehicle() || player.isGliding()) {
             player.sendMessage("当前无法进入月面试验区。");
@@ -480,9 +508,15 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         }
         Location destination = safe(LunarGenerator.arrival(lunar));
         Location origin = player.getLocation();
-        if (destination == null || !teleport(player, destination)) {
-            player.sendMessage("无法抵达安全着陆点。");
-            return;
+        if (destination == null) return;
+        if (launch) pendingLaunches.put(player.getUniqueId(), destination.clone());
+        try {
+            if (!teleport(player, destination)) {
+                player.sendMessage("无法抵达安全着陆点。");
+                return;
+            }
+        } finally {
+            if (launch) pendingLaunches.remove(player.getUniqueId());
         }
         remember(player, origin);
         player.sendMessage("已进入月面试验区。着陆点可补氧，/space oxygen 查看氧量，/space return 返回。");
@@ -562,7 +596,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
     }
 
     private boolean isLunar(World world) {
-        return worldName.equals(world.getName());
+        return world != null && SpaceAccess.restricted(world.getName(), world.getGenerator() instanceof LunarGenerator);
     }
 
     private void updateGravity(Player player, boolean inLunarField) {
@@ -578,9 +612,44 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         }
     }
 
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onTeleport(PlayerTeleportEvent event) {
+        Location to = event.getTo();
+        if (to == null || !isLunar(to.getWorld())) return;
+        Player player = event.getPlayer();
+        boolean launch = event.getCause() == PlayerTeleportEvent.TeleportCause.PLUGIN
+                && to.equals(pendingLaunches.get(player.getUniqueId()));
+        if (!access(player).canTravel(true, player.getWorld().equals(to.getWorld()), launch)) {
+            event.setCancelled(true);
+            player.sendMessage("月面试验区暂未开放直达传送。");
+        }
+    }
+
+    // Spigot gives portals a separate HandlerList.
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPortal(PlayerPortalEvent event) {
+        onTeleport(event);
+    }
+
+    private void evacuate(Player player) {
+        if (!player.isOnline() || player.isDead() || !isLunar(player.getWorld()) || player.hasPermission(ACCESS)) return;
+        updateGravity(player, false);
+        Location destination = returnLocation(player);
+        if (destination == null || !teleport(player, destination)) {
+            player.kickPlayer("月面试验区未开放且安全返回点暂时不可用，请联系管理员。");
+        }
+    }
+
+    private void checkWorld(Player player) {
+        boolean moon = isLunar(player.getWorld());
+        boolean allowed = moon && player.hasPermission(ACCESS);
+        updateGravity(player, allowed);
+        if (moon && !allowed) Bukkit.getScheduler().runTask(this, () -> evacuate(player));
+    }
+
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
-        updateGravity(event.getPlayer(), isLunar(event.getPlayer().getWorld()));
+        checkWorld(event.getPlayer());
     }
 
     @EventHandler
@@ -591,7 +660,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
     @EventHandler
     public void onWorldChange(PlayerChangedWorldEvent event) {
         Player player = event.getPlayer();
-        updateGravity(player, isLunar(player.getWorld()));
+        checkWorld(player);
         if (isLunar(event.getFrom()) && !isLunar(player.getWorld())) {
             player.getPersistentDataContainer().remove(originKey);
             lifeSupport.leave(player);
@@ -599,9 +668,10 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         publishStatus(player);
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onRespawn(PlayerRespawnEvent event) {
-        if (isLunar(event.getPlayer().getWorld())) {
+        if (isLunar(event.getPlayer().getWorld())
+                || (isLunar(event.getRespawnLocation().getWorld()) && !access(event.getPlayer()).privileged())) {
             Location destination = returnLocation(event.getPlayer());
             if (destination != null) {
                 event.setRespawnLocation(destination);
@@ -619,7 +689,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
                     || (slot == ItemCatalog.NEXT && catalog.page + 1 < catalog.pages)) {
                 int target = slot == ItemCatalog.NEXT ? catalog.page + 1 : catalog.page - 1;
                 Bukkit.getScheduler().runTask(this, () -> {
-                    if (player.isOnline() && player.getOpenInventory().getTopInventory().getHolder() == catalog) {
+                    if (player.isOnline() && player.hasPermission(ACCESS) && player.getOpenInventory().getTopInventory().getHolder() == catalog) {
                         player.openInventory(new ItemCatalog(target).getInventory());
                     }
                 });

@@ -2,7 +2,7 @@ $ErrorActionPreference='Stop'
 Push-Location $PSScriptRoot
 try {
     $root=(Resolve-Path '../../../..').Path
-    $cp="$root/core/spigot-1.12.2.jar;$root/server/lobby/plugins/SpigotMasterGAL-0.4.7.jar;$root/server/lobby/plugins/EssentialsX-2.22.0.jar"
+    $cp="$root/core/spigot-1.12.2.jar;$root/_work/MCQQBridge/crossplay/build/SpigotMasterGAL-0.4.8.jar;$root/server/lobby/plugins/EssentialsX-2.22.0.jar"
     $classes=New-Item -ItemType Directory -Force -Path "build/classes"
     $sources=(Get-ChildItem src -Recurse -Filter *.java).FullName
     javac --release 8 -Xlint:-options -encoding UTF-8 -proc:none -cp $cp -d $classes @sources

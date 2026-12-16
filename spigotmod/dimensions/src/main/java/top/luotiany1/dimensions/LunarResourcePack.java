@@ -62,7 +62,7 @@ final class LunarResourcePack implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         var player = event.getPlayer();
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (player.isOnline() && !master.supportsBedrockForms(player)) {
+            if (player.isOnline() && player.hasPermission(SpaceAccess.USE) && !master.supportsBedrockForms(player)) {
                 player.addResourcePack(PACK_ID, url, sha1, "圣旮旯月面材料与设备贴图", required);
             }
         }, 20L);

@@ -1,6 +1,6 @@
 name: ShengGalaDimensions
 main: top.luotiany1.dimensions.DimensionPlugin
-version: '0.2.13'
+version: '0.2.14'
 api-version: '26.2'
 depend: [Multiverse-Core, SpigotMasterGAL]
 commands:
@@ -10,7 +10,7 @@ commands:
 permissions:
   shenggala.dimensions.use:
     description: Use the space travel console
-    default: true
+    default: op
   shenggala.dimensions.admin:
-    description: Obtain compatibility blocks for testing
+    description: Direct lunar travel, test item claims and test-site teleport (also requires use)
     default: op

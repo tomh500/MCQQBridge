@@ -11,7 +11,7 @@ import org.bukkit.Keyed;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
-import org.bukkit.block.Crafter;
+import org.bukkit.event.player.PlayerRecipeDiscoverEvent;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -196,6 +196,10 @@ final class LunarMaterials implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onRockBreak(BlockBreakEvent event) {
         Block block = event.getBlock();
+        if (isMarked(block) && !event.getPlayer().hasPermission(SpaceAccess.USE)) {
+            event.setCancelled(true);
+            return;
+        }
         if (!block.getBlockData().getAsString().equals(LunarGenerator.ROCK_STATE)
                 || (!(block.getWorld().getGenerator() instanceof LunarGenerator) && !isMarked(block))) {
             return;
@@ -282,22 +286,29 @@ final class LunarMaterials implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onPrepareCraft(PrepareItemCraftEvent event) {
-        if (isManaged(event.getRecipe()) && !matches(event.getRecipe(), event.getInventory().getMatrix())) {
+        if (isManaged(event.getRecipe()) && (!event.getView().getPlayer().hasPermission(SpaceAccess.USE)
+                || !matches(event.getRecipe(), event.getInventory().getMatrix()))) {
             event.getInventory().setResult(null);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onCraft(CraftItemEvent event) {
-        if (isManaged(event.getRecipe()) && !matches(event.getRecipe(), event.getInventory().getMatrix())) {
+        if (isManaged(event.getRecipe()) && (!event.getView().getPlayer().hasPermission(SpaceAccess.USE)
+                || !matches(event.getRecipe(), event.getInventory().getMatrix()))) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onCrafter(CrafterCraftEvent event) {
-        if (isManaged(event.getRecipe()) && (!(event.getBlock().getState() instanceof Crafter crafter)
-                || !matches(event.getRecipe(), crafter.getInventory().getContents()))) {
+        // Automated crafters have no authenticated player while access is restricted.
+        if (isManaged(event.getRecipe())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onDiscover(PlayerRecipeDiscoverEvent event) {
+        if (inputs.containsKey(event.getRecipe()) && !event.getPlayer().hasPermission(SpaceAccess.USE)) {
             event.setCancelled(true);
         }
     }
@@ -427,7 +438,7 @@ final class LunarMaterials implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onSamplePickup(EntityPickupItemEvent event) {
-        if (event.getEntity() instanceof Player player) {
+        if (event.getEntity() instanceof Player player && player.hasPermission(SpaceAccess.USE)) {
             ItemStack stack = event.getItem().getItemStack();
             int id = -itemId(stack);
             if (id >= 1 && id <= 3 && stack.getType() == mineralById(id).sampleCarrier

@@ -88,6 +88,7 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        packDelivery = new PackDelivery(this);
         boolean enabled = getConfig().getBoolean("client-sdk.enabled", false);
         sdk.setEnabled(enabled);
         if (enabled && getConfig().getBoolean("client-sdk.dynamic-extensions", false)) {
@@ -457,6 +458,35 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
             this.buttonCount = buttonCount;
             this.onResult = onResult;
             this.timeout = timeout;
+        }
+    }
+
+    private PackDelivery packDelivery;
+
+    /** Request the negotiated pack once per proxy session. Call on the main thread. */
+    public void requestResourcePack(org.bukkit.entity.Player player) {
+        packDelivery.send(player, "JOIN");
+    }
+
+    /** Stage a developer ZIP for the next Pack Studio build on this machine. */
+    public void registerResourcePack(org.bukkit.plugin.Plugin owner, java.io.File zip, String target)
+            throws java.io.IOException {
+        String name = owner.getName();
+        if (!name.matches("[A-Za-z0-9_.-]+") || name.equals(".") || name.equals("..")
+                || !target.matches("modern|classic|all")) throw new IllegalArgumentException("Invalid pack or target");
+        java.nio.file.Path file = zip.toPath().toRealPath();
+        if (!file.startsWith(owner.getDataFolder().toPath().toRealPath())
+                || !java.nio.file.Files.isRegularFile(file) || java.nio.file.Files.size(file) > 67108864L)
+            throw new java.io.IOException("Expected a plugin-owned ZIP up to 64 MiB");
+        java.nio.file.Path dir = getDataFolder().toPath().resolve("pack-requests").resolve(name);
+        java.nio.file.Files.createDirectories(dir);
+        java.nio.file.Path tmp = java.nio.file.Files.createTempFile(dir, "request", ".tmp");
+        try {
+            java.nio.file.Files.copy(file, tmp, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            java.nio.file.Files.move(tmp, dir.resolve(target + ".zip"), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        } finally {
+            java.nio.file.Files.deleteIfExists(tmp);
         }
     }
 }

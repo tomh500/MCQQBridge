@@ -1,9 +1,6 @@
 package top.luotiany1.ddz;
 
-import com.sun.net.httpserver.HttpServer;
 import java.io.*;
-import java.net.InetSocketAddress;
-import java.security.MessageDigest;
 import java.util.*;
 import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.TextComponent;
@@ -47,11 +44,8 @@ public final class Ddz extends JavaPlugin implements Listener {
   final Map<Location, Table> tables = new LinkedHashMap<>();
   final Map<Player, User> users = new HashMap<>();
   final Set<Player> modern = new HashSet<>();
-  final Set<Player> loaded = new HashSet<>(),
-    requested = new HashSet<>();
+  final Set<Player> loaded = new HashSet<>();
   SpigotMasterGAL master;
-  HttpServer http;
-  byte[] hash;
   int tick;
 
   @Override
@@ -60,29 +54,6 @@ public final class Ddz extends JavaPlugin implements Listener {
     master = (SpigotMasterGAL) Bukkit.getPluginManager().getPlugin(
       "SpigotMasterGAL"
     );
-    try (InputStream stream = getResource("ddz.zip")) {
-      byte[] data = stream.readAllBytes();
-      hash = MessageDigest.getInstance("SHA-1").digest(data);
-      http = HttpServer.create(
-        new InetSocketAddress(
-          getConfig().getString("bind"),
-          getConfig().getInt("port")
-        ),
-        8
-      );
-      http.createContext("/ddz.zip", exchange -> {
-        try {
-          exchange.getResponseHeaders().set("Content-Type", "application/zip");
-          exchange.sendResponseHeaders(200, data.length);
-          exchange.getResponseBody().write(data);
-        } finally {
-          exchange.close();
-        }
-      });
-      http.start();
-    } catch (Exception e) {
-      getLogger().warning("本地资源包服务不可用 " + e);
-    }
     for (String key : getConfig().getStringList("tables")) {
       String[] v = key.split(",");
       World w = Bukkit.getWorld(UUID.fromString(v[0]));
@@ -109,12 +80,7 @@ public final class Ddz extends JavaPlugin implements Listener {
       5L,
       5L
     );
-    getLogger().info(
-      "已加载牌桌 " +
-        tables.size() +
-        "，资源包 " +
-        getConfig().getString("pack-url")
-    );
+    getLogger().info("已加载牌桌 " + tables.size() + "，牌面由 Gal SMP 统一分发");
   }
 
   @Override
@@ -124,7 +90,6 @@ public final class Ddz extends JavaPlugin implements Listener {
       t.label.remove();
       t.info.remove();
     }
-    if (http != null) http.stop(0);
   }
 
   void saveTables() {
@@ -143,8 +108,7 @@ public final class Ddz extends JavaPlugin implements Listener {
     saveConfig();
   }
 
-  void pack(Player p) {
-    if (hash == null) return;
+  void detectProtocol(Player p) {
     try {
       Class<?> via = Class.forName("com.viaversion.viaversion.api.Via");
       Object api = via.getMethod("getAPI").invoke(null);
@@ -155,9 +119,6 @@ public final class Ddz extends JavaPlugin implements Listener {
     } catch (ReflectiveOperationException ignored) {
       master.sdk().refresh(p);
     }
-    requested.add(p);
-    loaded.remove(p);
-    p.setResourcePack(getConfig().getString("pack-url"), hash);
   }
 
   @EventHandler
@@ -167,11 +128,10 @@ public final class Ddz extends JavaPlugin implements Listener {
       case ACCEPTED:
         break;
       case SUCCESSFULLY_LOADED:
-        if (requested.remove(p)) loaded.add(p);
-        else loaded.remove(p);
+        loaded.add(p);
+        detectProtocol(p);
         break;
       default:
-        requested.remove(p);
         loaded.remove(p);
         break;
     }
@@ -401,7 +361,7 @@ public final class Ddz extends JavaPlugin implements Listener {
       users.put(p, u);
       list.add(u);
       say(p.getName() + " 入座 · " + status() + " · 右键菜单 /ddz leave 退出");
-      if (!loaded.contains(p) && !requested.contains(p)) pack(p);
+      master.requestResourcePack(p);
       if (list.size() == 3) {
         for (User who : new ArrayList<>(list)) {
           if (
@@ -627,7 +587,7 @@ public final class Ddz extends JavaPlugin implements Listener {
       if (
         !p.getInventory().addItem(item(Material.WOOD, ITEM)).isEmpty()
       ) p.sendMessage("背包已满");
-    } else if (op.equals("pack")) pack(p);
+    } else if (op.equals("pack")) p.performCommand("spigotmastergal:galpack");
     else if (op.equals("join") && u == null) {
       Table t = tables
         .values()
@@ -862,7 +822,6 @@ public final class Ddz extends JavaPlugin implements Listener {
     depart(e.getPlayer());
     modern.remove(e.getPlayer());
     loaded.remove(e.getPlayer());
-    requested.remove(e.getPlayer());
   }
 
   void depart(Player p) {

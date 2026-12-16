@@ -1,8 +1,11 @@
 name: SpigotMasterGAL
 main: top.luotiany1.mcqq.crossplay.SpigotMasterGAL
-version: 0.4.7
+version: 0.4.8
 description: SpigotMaster-GAL backend for Minecraft cross-edition menus and messaging.
 commands:
+  galpack:
+    description: 重新请求当前客户端的资源包
+    permission: mastergal.pack
   galmenu:
     description: Choose automatic or native fallback menus
     usage: /galmenu [auto|native]
@@ -23,6 +26,8 @@ commands:
     description: Request a version response from the current client.
     usage: /mastergalclient
 permissions:
+  mastergal.pack:
+    default: true
   mastergal.give:
     default: op
   mastergal.status:

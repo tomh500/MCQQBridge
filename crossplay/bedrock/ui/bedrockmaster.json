@@ -12,7 +12,7 @@
             "texture": "textures/ui/galhub/banner",
             "bindings": [
               {"binding_name":"#title_text"},
-              {"binding_type":"view","source_property_name":"(#title_text = 'Friends SMP · 主菜单')","target_property_name":"#visible"}
+              {"binding_type":"view","source_property_name":"(#title_text = 'Gal SMP · 主菜单')","target_property_name":"#visible"}
             ]
           }
         }

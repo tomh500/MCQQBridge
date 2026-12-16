@@ -2,6 +2,7 @@ package top.luotiany1.mcqq.crossplay;
 
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import org.bukkit.Bukkit;
 import org.bukkit.command.*;
 import org.bukkit.entity.Player;
@@ -13,6 +14,7 @@ import org.bukkit.plugin.Plugin;
 
 /** Server-owned prototypes. Does not alter the vanilla command or registry. */
 public final class GalItems implements Listener, TabExecutor {
+    private final Map<String, Predicate<Player>> access = new HashMap<>();
     private boolean creativeSync;
     void setCreativeSync(boolean enabled) { this.creativeSync = enabled; }
     private final Map<String, ItemStack> items = new TreeMap<>();
@@ -30,6 +32,12 @@ public final class GalItems implements Listener, TabExecutor {
     }
 
     public void register(Plugin owner, Map<String, ItemStack> prototypes, Function<ItemStack, String> modelId) {
+        register(owner, prototypes, modelId, player -> true);
+    }
+
+    public void register(Plugin owner, Map<String, ItemStack> prototypes,
+                         Function<ItemStack, String> modelId, Predicate<Player> permitted) {
+        Objects.requireNonNull(permitted);
         Objects.requireNonNull(modelId);
         String prefix = owner.getName().toLowerCase(Locale.ROOT) + ":";
         for (Map.Entry<String, ItemStack> entry : prototypes.entrySet()) {
@@ -43,6 +51,7 @@ public final class GalItems implements Listener, TabExecutor {
         prototypes.forEach((key, stack) -> {
             items.put(key, stack.clone());
             owners.put(key, owner);
+            access.put(key, permitted);
         });
         readers.put(owner, modelId);
     }
@@ -51,18 +60,24 @@ public final class GalItems implements Listener, TabExecutor {
     public void onDisable(PluginDisableEvent event) {
         Plugin owner = event.getPlugin();
         readers.remove(owner);
+        access.keySet().removeIf(id -> owners.get(id) == owner);
         items.keySet().removeIf(id -> owners.get(id) == owner);
         owners.values().removeIf(plugin -> plugin == owner);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void creative(InventoryCreativeEvent event) {
-        if (!creativeSync) return;
+
         ItemStack cursor = event.getCursor();
         if (cursor == null || !cursor.hasItemMeta()) return;
         for (Map.Entry<Plugin, Function<ItemStack, String>> reader : readers.entrySet()) {
             String key = reader.getValue().apply(cursor);
             if (key == null || owners.get(key) != reader.getKey()) continue;
+            if (!(event.getWhoClicked() instanceof Player) || !access.get(key).test((Player) event.getWhoClicked())) {
+                event.setCancelled(true);
+                return;
+            }
+            if (!creativeSync) return;
             ItemStack original = items.get(key);
             int count = cursor.getAmount();
             if (cursor.getType() != original.getType() || count < 1 || count > original.getMaxStackSize()) {
@@ -83,6 +98,11 @@ public final class GalItems implements Listener, TabExecutor {
         if (target == null) { sender.sendMessage("请指定在线玩家。"); return true; }
         ItemStack prototype = items.get(args[1]);
         if (prototype == null) { sender.sendMessage("未知服务器物品，请用 Tab 查看已注册 ID。"); return true; }
+        Predicate<Player> permitted = access.get(args[1]);
+        if (!permitted.test(target) || (sender instanceof Player && !permitted.test((Player)sender))) {
+            sender.sendMessage("该物品对你或目标玩家尚未开放。");
+            return true;
+        }
         int count;
         try { count = args.length == 3 ? Integer.parseInt(args[2]) : 1; }
         catch (NumberFormatException invalid) { return false; }
@@ -100,7 +120,7 @@ public final class GalItems implements Listener, TabExecutor {
         if (!sender.hasPermission("mastergal.give")) return Collections.emptyList();
         if (args.length == 1) return null;
         List<String> result = new ArrayList<>();
-        if (args.length == 2) for (String id : items.keySet()) if (id.startsWith(args[1])) result.add(id);
+        if (args.length == 2) for (String id : items.keySet()) if (id.startsWith(args[1]) && (!(sender instanceof Player) || access.get(id).test((Player)sender))) result.add(id);
         return result;
     }
 }

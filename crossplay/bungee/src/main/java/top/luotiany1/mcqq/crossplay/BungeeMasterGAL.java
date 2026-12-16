@@ -37,10 +37,19 @@ public final class BungeeMasterGAL extends Plugin implements Listener {
     private final Map<ProxiedPlayer, Server> galSessions = new ConcurrentHashMap<>();
     private final AtomicInteger sequence = new AtomicInteger();
     private FloodgateForms floodgateForms;
+    private PackSessions packs;
 
     @Override
     public void onEnable() {
         registerControlStatus(loadControlMaster());
+        getProxy().registerChannel(PackSessions.CHANNEL);
+        Path index=getDataFolder().toPath().resolve("pack-index.properties");
+        if(Files.isRegularFile(index)){
+            try {
+                packs=new PackSessions(index);
+                getLogger().info("Gal SMP resource pack routing ready");
+            } catch(Exception error){ throw new IllegalStateException("Invalid pack index",error); }
+        }
         try {
             floodgateForms = new FloodgateForms(FloodgateApi.class);
         } catch (ReflectiveOperationException | LinkageError failure) {
@@ -100,6 +109,7 @@ public final class BungeeMasterGAL extends Plugin implements Listener {
     public void onDisable() {
         getProxy().getScheduler().cancel(this);
         pending.clear();
+        getProxy().unregisterChannel(PackSessions.CHANNEL);
         galSessions.clear();
         getProxy().unregisterChannel(ProbeFrame.CLIENT_CHANNEL);
         getProxy().unregisterChannel(ProbeFrame.BACKEND_CHANNEL);
@@ -112,6 +122,12 @@ public final class BungeeMasterGAL extends Plugin implements Listener {
     @EventHandler
     public void onPluginMessage(PluginMessageEvent event) {
         String channel = event.getTag();
+        if(PackSessions.CHANNEL.equals(channel)){
+            boolean intercepted=event.isCancelled();
+            event.setCancelled(true);
+            if(!intercepted && packs!=null)packs.handle(event);
+            return;
+        }
         if (GalPacket.CLIENT_CHANNEL.equals(channel) || GalPacket.BACKEND_CHANNEL.equals(channel)) {
             boolean intercepted = event.isCancelled();
             event.setCancelled(true);
@@ -317,6 +333,7 @@ public final class BungeeMasterGAL extends Plugin implements Listener {
     @EventHandler
     public void onDisconnect(PlayerDisconnectEvent event) {
         ProxiedPlayer player = event.getPlayer();
+        if(packs!=null)packs.remove(player);
         galSessions.remove(player);
         pending.computeIfPresent(player.getUniqueId(), (uuid, probe) -> probe.player == player ? null : probe);
     }

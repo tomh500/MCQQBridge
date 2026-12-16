@@ -91,6 +91,13 @@ final class CatalogBlocks implements Listener {
         }
     }
 
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void protect(BlockBreakEvent event) {
+        if (idAt(event.getBlock()) != null && !event.getPlayer().hasPermission(SpaceAccess.USE)) {
+            event.setCancelled(true);
+        }
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBreak(BlockBreakEvent event) {
         Block block = event.getBlock();

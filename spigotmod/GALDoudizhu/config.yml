@@ -1,4 +1,1 @@
-bind: 127.0.0.1
-port: 25548
-pack-url: http://127.0.0.1:25548/ddz.zip
 tables: []

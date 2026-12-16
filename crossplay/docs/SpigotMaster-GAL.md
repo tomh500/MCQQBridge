@@ -169,3 +169,29 @@ gal.showMenu(player, menu, index -> {
 SpigotMaster 和 BungeeMaster 各自的 `config.yml` 支持 `master.enabled` 和 `master.port`。启用后，有 `mastergal.status` 权限的管理员可执行 `/mastergalstatus`，通过回环地址查询 C++ Master 的 `/readyz`。真实实例的端口以部署为准。代理控制台运行命令检查代理端，Bukkit 控制台运行命令检查游戏端。
 
 面向运营的下一步是在 C++ Master 保存按玩家 UUID 标识的处罚状态和变更记录。代理负责接入、在线路由和跨服状态，Bukkit 在各后端执行禁言等游戏内规则。全服禁言需要覆盖 Bukkit 聊天、代理频道以及启用的外部转发。处罚应在换服和重连后重新生效，解除、到期与执行结果均由控制服追踪。目前只接入就绪检查，尚未实现注册、处罚下发或聊天拦截。
+## 资源包工作台
+
+在 Gal SMP 开发区双击「资源包管理.bat」，也可运行 `python -X utf8 crossplay/tools/pack_studio.py`。需要 Python 3.10+ 和 Tk、LuoMaster 的 Release 构建，以及菜单、斗地主、饮水、星系与基础素材包。工作台按开发区目录结构查找这些文件，私有素材由部署者提供。
+
+1. 选择全部、经典或现代 Java，添加 ZIP。资源放入 assets/，授权说明可放入 licenses/。系统统一生成包元数据，忽略扩展自己的 pack.mcmeta 和 pack.png。
+2. 点击「检查并预览」。相同路径会显示冲突双方。选中扩展可调整投放范围、停用或移除。插件自动登记的包可停用，原文件保留。
+3. 点击「生成开发服清单」保存列表。代理启动时读取清单，更新后重启开发代理并重新连接。命令行可用 --preview 或 --build。
+4. 在配有发布助手的开发区，「发布到正式服」会先重新生成本地清单，再启动完整发布流程，包含其他待发布的受管插件。发布前检查变更和在线人数。
+
+### 插件登记与请求
+
+在 plugin.yml 声明依赖 SpigotMasterGAL。在开发服把 ZIP 存入当前插件的数据目录，再登记供工作台扫描。登记会执行文件复制，避免在玩家事件或循环任务里调用。正式服自行登记的文件不会回传开发区。
+
+```java
+SpigotMasterGAL master = (SpigotMasterGAL) getServer().getPluginManager().getPlugin("SpigotMasterGAL");
+// 捕获或抛出 IOException。范围值可选 all、classic、modern。
+master.registerResourcePack(this, new java.io.File(getDataFolder(), "items.zip"), "modern");
+// 需要时在主线程请求当前已发布的合并包。通常登录时已自动请求。
+master.requestResourcePack(player);
+```
+
+LuoMaster 在发布机校验两份 ZIP、内容和 SHA-1，输出索引。BungeeMasterGAL 按客户端协议分配，776 及以上接收现代包，连接内切服去重。SpigotMasterGAL 下发请求并回传状态。玩家可在模组菜单重试或执行 /galpack，冷却 10 秒。基岩版沿用 Geyser 的 mcpack 分发。保持子服原版资源包字段为空。
+
+### 菜单与测试权限
+
+普通玩家默认有 galhub.open、galhub.switch 和 mastergal.pack。大厅在 GALHub/config.yml 配置 lobby-no-hunger 为 true。饮水的 /thirst refill 需要 galthirst.refill。星系开发期仅向测试人员授予 shenggala.dimensions.use，直达、领取测试物品及矿区传送还需要 shenggala.dimensions.admin。不要向默认组授予这些测试权限。

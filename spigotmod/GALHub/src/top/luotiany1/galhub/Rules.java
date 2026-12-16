@@ -18,7 +18,12 @@ final class Rules {
     // Never interpolate user-provided text into resource paths.
     private static String icon(String label, String material) {
         if (label.equals("战斗模式") || label.startsWith("战斗模式 · ")) return "combat";
+        if (label.contains("滤网") || label.contains("净化")) return "filter";
+        if (label.contains("水壶") || label.equals("取水与容器")) return "canteen";
         switch (label) {
+            case "模组玩法": return "mods";
+            case "重新请求资源包": return "pack";
+            case "前往生存服": return "server";
             case "星系探索": return "orbit";
             case "航行终端": return "rocket";
             case "穿戴装备": return "helmet";

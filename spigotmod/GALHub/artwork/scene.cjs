@@ -50,12 +50,12 @@ names.forEach((f,i)=>{let data=read(f).replace('<svg ','<svg x="0" y="0" ');part
 const doc=(w,h,body)=>`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${defs}${body}</svg>`
 const sheet=doc(1152,980+Math.ceil(names.length/10)*100,Object.values(parts).map(([x,y,w,h,shape])=>`<g transform="translate(${x} ${y})">${shape}</g>`).join(''))
 write('sheet.svg',sheet)
-const controls=[['server','切换服务器'],['home','返回出生点'],['mail','我的邮箱'],['travel','传送与家'],['pet','狐狸伙伴'],['water','饮水状态'],['orbit','星系探索'],['settings','显示设置'],['close','关闭']]
+const controls=[['server','切换服务器'],['home','返回出生点'],['mail','我的邮箱'],['travel','传送与家'],['pet','狐狸伙伴'],['mods','模组玩法'],['combat','战斗模式 · 触屏'],['settings','显示设置'],['close','关闭']]
 const text=(x,y,size,str,color)=>`<text x="${x}" y="${y}" font-family="Microsoft YaHei" font-size="${size}" fill="${color}" text-anchor="middle">${str}</text>`
-const preview=doc(1152,678,panel+'<g transform="translate(6 6)">'+sky+'</g>'+text(576,67,36,'Friends SMP · 主菜单','#fff')+text(576,112,23,'选择服务或打开本服功能','#c5deef')+controls.map(([key,label],i)=>`<g transform="translate(${27+i%3*372} ${186+Math.floor(i/3)*151})">${card(i===2)}<g transform="translate(20 27) scale(.8)">${parts[key][4]}</g>${text(203,76,label.length>7?24:28,label,'#effaff')}</g>`).join(''))
+const preview=doc(1152,678,panel+'<g transform="translate(6 6)">'+sky+'</g>'+text(576,67,36,'Gal SMP · 主菜单','#fff')+text(576,112,23,'圣旮旯群组服 · 选择服务或玩法','#c5deef')+controls.map(([key,label],i)=>`<g transform="translate(${27+i%3*372} ${186+Math.floor(i/3)*151})">${card(i===2)}<g transform="translate(20 27) scale(.8)">${parts[key][4]}</g>${text(203,76,label.length>7?24:28,label,'#effaff')}</g>`).join(''))
 write('preview.svg',preview)
 write('layout.json',JSON.stringify(Object.fromEntries(Object.entries(parts).map(([k,v])=>[k,v.slice(0,4)])),null,2))
-write('design.html','<!doctype html><meta charset="utf-8"><title>Friends SMP</title><style>body{margin:5vw;background:#071225}svg{width:100%;height:auto}svg svg{width:96px;height:96px}</style>'+preview+sheet)
+write('design.html','<!doctype html><meta charset="utf-8"><title>Gal SMP</title><style>body{margin:5vw;background:#071225}svg{width:100%;height:auto}svg svg{width:96px;height:96px}</style>'+preview+sheet)
 ;(async()=>{
  const png=await sharp(Buffer.from(sheet)).png().toBuffer()
  write('sheet.png',png)

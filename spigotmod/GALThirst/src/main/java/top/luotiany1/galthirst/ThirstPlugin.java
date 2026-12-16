@@ -609,10 +609,31 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         showBar(player);
     }
 
+    public String hydrationStatus(Player player) {
+        Hydration state = read(player);
+        return "口渴值 " + state.thirst() + "/" + FULL + " · 解渴储备 " + state.reserve() + "/" + FULL;
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
             sender.sendMessage("请在游戏内使用 /thirst。");
+            return true;
+        }
+        if (args.length == 1 && args[0].equalsIgnoreCase("refill")) {
+            if (!player.hasPermission("galthirst.refill")) {
+                player.sendMessage("你没有补满水分的权限。");
+                return true;
+            }
+            write(player, new Hydration(FULL, FULL, 0));
+            publish(player);
+            showBar(player);
+            player.sendMessage("已补满水分和解渴储备。");
+            return true;
+        }
+        if (args.length == 1 && args[0].equalsIgnoreCase("recipes")) {
+            player.discoverRecipes(recipes);
+            player.sendMessage("已解锁饮水配方。可在配方书中查看。");
             return true;
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("items")) {
@@ -658,6 +679,6 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     }
 
     private boolean canClaim(Player player) {
-        return player.hasPermission("galthirst.test") || getConfig().getBoolean("testing.allow-item-claims");
+        return player.hasPermission("galthirst.test");
     }
 }

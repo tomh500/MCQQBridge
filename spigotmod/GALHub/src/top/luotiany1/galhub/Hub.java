@@ -23,6 +23,10 @@ public final class Hub extends JavaPlugin implements Listener {
         getServer().getMessenger().registerOutgoingPluginChannel(this,"BungeeCord");
         getServer().getPluginManager().registerEvents(this,this);
         getServer().getPluginManager().registerEvents(menus,this);
+        if (getConfig().getBoolean("lobby-no-hunger", false)) {
+            getServer().getPluginManager().registerEvents(new LobbyFood(),this);
+            for (Player player:Bukkit.getOnlinePlayers()) LobbyFood.fill(player);
+        }
     }
 
     @Override public void onDisable() {
@@ -91,7 +95,7 @@ public final class Hub extends JavaPlugin implements Listener {
     }
 
     private void home(Player p) {
-        Page page=new Page("Friends SMP · 主菜单","选择服务或打开本服功能");
+        Page page=new Page("Gal SMP · 主菜单","圣旮旯群组服 · 选择服务或玩法");
         if (p.hasPermission("galhub.switch")) page.add("切换服务器",COMPASS,()->servers(p));
         if (enabled("EssentialsSpawn") && p.hasPermission("essentials.spawn"))
             page.add("返回出生点",NETHER_STAR,()->run(p,"EssentialsSpawn","spawn"));
@@ -103,9 +107,7 @@ public final class Hub extends JavaPlugin implements Listener {
             page.add("每日小游戏",TNT,()->run(p,"Minigames","minigames:mg menu"));
         if (enabled("BedWars1058")) page.add("起床战争",IRON_SWORD,()->bedwars(p));
         if (enabled("NeteasePets")) page.add("狐狸伙伴",BONE,()->run(p,"NeteasePets","neteasepets:npets menu"));
-        if (enabled("GALThirst")) page.add("饮水状态",GLASS_BOTTLE,()->run(p,"GALThirst","galthirst:thirst"));
-        if (enabled("ShengGalaDimensions") && p.hasPermission("shenggala.dimensions.use"))
-            page.add("星系探索",NETHER_STAR,()->space(p));
+        page.add("模组玩法",CHEST,()->mods(p));
         if (touch(p)) page.add(combatLabel(p),DIAMOND_SWORD,()->combatPage(p));
         if (enabled("GALDevice") || enabled("GALKillFeed") || enabled("SpigotMasterGAL"))
             page.add("显示设置",PAPER,()->settings(p));
@@ -116,14 +118,72 @@ public final class Hub extends JavaPlugin implements Listener {
     void show(Player p,Page page) { menus.show(p,page); }
     void back(Player p) { home(p); }
 
+    private boolean spaceAllowed(Player p) {
+        return enabled("ShengGalaDimensions") && p.hasPermission("shenggala.dimensions.use");
+    }
+
+    private void mods(Player p) {
+        Page page=new Page("模组玩法","圣旮旯群组服 · 选择玩法或查看说明");
+        if (enabled("GALThirst")) page.add("饮水生存",GLASS_BOTTLE,()->water(p));
+        if (spaceAllowed(p)) page.add("星系探索",NETHER_STAR,()->space(p));
+        if (enabled("NeteasePets")) page.add("狐狸伙伴",BONE,()->run(p,"NeteasePets","neteasepets:npets menu"));
+        if (enabled("Minigames") && p.hasPermission("minigames.play"))
+            page.add("每日小游戏",TNT,()->run(p,"Minigames","minigames:mg menu"));
+        if (!enabled("GALThirst") && p.hasPermission("galhub.switch"))
+            page.add("前往生存服",COMPASS,()->connect(p,"survival"));
+        if (enabled("SpigotMasterGAL") && p.hasPermission("mastergal.pack"))
+            page.add("重新请求资源包",CHEST,()->run(p,"SpigotMasterGAL","spigotmastergal:galpack"));
+        show(p,page.back(()->home(p)));
+    }
+
+    private void water(Player p) {
+        Plugin thirst=Bukkit.getPluginManager().getPlugin("GALThirst");
+        if (thirst==null || !thirst.isEnabled()) { mods(p); return; }
+        String hint="查看口渴值、制作方法和净水流程";
+        try { hint=(String)thirst.getClass().getMethod("hydrationStatus",Player.class).invoke(thirst,p); }
+        catch (ReflectiveOperationException ignored) {}
+        Page page=new Page("饮水生存",hint);
+        page.add("饮水状态",GLASS_BOTTLE,()->run(p,"GALThirst","galthirst:thirst"));
+        page.add("取水与容器",GLASS_BOTTLE,()->guide(p,false));
+        page.add("过滤与净化",PAPER,()->guide(p,true));
+        page.add("解锁配方",BOOK,()->run(p,"GALThirst","galthirst:thirst recipes"));
+        if (p.hasPermission("galthirst.refill")) page.add("补满水分",GLASS_BOTTLE,()->{
+            if (p.hasPermission("galthirst.refill")) run(p,"GALThirst","galthirst:thirst refill");
+            water(p);
+        });
+        show(p,page.back(()->mods(p)));
+    }
+
+    private void guide(Player p,boolean filters) {
+        Page page=new Page(filters?"过滤与净化":"取水与容器",filters?"主手持水，副手持滤网，潜行右击过滤":"手持容器右击水源，水质受环境影响");
+        if (filters) {
+            page.add("普通滤网 · 水质 +1",PAPER,()->tip(p,"普通滤网","四根木棍围住线，可过滤四次",true));
+            page.add("木炭滤网 · 水质 +2",PAPER,()->tip(p,"木炭滤网","四根木棍围住木炭，可过滤四次",true));
+            page.add("修复脏滤网",PAPER,()->tip(p,"修复滤网","将脏滤网与线合成普通滤网",true));
+            page.add("煮沸瓶装水",GLASS_BOTTLE,()->tip(p,"煮沸瓶装水","用熔炉或营火净化未达最高水质的水瓶",true));
+        } else {
+            page.add("玻璃瓶",GLASS_BOTTLE,()->tip(p,"玻璃瓶","三块玻璃摆成 V 形，可取水和酿造",false));
+            page.add("木杯",GLASS_BOTTLE,()->tip(p,"木杯","五块木板摆成 U 形，可反复取水",false));
+            page.add("水壶 · 五份",GLASS_BOTTLE,()->tip(p,"水壶","三张皮革摆成 V 形，每份补充三点",false));
+            page.add("陶碗",GLASS_BOTTLE,()->tip(p,"陶碗","合成三个黏土球制成生陶碗，再烧制",false));
+        }
+        show(p,page.back(()->water(p)));
+    }
+
+    private void tip(Player p,String title,String text,boolean filters) {
+        show(p,new Page(title,text).add("解锁配方",BOOK,()->run(p,"GALThirst","galthirst:thirst recipes"))
+            .back(()->guide(p,filters)));
+    }
+
     private void space(Player p) {
+        if (!spaceAllowed(p)) { mods(p); return; }
         Page page=new Page("星系探索","进入航行终端，检查装备或解锁配方");
         String plugin="ShengGalaDimensions";
         page.add("航行终端",NETHER_STAR,()->run(p,plugin,"shenggaladimensions:space"));
         page.add("穿戴装备",IRON_CHESTPLATE,()->run(p,plugin,"shenggaladimensions:space gear"));
         page.add("检查氧气",GLASS_BOTTLE,()->run(p,plugin,"shenggaladimensions:space oxygen"));
         page.add("解锁配方",BOOK,()->run(p,plugin,"shenggaladimensions:space guide"));
-        page.add("返回主菜单",ARROW,()->home(p));
+        page.back(()->mods(p));
         show(p,page);
     }
 
@@ -185,6 +245,7 @@ public final class Hub extends JavaPlugin implements Listener {
     private void settings(Player p) {
         Page page=new Page("显示设置","菜单偏好仅影响提供原生备选界面的功能");
         if (enabled("SpigotMasterGAL")) {
+            if (p.hasPermission("mastergal.pack")) page.add("重新请求资源包",CHEST,()->run(p,"SpigotMasterGAL","spigotmastergal:galpack"));
             page.add("自动选菜单",COMPASS,()->run(p,"SpigotMasterGAL","spigotmastergal:galmenu auto"))
                 .add("原生菜单",CHEST,()->run(p,"SpigotMasterGAL","spigotmastergal:galmenu native"));
         }

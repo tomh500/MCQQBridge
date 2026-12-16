@@ -2,7 +2,7 @@ $ErrorActionPreference='Stop'
 Push-Location $PSScriptRoot
 try {
     $server='../../../../server/survival'
-    $cp="$server/bundler/libraries/spigot-api-26.2-R0.1-SNAPSHOT.jar;$server/bundler/libraries/*;$server/plugins/SpigotMasterGAL-0.4.7.jar"
+    $cp="$server/bundler/libraries/spigot-api-26.2-R0.1-SNAPSHOT.jar;$server/bundler/libraries/*;$server/plugins/SpigotMasterGAL-0.4.8.jar"
     foreach ($name in 'LuoTP','LuoProtect','ShowGPlugin') {
         $out=New-Item -Type Directory -Force "build/$name"
         $files=@((Get-ChildItem "$name/src" -Recurse -Filter '*.java').FullName)

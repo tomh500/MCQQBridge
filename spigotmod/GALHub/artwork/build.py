@@ -26,6 +26,10 @@ icons={
 'device':('我的设备',0,'M23 11H41Q45 11 45 15V49Q45 53 41 53H23Q19 53 19 49V15Q19 11 23 11Z M29 17H35 M30 46H34','M23 23H41V40H23Z'),
 'combat':('战斗模式',5,'M32 11 49 17V30Q49 43 32 53Q15 43 15 30V17Z M32 12V51 M23 26 32 35 41 26','M32 11 49 17V30Q49 43 32 53Z'),
 'chat':('击杀广播',3,'M13 16H51V43H31L20 51V43H13Z M22 27H42 M22 34H35',''),
+'mods':('模组玩法',2,'M12 20 32 10 52 20V44L32 54 12 44Z M12 20 32 30 52 20 M32 30V54 M22 15 42 25V34','M12 20 32 30V54L12 44Z'),
+'filter':('过滤与净化',0,'M11 15H53L37 34V46L27 52V34Z M19 24H45','M19 24H45L37 34H27Z'),
+'canteen':('取水与容器',1,'M26 11H38V19Q47 22 48 32V46Q48 53 40 53H24Q16 53 16 46V32Q17 22 26 19Z M24 11H40 M17 33Q24 28 32 33T47 33','M17 33Q24 28 32 33T47 33V45Q47 52 40 52H24Q17 52 17 45Z'),
+'pack':('资源包',3,'M12 34V48H52V34 M32 10V38 M20 26 32 38 44 26 M42 42H46','M20 26 32 38 44 26Z'),
 'orbit':('星系探索',2,'M16 32A16 16 0 1 0 48 32A16 16 0 1 0 16 32 M17 28C-13 56 35 41 51 25Q63 13 44 19 M41 13V7 M38 10H44','M20 42Q35 40 48 27Q51 49 28 48Z'),
 'rocket':('航行终端',1,'M21 36Q30 13 52 12Q51 34 28 43Z M24 29 17 29 10 37 21 36 M35 40 35 47 27 54 28 43 M34 25A5 5 0 1 0 44 25A5 5 0 1 0 34 25 M18 41 11 48 M23 46 17 52','M21 36 24 29 35 40 28 43Z'),
 'helmet':('穿戴装备',0,'M13 34V29A19 19 0 0 1 51 29V34Q51 46 42 48H22Q13 46 13 34Z M18 31Q18 22 26 22H38Q46 22 46 31V34Q46 40 38 40H26Q18 40 18 34Z M24 30 28 27 M22 49V53H42V49 M12 28H9V38H13 M52 28H55V38H51','M18 31Q18 22 26 22H38Q46 22 46 31V34Q46 40 38 40H26Q18 40 18 34Z'),
@@ -48,15 +52,15 @@ def build():
   data=svg(key)
   (out/(key+'.svg')).write_text(data,encoding='utf8')
 
- html='''<!doctype html><html lang="zh"><meta charset="utf-8"><title>Friends SMP · 图标</title><style>body{background:#091628;color:#f2f7ff;font:16px system-ui;margin:8vw}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}button{display:flex;align-items:center;gap:16px;background:#1a3050;color:inherit;border:1px solid #355373;border-radius:10px;padding:15px;font:inherit}button:hover,button:focus{border-color:#56e0c4;background:#18434c}svg{width:42px;height:42px}h1{font-weight:600}</style><h1>Friends SMP · 菜单图标</h1><main>'''
+ html='''<!doctype html><html lang="zh"><meta charset="utf-8"><title>Gal SMP · 图标</title><style>body{background:#091628;color:#f2f7ff;font:16px system-ui;margin:8vw}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}button{display:flex;align-items:center;gap:16px;background:#1a3050;color:inherit;border:1px solid #355373;border-radius:10px;padding:15px;font:inherit}button:hover,button:focus{border-color:#56e0c4;background:#18434c}svg{width:42px;height:42px}h1{font-weight:600}</style><h1>Gal SMP · 菜单图标</h1><main>'''
  (out/'index.html').write_text(html+''.join(f'<button>{svg(k)}{v[0]}</button>' for k,v in icons.items())+'</main></html>',encoding='utf8')
  subprocess.run(['node',str(root/'scene.cjs')],check=True)
  for edition in ['java','bedrock']:
   with ZipFile(out/('GALHub-'+edition+('.zip' if edition=='java' else '.mcpack')),'w',ZIP_DEFLATED) as z:
    if edition=='java':
-    z.writestr('pack.mcmeta',json.dumps({'pack':{'pack_format':3,'min_format':[3,0],'max_format':[97,1],'supported_formats':[3,97],'description':'Friends SMP · GALHub'}}))
+    z.writestr('pack.mcmeta',json.dumps({'pack':{'pack_format':3,'min_format':[3,0],'max_format':[97,1],'supported_formats':[3,97],'description':'Gal SMP · GALHub'}}))
    else:
-    z.writestr('manifest.json',json.dumps({'format_version':2,'header':{'name':'Friends SMP · GALHub','description':'Menu artwork','uuid':'6197e1a7-fb35-466d-a5dd-d32ff9ea7700','version':[0,1,4],'min_engine_version':[1,21,0]},'modules':[{'type':'resources','uuid':'f3c9b258-46a3-4430-aa73-f0534afccaf7','version':[0,1,4]}]}))
+    z.writestr('manifest.json',json.dumps({'format_version':2,'header':{'name':'Gal SMP · GALHub','description':'Menu artwork','uuid':'6197e1a7-fb35-466d-a5dd-d32ff9ea7700','version':[0,1,5],'min_engine_version':[1,21,0]},'modules':[{'type':'resources','uuid':'f3c9b258-46a3-4430-aa73-f0534afccaf7','version':[0,1,5]}]}))
    for key in [*icons,'panel','card','hover','banner']:
     z.write(out/(key+'.png'),('assets/minecraft/' if edition=='java' else '')+'textures/ui/galhub/'+key+'.png')
 if __name__=='__main__':build()

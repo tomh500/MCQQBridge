@@ -6,6 +6,7 @@ $ErrorActionPreference = 'Stop'
 $classpath = @(
     (Resolve-Path -LiteralPath $SpigotJar).Path
     (Resolve-Path -LiteralPath $MasterJar).Path
+    (Join-Path (Split-Path (Resolve-Path -LiteralPath $SpigotJar).Path) "*")
 ) -join [IO.Path]::PathSeparator
 $build = (New-Item -ItemType Directory -Path "$PSScriptRoot/build" -Force).FullName
 $classes = (New-Item -ItemType Directory -Path (Join-Path $build ([Guid]::NewGuid().ToString()))).FullName
