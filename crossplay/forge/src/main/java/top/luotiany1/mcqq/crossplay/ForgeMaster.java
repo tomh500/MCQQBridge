@@ -10,7 +10,7 @@ import net.minecraftforge.fml.common.event.FMLInitializationEvent;
         acceptedMinecraftVersions = "[1.8],[1.8.8],[1.8.9],[1.12.2]", clientSideOnly = true, acceptableRemoteVersions = "*")
 public final class ForgeMaster {
     public static final String MOD_ID = "forgemaster";
-    public static final String VERSION = "0.3.8";
+    public static final String VERSION = "0.3.9";
 
     public ForgeMaster() {
         if (Adapter.MODERN) {

@@ -4,10 +4,10 @@ plugins {
 }
 
 group = 'top.luotiany1'
-version = '0.1.4'
+version = '0.1.5'
 
 def target = providers.gradleProperty('minecraftTarget').orElse('26.3').get()
-def targets = ['26.2': '26.2.0.93', '26.3': '26.3.0.101']
+def targets = ['26.2': '26.2.0.93', '26.3': '26.3.0.101', '26.4': '26.4.0.34-beta']
 if (!targets.containsKey(target)) {
     throw new GradleException("Unsupported Minecraft target: ${target}")
 }
@@ -15,11 +15,15 @@ layout.buildDirectory.set(layout.projectDirectory.dir("build/${target}"))
 base.archivesName = 'NeoForgeMaster'
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 sourceSets.main.java.srcDir '../common/src/main/java'
+sourceSets.main.java.srcDir '../client-sdk/compat/src/main/java'
 sourceSets.main.java.srcDir '../client-sdk/modern/src/main/java'
+sourceSets.main.java.srcDir(target == '26.4' ? 'src/264/java' : 'src/262/java')
 
 def viewerApi = providers.gradleProperty('viewerApiDir').getOrElse('../../../_cache/crossplay-api')
+// REI has no 26.4 release yet; retain its optional integration against the 26.3 API.
+def reiTarget = target == '26.4' ? '26.3' : target
 dependencies {
-    compileOnly files("$viewerApi/rei-neoforge-${target}.jar", "$viewerApi/jei-neoforge-${target}.jar")
+    compileOnly files("$viewerApi/rei-neoforge-${reiTarget}.jar", "$viewerApi/jei-neoforge-${target}.jar")
 }
 
 neoForge {

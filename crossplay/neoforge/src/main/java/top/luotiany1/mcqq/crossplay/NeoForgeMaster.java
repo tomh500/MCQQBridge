@@ -14,8 +14,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.client.gui.screens.Screen;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.FriendlyByteBuf;
@@ -61,8 +59,14 @@ public final class NeoForgeMaster {
                         .map(mod -> mod.getModInfo().getVersion().toString()).orElse("unknown")
                     + "|" + top.luotiany1.mcqq.clientsdk.ClientContent.viewers()).getBytes(StandardCharsets.US_ASCII)
                 : null);
-        modBus.addListener((RegisterGuiLayersEvent event) -> event.registerAbove(VanillaGuiLayers.FOOD_LEVEL,
-                Identifier.parse("mastergal:server_status_rows"), (graphics, delta) -> content.render(graphics)));
+        try {
+            String hud = SharedConstants.getCurrentVersion().id().equals("26.4") ? "NeoForgeHud264" : "NeoForgeHud262";
+            Class.forName("top.luotiany1.mcqq.crossplay." + hud)
+                    .getMethod("install", IEventBus.class, Consumer.class).invoke(null, modBus,
+                            (Consumer<GuiGraphicsExtractor>) content::render);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Cannot register MasterGAL HUD", failure);
+        }
         GAL.onRequest("mastergal:menu_render_version", (client, bytes) -> bytes.length == 0 ? new byte[] {2} : null);
         GAL.onEvent("mastergal:menu_open", (client, bytes) -> {
             GalMenu.Frame frame = GalMenu.decode(bytes);
@@ -170,7 +174,7 @@ public final class NeoForgeMaster {
         }
     }
 
-    private final class MenuScreen extends Screen {
+    private final class MenuScreen extends GalScreen {
         private final Minecraft client;
         private final int id;
         private final GalMenu menu;
@@ -212,7 +216,7 @@ public final class NeoForgeMaster {
         }
 
         @Override
-        public void extractRenderState(GuiGraphicsExtractor g, int x, int y, float delta) {
+        public void drawContents(GuiGraphicsExtractor g, int x, int y, float delta) {
             int left = layout.left(), top = layout.top();
             int right = left + layout.width(), bottom = top + layout.height();
             g.fill(0, 0, width, height, 0x76051020);
@@ -235,7 +239,7 @@ public final class NeoForgeMaster {
                 full.addAll(hints);
                 g.setTooltipForNextFrame(full, x, y);
             }
-            super.extractRenderState(g, x, y, delta);
+            super.drawContents(g, x, y, delta);
         }
 
         @Override

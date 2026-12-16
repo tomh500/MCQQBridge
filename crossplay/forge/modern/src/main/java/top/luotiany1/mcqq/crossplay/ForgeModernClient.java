@@ -34,7 +34,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * TODO Maintain this transport against Forge 26.2 and the latest official release.
+ * Maintain this transport against Forge 26.2, 26.3 and 26.4.
  * TODO Add narrower adapters for older Forge networking and runtime mappings before listing those versions.
  * TODO Evaluate a separate NeoForge adapter with its configuration/play payload registration.
  */
@@ -87,7 +87,7 @@ final class ForgeModernClient implements ForgeClient {
         observeRegistration();
         // CONTENT_26: excluded from the generated mapped 1.21 client.
         String mc = SharedConstants.getCurrentVersion().id();
-        if ("26.2".equals(mc) || "26.3".equals(mc)) ForgeContent.install(this);
+        if ("26.2".equals(mc) || "26.3".equals(mc) || "26.4".equals(mc)) ForgeContent.install(this);
         // END_CONTENT_26
 
         gal.onRequest("mastergal:client_info", (client, payload) ->
@@ -356,7 +356,7 @@ final class ForgeModernClient implements ForgeClient {
         }
     }
 
-    private final class MenuScreen extends Screen {
+    private final class MenuScreen extends GalScreen {
         private final Minecraft client;
         private final int id;
         private final GalMenu menu;
@@ -428,8 +428,8 @@ final class ForgeModernClient implements ForgeClient {
         }
 
         @Override
-        public void extractRenderState(GuiGraphicsExtractor graphics, int x, int y, float delta) {
-            super.extractRenderState(graphics, x, y, delta);
+        public void drawContents(GuiGraphicsExtractor graphics, int x, int y, float delta) {
+            super.drawContents(graphics, x, y, delta);
             int l = grid.left, t = grid.top, r = l + grid.inner, b = t + grid.height;
             graphics.fill(l - 11, t - 9, r + 11, b + 13, 0x62040B18);
             graphics.fill(l - 9, t - 9, r + 9, b + 9, 0xFF294660);
@@ -451,7 +451,7 @@ final class ForgeModernClient implements ForgeClient {
             for (int i = 0; i < controls.size(); i++) {
                 Button button = controls.get(i);
                 int bx = grid.x(i), by = grid.y(i), bw = grid.tileWidth, bh = grid.tileHeight;
-                boolean highlighted = button.isMouseOver(x, y) || button.isFocused();
+                boolean highlighted = (x >= button.getX() && x < button.getX() + button.getWidth() && y >= button.getY() && y < button.getY() + button.getHeight()) || button.isFocused();
                 graphics.fill(bx, by, bx + bw, by + bh, highlighted ? 0xFF56E0C4 : 0xFF304D69);
                 graphics.fill(bx + 1, by + 1, bx + bw - 1, by + bh - 1, highlighted ? 0xFF185160 : 0xFF192F4C);
                 image(graphics,highlighted?hover:card,bx,by,bw,bh);

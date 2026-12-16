@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -124,7 +123,7 @@ final class ServerContent {
         return 1;
     }
 
-    private final class Browser extends Screen {
+    private final class Browser extends GalScreen {
         int page;
         Browser() { super(Component.literal("服务器物品与配方")); }
         private int perPage() { return Math.max(1, (height - 68) / 23); }
@@ -143,8 +142,8 @@ final class ServerContent {
             super.removed();
         }
         @Override public boolean isPauseScreen() { return false; }
-        @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
-            super.extractRenderState(g, mx, my, delta);
+        @Override public void drawContents(GuiGraphicsExtractor g, int mx, int my, float delta) {
+            super.drawContents(g, mx, my, delta);
             page = Math.min(page, lastPage());
             g.centeredText(font, title, width / 2, 12, 0xFFFFFFFF);
             g.centeredText(font, (page + 1) + "/" + (lastPage() + 1), width / 2, height - 20, 0xFFFFFFFF);
@@ -212,7 +211,11 @@ final class ServerContent {
 
         static java.lang.invoke.MethodHandle resolve() {
             try {
-                java.lang.reflect.Field field = RenderPipelines.class.getField("GUI_TEXTURED");
+                java.lang.reflect.Field field;
+                try { field = Class.forName("net.minecraft.client.renderer.RenderPipelines").getField("GUI_TEXTURED"); }
+                catch (ClassNotFoundException | NoSuchFieldException newer) {
+                    field = Class.forName("net.minecraft.client.gui.GuiPipeline").getField("TEXTURED");
+                }
                 java.lang.reflect.Method method = GuiGraphicsExtractor.class.getMethod("blitSprite",
                         field.getType(), Identifier.class, int.class, int.class, int.class, int.class);
                 return java.lang.invoke.MethodHandles.insertArguments(

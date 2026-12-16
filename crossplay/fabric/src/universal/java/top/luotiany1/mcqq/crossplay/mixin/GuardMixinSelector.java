@@ -16,6 +16,7 @@ public final class GuardMixinSelector implements IMixinConfigPlugin {
         return switch (game) {
             case "26.2" -> List.of("GuardHand262Mixin");
             case "26.3" -> List.of("GuardHand263Mixin");
+            case "26.4" -> List.of("GuardHand264Mixin");
             default -> List.of();
         };
     }

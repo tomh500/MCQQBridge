@@ -164,7 +164,7 @@ gal.showMenu(player, menu, index -> {
 
 使用 JDK 25 构建。服务端构建脚本的 `-JavaRelease 8` 生成 Java 8 字节码，`-JavaRelease 25` 生成带 `-java25` 文件名的 Java 25 字节码。每个 Bukkit 或 Bungee 进程只安装其中一份，并使用该核心要求的 Java。Java 字节码兼容范围与游戏协议覆盖范围需要分别验证。
 
-`python crossplay/fabric/build-universal.py --gradle <Gradle 9.8 可执行路径> --sdk-adapter <Fabric 26.3 通用 SDK 适配器 JAR>` 生成一份 Fabric JAR。启动时选取当前游戏的适配器。Fabric Loader 和适配游戏版本的 Fabric API 由客户端提供。26.4 正式版的声明暂复用 26.4-rc-1 的适配，正式客户端发布后仍需验证。26.2 与 26.3 的专用 JAR 可用 Gradle 的 `-PminecraftTarget` 各自构建。
+`python crossplay/fabric/build-universal.py --gradle <Gradle 9.8 可执行路径> --sdk-adapter <26.2 SDK JAR> <26.3 SDK JAR> <26.4 SDK JAR>` 生成一份 Fabric JAR。启动时选取当前游戏的适配器。Fabric Loader 和适配游戏版本的 Fabric API 由客户端提供。26.4 正式版使用正式依赖构建的独立适配器。26.2、26.3、26.4 的专用 JAR 可用 Gradle 的 `-PminecraftTarget` 各自构建。
 
 SpigotMaster 和 BungeeMaster 各自的 `config.yml` 支持 `master.enabled` 和 `master.port`。启用后，有 `mastergal.status` 权限的管理员可执行 `/mastergalstatus`，通过回环地址查询 C++ Master 的 `/readyz`。真实实例的端口以部署为准。代理控制台运行命令检查代理端，Bukkit 控制台运行命令检查游戏端。
 

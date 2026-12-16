@@ -20,48 +20,43 @@ public final class FabricBundleProbe {
     public static void main(String[] args) throws Exception {
         Path masterPath = Path.of(args[0]);
         byte[] masterMeta;
-        byte[] childMeta = null;
-        byte[] otherMeta = null;
+        var metadata = new java.util.LinkedHashMap<String, byte[]>();
         byte[] index;
         try (var jar = new ZipFile(masterPath.toFile())) {
             masterMeta = jar.getInputStream(jar.getEntry("fabric.mod.json")).readAllBytes();
             index = jar.getInputStream(jar.getEntry("mastergal-clients.properties")).readAllBytes();
-            try (var input = new ZipInputStream(jar.getInputStream(jar.getEntry("META-INF/jars/mastergal-client-sdk-fabric-26.2.jar")))) {
-                for (var entry = input.getNextEntry(); entry != null; entry = input.getNextEntry()) {
-                    if (entry.getName().equals("fabric.mod.json")) otherMeta = input.readAllBytes();
-                }
-            }
-            var nested = jar.getEntry("META-INF/jars/mastergal-client-sdk-fabric-26.3.jar");
-            try (var input = new ZipInputStream(jar.getInputStream(nested))) {
-                for (var entry = input.getNextEntry(); entry != null; entry = input.getNextEntry()) {
-                    if (entry.getName().equals("fabric.mod.json")) {
-                        childMeta = input.readAllBytes();
-                        break;
+            for (String game : List.of("26.2", "26.3", "26.4")) {
+                try (var input = new ZipInputStream(jar.getInputStream(jar.getEntry("META-INF/jars/mastergal-client-sdk-fabric-" + game + ".jar")))) {
+                    for (var entry = input.getNextEntry(); entry != null; entry = input.getNextEntry()) {
+                        if (entry.getName().equals("fabric.mod.json")) metadata.put(game, input.readAllBytes());
                     }
                 }
             }
         }
-        if (childMeta == null) throw new AssertionError("Missing content metadata");
+        if (metadata.size() != 3) throw new AssertionError("Missing content metadata");
         var versions = new java.util.Properties();
         versions.load(new ByteArrayInputStream(index));
+        if (!versions.containsKey("26.4") || versions.getProperty("26.4").equals(versions.getProperty("26.4-rc-1")))
+            throw new AssertionError("26.4 must select its release adapter");
         for (String version : versions.stringPropertyNames()) {
-            var child = nested("META-INF/jars/mastergal-client-sdk-fabric-26.3.jar", 0,
-                    parse(childMeta, "nested.jar"), false, new ArrayList<>());
-            var other = nested("META-INF/jars/mastergal-client-sdk-fabric-26.2.jar", 1,
-                    parse(otherMeta, "other.jar"), false, new ArrayList<>());
-            var root = plain(List.of(masterPath), parse(masterMeta, masterPath.toString()), false, new ArrayList<>(List.of(child, other)));
-            call("addParent", new Class<?>[]{ModCandidateImpl.class}, child, root);
-            call("addParent", new Class<?>[]{ModCandidateImpl.class}, other, root);
-            var candidates = new ArrayList<>(List.of(root, child, other, stub("minecraft", version),
+            var children = new ArrayList<ModCandidateImpl>();
+            for (var item : metadata.entrySet()) children.add(nested("META-INF/jars/mastergal-client-sdk-fabric-" + item.getKey() + ".jar",
+                    children.size(), parse(item.getValue(), item.getKey()), false, new ArrayList<>()));
+            var root = plain(List.of(masterPath), parse(masterMeta, masterPath.toString()), false, children);
+            for (var child : children) call("addParent", new Class<?>[]{ModCandidateImpl.class}, child, root);
+            var candidates = new ArrayList<>(List.of(root, stub("minecraft", version),
                     stub("java", "25"), stub("fabricloader", "0.20.1"), stub("fabric-api", "1.0.0"),
                     stub("fabric-networking-api-v1", "7.0.0"), stub("fabric-command-api-v2", "3.2.0"),
                     stub("fabric-lifecycle-events-v1", "5.0.0")));
+            candidates.addAll(children);
             var resolved = ModResolver.resolve(candidates, EnvType.CLIENT, new java.util.HashMap<>());
-            boolean active = resolved.stream().anyMatch(mod -> mod.getId().equals("mastergal_clientsdk_fabric"));
-            boolean older = resolved.stream().anyMatch(mod -> mod.getId().equals("mastergal_clientsdk_fabric_262"));
-            if (older != version.equals("26.2") || active != version.equals("26.3")) throw new AssertionError("Incorrect nested mod activation for " + version);
+            for (var game : metadata.keySet()) {
+                String id = "mastergal_clientsdk_fabric" + (game.equals("26.3") ? "" : "_" + game.replace(".", ""));
+                boolean active = resolved.stream().anyMatch(mod -> mod.getId().equals(id));
+                if (active != version.equals(game)) throw new AssertionError("Incorrect nested mod activation for " + version + ": " + id);
+            }
         }
-        System.out.println("PASS Fabric Loader resolves all " + versions.size() + " aliases; bundled content loads only on compatible 26.2/26.3");
+        System.out.println("PASS Fabric Loader resolves all " + versions.size() + " aliases; bundled content loads only on compatible 26.2/26.3/26.4");
     }
 
     private static ModCandidateImpl stub(String id, String version) throws Exception {

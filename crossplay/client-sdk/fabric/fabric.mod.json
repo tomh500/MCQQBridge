@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "mastergal_clientsdk_fabric",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "name": "MasterGAL Fabric Client SDK Adapter",
   "environment": "client",
   "entrypoints": {

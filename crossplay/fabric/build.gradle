@@ -5,7 +5,7 @@ def versions = new groovy.json.JsonSlurper().parse(file('versions.json'))
 if (!versions.containsKey(target)) {
     throw new GradleException("Unsupported Minecraft target: ${target}")
 }
-// Support policy: prioritize the deployed Minecraft release (26.2) and Mojang's latest stable.
+// Priority maintenance and acceptance targets: Minecraft 26.2, 26.3 and 26.4.
 // The current 26.x line receives features. Older adapters only receive compatibility fixes.
 // Java 17 targets use a separate raw-channel implementation with the same GAL wire protocol.
 def legacy = target.startsWith('1.')
@@ -15,13 +15,13 @@ def drawsOwnBackground = pre121 || (legacy && (target == '1.21' || target.tokeni
 apply plugin: legacy ? 'net.fabricmc.fabric-loom-remap' : 'net.fabricmc.fabric-loom'
 
 def adapter = providers.gradleProperty('adapterClass').orElse('FabricMasterGAL').get()
-def swordGuard = target in ['26.2', '26.3']
+def swordGuard = target in ['26.2', '26.3', '26.4']
 def javaVersion = rawChannels ? 17 : legacy ? 21 : 25
 def loaderVersion = target.startsWith('26.4') ? '0.20.0' : '0.19.5'
 def loaderTarget = target.replaceFirst(/-(rc|pre)-(\d+)$/, '$1.$2')
 layout.buildDirectory.set(layout.projectDirectory.dir("build/${target}"))
 group = 'top.luotiany1'
-version = "0.4.9+${target}"
+version = "0.4.10+${target}"
 base { archivesName = adapter == 'FabricMasterGAL' ? 'FabricMasterGAL' : 'FabricMasterGAL-adapter' }
 repositories { mavenCentral() }
 

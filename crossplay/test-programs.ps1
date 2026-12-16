@@ -2,9 +2,9 @@ param(
     [Parameter(Mandatory)][string]$SpigotJar,
     [string]$MasterJar = "$PSScriptRoot/build/SpigotMasterGAL-0.4.6-java25.jar",
     [string]$DimensionsJar = "$PSScriptRoot/../spigotmod/build/ShengGalaDimensions-0.2.9.jar",
-    [string]$FabricJar = "$PSScriptRoot/fabric/build/libs/FabricMasterGAL-0.4.8-universal.jar",
-    [string]$ForgeJar = "$PSScriptRoot/forge/build/libs/ForgeMaster-0.3.6-universal.jar",
-    [string]$NeoForgeJar = "$PSScriptRoot/neoforge/build/universal/NeoForgeMaster-0.1.3-universal.jar"
+    [string]$FabricJar = "$PSScriptRoot/fabric/build/libs/FabricMasterGAL-0.4.10-universal.jar",
+    [string]$ForgeJar = "$PSScriptRoot/forge/build/libs/ForgeMaster-0.3.9-universal.jar",
+    [string]$NeoForgeJar = "$PSScriptRoot/neoforge/build/universal/NeoForgeMaster-0.1.5-universal.jar"
 )
 # JDK 25. Exercise packaged clients with fake Bukkit players, no network or live server.
 $ErrorActionPreference = 'Stop'
@@ -19,7 +19,7 @@ $base = @($MasterJar, $DimensionsJar, $SpigotJar) -join $separator
 $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $FabricJar).Path)
 $clients = [ordered]@{}
 try {
-    foreach ($target in '26.2', '26.3') {
+    foreach ($target in '26.2', '26.3', '26.4') {
         $name = "mastergal-client-sdk-fabric-$target.jar"
         $entry = $archive.GetEntry("META-INF/jars/$name")
         if (!$entry) { throw "Missing embedded SDK for $target" }

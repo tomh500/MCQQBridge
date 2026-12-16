@@ -39,9 +39,11 @@ final class MenuButton extends Button {
         lines = wrapped.subList(0, Math.min(cap, wrapped.size()));
     }
 
-    @Override protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+    protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) { draw(g); }
+    protected void extractContents(GuiGraphicsExtractor g) { draw(g); }
+    private void draw(GuiGraphicsExtractor g) {
         int x = getX(), y = getY(), w = getWidth(), h = getHeight();
-        boolean selected = isHoveredOrFocused();
+        boolean selected = isHovered() || isFocused();
         g.fill(x, y, x + w, y + h, selected ? 0xFF56E0C4 : 0xFF324B69);
         g.fill(x + 1, y + 1, x + w - 1, y + h - 1, selected ? 0xFF194B56 : 0xFF1C3351);
         Identifier face=selected?hover:card;

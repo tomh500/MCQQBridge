@@ -31,7 +31,7 @@
 
 ## Fabric 构建与维护范围
 
-一个 Fabric JAR 内含按 Minecraft 版本选择的适配器。优先验证生存服的 26.2 和 Mojang 最新正式版。本轮已构建的 26.3 是最新正式目标，26.4 正式版暂允许加载 RC1 的适配器。
+一个 Fabric JAR 内含按 Minecraft 版本选择的适配器。FabricMasterGAL、ForgeMaster、NeoForgeMaster 的重点维护版本统一为 **26.2、26.3、26.4**。26.4 正式版使用正式依赖构建，三种加载器各提供一份多版本单 JAR。
 
 26.x 是当前新增功能的维护线。1.21.x 和 Java 21 的 1.20.x 保留已有能力，后续只修兼容性问题。Java 17 的 1.20–1.20.4 作为 legacy 单独维护原始通道适配。各版本共用 GAL v1 通信协议，参与玩法仍由服务端业务插件决定。支持版本以 `fabric/versions.json` 和构建产物的版本索引为准。
 
@@ -45,6 +45,7 @@
 pwsh -File ./build-server.ps1 -Component SpigotMaster-GAL -SpigotJar /path/to/spigot-1.12.2.jar
 pwsh -File ./build-server.ps1 -Component BungeeMaster-GAL -BungeeJar /path/to/BungeeCord.jar -FloodgateJar /path/to/floodgate-bungee.jar
 pwsh -File ./build-server.ps1 -Component MasterGALMenus -SpigotJar /path/to/spigot-1.12.2.jar -BedWarsJar /path/to/bedwars.jar
+gradle -p fabric -PminecraftTarget=26.4 build
 gradle -p fabric -PminecraftTarget=26.3 build
 gradle -p fabric -PminecraftTarget=26.2 build
 python bedrock/build-pack.py
@@ -58,7 +59,7 @@ python bedrock/build-pack.py
 - `build/BungeeMasterGAL-0.3.3.jar` 放到 `proxy/plugins/`。
 - `build/SpigotMasterGAL-0.4.6.jar` 放到需要接入的 Spigot 后端的 `plugins/`。
 - 当本地 BedWars1058 21.11.2 构建依赖存在时，脚本也生成 `build/MasterGALMenus-0.4.0.jar`。它是可选适配器，不属于 MasterGAL 核心。
-- `fabric/build/libs/FabricMasterGAL-0.4.8-universal.jar` 与对应的 Fabric API 一起放到客户端 `mods/`。
+- `fabric/build/libs/FabricMasterGAL-0.4.10-universal.jar` 与对应的 Fabric API 一起放到客户端 `mods/`。
 - `build/MasterGAL.mcpack` 放到 `proxy/plugins/Geyser-BungeeCord/packs/`。Geyser 会在基岩玩家连接时下发，更新资源包内容时提升清单版本。
 
 ## Spigot 与 Fabric 扩展 API

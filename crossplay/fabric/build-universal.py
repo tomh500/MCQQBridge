@@ -15,7 +15,7 @@ BUILD = ROOT / "build"
 COMMON = ROOT.parent / "common/src/main/java"
 PACKAGE = "top/luotiany1/mcqq/crossplay/"
 REPO = ROOT.parent.parent
-VERSION = "0.4.9"
+VERSION = "0.4.10"
 LOADER_VERSION = "0.19.5"
 LOADER_SHA256 = "93044e4dd46de5d8136701292f05e868da096d2c9fddb4793e4fdbcc63efc695"
 
@@ -86,7 +86,7 @@ def loader_versions(version):
 
 def sdk_entries(adapters):
     result = {}
-    for game, path, suffix in (("26.2", adapters[0], "_262"), ("26.3", adapters[1], "")):
+    for game, path, suffix in (("26.2", adapters[0], "_262"), ("26.3", adapters[1], ""), ("26.4", adapters[2], "_264")):
         with zipfile.ZipFile(path) as archive:
             sdk = json.loads(archive.read("fabric.mod.json"))
         if sdk["id"] != "mastergal_clientsdk_fabric" + suffix or sdk["depends"]["minecraft"] != "=" + game:
@@ -95,33 +95,8 @@ def sdk_entries(adapters):
     return result
 
 
-def package(targets, gradle, offline, sdk_adapters, transport=None):
+def package(targets, gradle, offline, sdk_adapters):
     sdks = sdk_entries(sdk_adapters)
-    if transport:
-        # Only the SDK changed. Pin the audited full transport by digest before reusing its classes.
-        if hashlib.sha256(transport.read_bytes()).hexdigest() != "62c901c3a5513615fd397bd9c744d67d2937d0ad0b226a47ef66a1887045cd38":
-            raise ValueError("Unrecognized transport baseline")
-        output = BUILD / "libs" / f"FabricMasterGAL-{VERSION}-universal.jar"
-        output.parent.mkdir(exist_ok=True, parents=True)
-        with tempfile.TemporaryDirectory(dir=BUILD) as stage:
-            subprocess.run(["javac", "--release", "17", "-proc:none", "-cp", str(transport), "-d", stage,
-                            str(COMMON / PACKAGE / "GalEventApi.java"), str(COMMON / PACKAGE / "GalProgram.java")], check=True)
-            programs = {PACKAGE + f.name: f.read_bytes() for f in (Path(stage) / PACKAGE).glob("GalProgram*.class")}
-            rpc = (Path(stage) / PACKAGE / "GalEventApi.class").read_bytes()
-        with zipfile.ZipFile(transport) as old, zipfile.ZipFile(output, "w") as jar:
-            metadata = json.loads(old.read("fabric.mod.json"))
-            metadata["version"] = VERSION
-            metadata["jars"] = [{"file": name} for name in sdks]
-            for info in old.infolist():
-                if info.filename not in sdks and info.filename != "fabric.mod.json":
-                    jar.writestr(info, rpc if info.filename == PACKAGE + "GalEventApi.class" else old.read(info))
-            jar.writestr(zipfile.ZipInfo("fabric.mod.json"), json.dumps(metadata, indent=2) + "\n")
-            for name, data in programs.items():
-                jar.writestr(zipfile.ZipInfo(name), data)
-            for name, data in sdks.items():
-                jar.writestr(zipfile.ZipInfo(name), data, compress_type=zipfile.ZIP_STORED)
-        print(output)
-        return
     BUILD.mkdir(exist_ok=True)
     index = {}
     adapters = {}
@@ -139,13 +114,13 @@ def package(targets, gradle, offline, sdk_adapters, transport=None):
             archive = BUILD / version / "libs" / f"FabricMasterGAL-adapter-{VERSION}+{version}.jar"
             raw_channels = version in {"1.20", "1.20.1", "1.20.2", "1.20.3", "1.20.4"}
             variant = adapter_classes(archive, name, 61 if raw_channels else 65 if legacy else 69)
-            if version in {"26.2", "26.3"}:
+            if version in {"26.2", "26.3", "26.4"}:
                 mixin = f"{PACKAGE}mixin/GuardHand{version.replace('.', '')}Mixin.class"
                 with zipfile.ZipFile(archive) as source:
                     for path in (mixin, f"{PACKAGE}SwordGuardClient.class"):
                         data = source.read(path)
                         if path in classes and classes[path] != data:
-                            raise ValueError(f"The two sword guard adapters disagree on {path}")
+                            raise ValueError(f"The sword guard adapters disagree on {path}")
                         classes[path] = data
             # Equal-width implementation names let us compare the remaining class bytes exactly.
             key = tuple(
@@ -162,18 +137,13 @@ def package(targets, gradle, offline, sdk_adapters, transport=None):
                 index[spelling] = name
             print(f"{version}: {name}", flush=True)
 
-        # Allow the upcoming release to try the RC adapter without widening the entire 26.x range.
-        if "26.4-rc-1" in index:
-            index["26.4"] = index["26.4-rc-1"]
-
         metadata = json.loads(
             (ROOT / "src/main/resources/fabric.mod.json").read_text(encoding="utf-8")
         )
         metadata["version"] = VERSION
         metadata["entrypoints"] = {"client": [PACKAGE.replace("/", ".") + "FabricMasterGAL"]}
         metadata["depends"]["java"] = ">=17"
-        metadata["depends"]["fabricloader"] = f">={LOADER_VERSION}"
-        metadata["depends"]["fabricloader"] = f">={LOADER_VERSION}"
+        metadata["depends"]["fabricloader"] = ">=0.20.0"
         # Fabric checks the union; only the adapter for the running game is loaded.
         metadata["depends"]["minecraft"] = [f"={version}" for version in index]
         metadata.setdefault("jars", []).extend({"file": name} for name in sdks)
@@ -209,7 +179,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gradle", default="gradle", help="Gradle executable or wrapper")
     parser.add_argument("--offline", action="store_true", help="Only use Gradle's existing dependency cache")
-    parser.add_argument("--sdk-adapter", nargs=2, type=Path, required=True, help="26.2 and 26.3 adapters, in order")
-    parser.add_argument("--transport", type=Path, help="Reuse verified 0.4.5 unchanged transports")
+    parser.add_argument("--sdk-adapter", nargs=3, type=Path, required=True, help="26.2, 26.3 and 26.4 adapters, in order")
     args = parser.parse_args()
-    package(json.loads((ROOT / "versions.json").read_text()), args.gradle, args.offline, args.sdk_adapter, args.transport)
+    package(json.loads((ROOT / "versions.json").read_text()), args.gradle, args.offline, args.sdk_adapter)

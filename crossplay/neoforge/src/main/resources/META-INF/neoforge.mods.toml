@@ -11,6 +11,6 @@ description="Master-GAL client for SpigotMasterGAL and BungeeMasterGAL"
 [[dependencies.neoforgemaster]]
 modId="minecraft"
 type="required"
-versionRange="[26.2],[26.3]"
+versionRange="[26.2],[26.3],[26.4]"
 ordering="NONE"
 side="CLIENT"

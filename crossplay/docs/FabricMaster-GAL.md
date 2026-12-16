@@ -6,17 +6,17 @@
 
 ## 适用版本
 
-安装 `FabricMasterGAL-0.4.8-universal.jar` 和与 Minecraft 版本匹配的 Fabric API。模组 ID 为 `fabricmastergal`。单 JAR 内含按精确游戏版本加载的适配器，完整构建矩阵见 [versions.json](../fabric/versions.json)。也可在 26.2 和 26.3 分别使用 `FabricMasterGAL-0.4.8+26.2.jar` 和 `FabricMasterGAL-0.4.8+26.3.jar`。一次只安装一份。
+安装 `FabricMasterGAL-0.4.10-universal.jar` 和与 Minecraft 版本匹配的 Fabric API。模组 ID 为 `fabricmastergal`。单 JAR 内含按精确游戏版本加载的适配器，完整构建矩阵见 [versions.json](../fabric/versions.json)。也可分别构建 26.2、26.3、26.4 专用 JAR。一次只安装一份。
 
 | 维护范围 | Java | 用途 |
 | --- | --- | --- |
-| 26.2 和最新正式版 | 25 | 优先维护和验收 |
+| **26.2、26.3、26.4（重点维护）** | 25 | 优先维护和验收 |
 | 其他 26.x | 25 | 当前维护周期内积极支持 |
 | 1.20.5、1.20.6 和 1.21.x | 21 | 保持已有能力，只修兼容性问题 |
 | 1.20–1.20.4 | 17 | Legacy，单独维护原始插件消息通道 |
-| 26.4 RC1、26.4 正式版别名 | 25 | 预览，正式版先尝试 RC1 适配器 |
+| 26.4 RC1 | 25 | 保留预览适配器；26.4 正式版使用独立构建 |
 
-使用 Fabric Loader 0.19.5 或更新版本。26.4 测试使用 0.20.0。按对应游戏版本安装 Fabric API，其 Networking、Client Command 和 Lifecycle Events 模块为运行依赖。构建使用 JDK 25、Gradle 9.8 和 Loom 1.19.7。
+通用包要求 Fabric Loader 0.20.0 或更新版本。按对应游戏版本安装 Fabric API，其 Networking、Client Command 和 Lifecycle Events 模块为运行依赖。构建使用 JDK 25、Gradle 9.8 和 Loom 1.19.7。
 
 从 0.3.0 起，客户端也支持 MasterGAL 服务端菜单动作：服务器最多传 16 个按钮，Mod 绘制为原生 Screen，再只回传按钮序号。界面允许在游戏窗口本地绘制，服务端仍需把选择映射到自己的权限、价格、库存与对局校验。客户端处理 Screen 的绘制、输入、关闭和会话清理。BedWars1058 与 ChestCommands 的 Java 入口继续使用插件库存。该动作继续复用 BungeeMasterGAL 0.2.0 引入的通用事件转发。
 
@@ -28,7 +28,7 @@
 
 ```groovy
 dependencies {
-implementation files('libs/FabricMasterGAL-0.4.8+26.3.jar')
+implementation files('libs/FabricMasterGAL-0.4.10+26.3.jar')
 }
 ```
 

@@ -1,10 +1,10 @@
 modLoader="javafml"
-loaderVersion="[36,67)"
+loaderVersion="[36,68)"
 license="Apache-2.0"
 
 [[mods]]
 modId="forgemaster"
-version="0.3.8"
+version="0.3.9"
 displayName="ForgeMaster"
 displayTest="IGNORE_ALL_VERSION"
 description="MasterGAL client transport for Forge."
@@ -12,6 +12,6 @@ description="MasterGAL client transport for Forge."
 [[dependencies.forgemaster]]
 modId="minecraft"
 mandatory=true
-versionRange="[1.16.5],[1.20.1],[1.21.11],[26.1],[26.1.1],[26.1.2],[26.2],[26.3]"
+versionRange="[1.16.5],[1.20.1],[1.21.11],[26.1],[26.1.1],[26.1.2],[26.2],[26.3],[26.4]"
 ordering="NONE"
 side="BOTH"

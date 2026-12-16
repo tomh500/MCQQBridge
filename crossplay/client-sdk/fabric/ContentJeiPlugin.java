@@ -94,10 +94,13 @@ public final class ContentJeiPlugin implements IModPlugin {
         @Override public String getErrorInfo(ServerItem item) { return String.valueOf(item); }
     }
 
-    private static final class ItemRenderer implements IIngredientRenderer<ServerItem> {
-        @Override public void render(GuiGraphicsExtractor graphics, ServerItem item) { graphics.item(item.stack(), 0, 0); }
+    @SuppressWarnings("rawtypes")
+    private static final class ItemRenderer implements IIngredientRenderer {
+        @Override public void render(GuiGraphicsExtractor graphics, Object item) { graphics.item(((ServerItem) item).stack(), 0, 0); }
         @SuppressWarnings("removal")
-        @Override public List<Component> getTooltip(ServerItem item, TooltipFlag flag) { return List.of(item.stack().getHoverName()); }
+        public List<Component> getTooltip(Object item, TooltipFlag flag) { return List.of(((ServerItem) item).stack().getHoverName()); }
+        public List<Component> getTooltip(Object item, net.minecraft.world.item.Item.TooltipContext context,
+                net.minecraft.world.entity.player.Player player, TooltipFlag flag) { return getTooltip(item, flag); }
     }
 
     private record ServerRecipes(IDrawable icon) implements IRecipeCategory<ClientContent.Recipe> {

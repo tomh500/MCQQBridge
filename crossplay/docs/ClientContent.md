@@ -35,7 +35,7 @@ client-sdk:
   enabled: true
 ```
 
-| 26.2 和 26.3 的客户端 | 物品与配方展示 | 缺少可选依赖时 |
+| 26.2、26.3 和 26.4 的客户端 | 物品与配方展示 | 缺少可选依赖时 |
 | --- | --- | --- |
 | FabricMasterGAL + Fabric API | 服务器创造栏、JEI 和 REI 适配 | 使用创造栏或服务端入口 |
 | ForgeMaster | `/galcontent` 目录 | 暂无 JEI、REI 或专用创造栏适配 |
@@ -63,7 +63,7 @@ master.sdk().menu(player, menu, button -> handleButton(player, button),
 
 ### 动态显示扩展
 
-此能力默认关闭。它只允许在客户端执行显示指令，现支持 Fabric、Forge、NeoForge 的 26.2 和 26.3 适配器。服务器中的 SpigotMasterGAL/config.yml 需要同时启用两个开关并重启。
+此能力默认关闭。它只允许在客户端执行显示指令，现支持 Fabric、Forge、NeoForge 的 26.2、26.3 和 26.4 适配器。服务器中的 SpigotMasterGAL/config.yml 需要同时启用两个开关并重启。
 
 ```yaml
 client-sdk:
@@ -92,7 +92,7 @@ master.programs().update(player, air, seconds);
 
 ### API 索引和可执行动作
 
-完整包记录 25 个 Fabric、12 个 Forge 和 2 个 NeoForge 版本组合。`versions()` 返回加载器、游戏版本、依赖版本、文件、记录数及依赖 SHA-256。`inventory("fabric", "26.2")` 等返回按行读取的 TSV，记录所扫描包内的公开类型及可见成员签名。两者需开启增强功能并安装带索引的构建，在后台线程用 try-with-resources 关闭读取器。遇到缺失文件时降级。
+完整包记录 26 个 Fabric、13 个 Forge 和 3 个 NeoForge 版本组合。`versions()` 返回加载器、游戏版本、依赖版本、文件、记录数及依赖 SHA-256。`inventory("fabric", "26.2")` 等返回按行读取的 TSV，记录所扫描包内的公开类型及可见成员签名。两者需开启增强功能并安装带索引的构建，在后台线程用 try-with-resources 关闭读取器。遇到缺失文件时降级。
 
 索引不能描述注册时机、线程和跨端状态语义。新增能力需在公共接口定义输入、结果与回退，再由每个加载器实现并声明处理器。客户端只调用本地已安装的处理器。协议没有下载并执行任意 .class 的入口。需要初始化阶段注册的新类型须提前安装并协调服务端 ID、存档和网络编码。
 
@@ -109,23 +109,23 @@ python sdk/generate.py
 
 索引生成器读取 GRADLE_USER_HOME 下的缓存。更换依赖后重跑生成器。未加 `-WithApiIndex` 的包仍支持所有已实现的通用动作，查询签名文件会抛出 FileNotFoundException。
 
-Fabric 先为 26.2、26.3 分别构建单版 Master，再编译两个适配器。下例中 `$deps` 指向按游戏版本分目录准备的依赖。`classpath.args` 只需两行，第一行 `-cp`，第二行为对应游戏、Loader 和依赖的完整类路径。无需提供启动令牌。每个目录另外放入本版的 fabric-api.jar、jei.jar 和 rei.jar。
+Fabric 先为 26.2、26.3、26.4 分别构建单版 Master，再编译三个适配器。下例中 `$deps` 指向按游戏版本分目录准备的依赖。`classpath.args` 只需两行，第一行 `-cp`，第二行为对应游戏、Loader 和依赖的完整类路径。无需提供启动令牌。每个目录另外放入本版的 fabric-api.jar 和 jei.jar，以及用于编译的 rei.jar。26.4 尚无 REI 正式构建，编译暂用 26.3 的 REI JAR，运行兼容性待验证。
 
 ```powershell
-foreach ($mc in '26.2','26.3') {
+foreach ($mc in '26.2','26.3','26.4') {
     gradle -p fabric "-PminecraftTarget=$mc" build
     if ($LASTEXITCODE) { throw "Fabric $mc failed" }
-    python client-sdk/fabric/build.py --minecraft $mc --game-args "$deps/$mc/classpath.args" --fabric-api "$deps/$mc/fabric-api.jar" --master "fabric/build/$mc/libs/FabricMasterGAL-0.4.8+$mc.jar" --jei "$deps/$mc/jei.jar" --rei "$deps/$mc/rei.jar"
+    python client-sdk/fabric/build.py --minecraft $mc --game-args "$deps/$mc/classpath.args" --fabric-api "$deps/$mc/fabric-api.jar" --master "fabric/build/$mc/libs/FabricMasterGAL-0.4.10+$mc.jar" --jei "$deps/$mc/jei.jar" --rei "$deps/$mc/rei.jar"
     if ($LASTEXITCODE) { throw "SDK $mc failed" }
 }
-python fabric/build-universal.py --sdk-adapter client-sdk/build/MasterGALClientSDK-Fabric-0.1.4+26.2.jar client-sdk/build/MasterGALClientSDK-Fabric-0.1.4+26.3.jar
+python fabric/build-universal.py --sdk-adapter client-sdk/build/MasterGALClientSDK-Fabric-0.1.5+26.2.jar client-sdk/build/MasterGALClientSDK-Fabric-0.1.5+26.3.jar client-sdk/build/MasterGALClientSDK-Fabric-0.1.5+26.4.jar
 ```
 
-Forge 构建见[契约](../../CONTRACT.md)。[NeoForge 构建](../neoforge/README.md)的 viewerApiDir 指向含 `jei-neoforge-26.2.jar`、`rei-neoforge-26.2.jar` 及对应 26.3 文件的目录。JEI 和 REI 用作编译依赖，不随 Master 分发。
+Forge 构建见[契约](../../CONTRACT.md)。[NeoForge 构建](../neoforge/README.md)的 viewerApiDir 指向含 `jei-neoforge-26.2.jar`、`rei-neoforge-26.2.jar`、对应 26.3 文件及 `jei-neoforge-26.4.jar` 的目录。26.4 暂用 26.3 的 REI 编译 API，REI 的 26.4 运行兼容性尚未验证。JEI 和 REI 用作编译依赖，不随 Master 分发。
 
 从本目录用 JDK 25 运行 `./test-programs.ps1 -SpigotJar $spigot112`，传入完整 Spigot 1.12.2 JAR 作为 Bukkit 测试接口。脚本从三端通用包分别加载扩展代码，使用已构建的月面插件，不会启动服务器。
 
-测试入口在 common/src/test、spigot/src/test 和 client-sdk/fabric/tests。GalContentTest 需要一个超过 8192 字节、压缩后能装入单帧的目录文件。构建 Fabric 适配器时传入 `--probe-catalog` 和 `--second-catalog` 可验证两份目录是否能并存。开发服只通过对应 start.bat 启动。
+测试入口在 common/src/test、spigot/src/test 和 client-sdk/fabric/tests。`python client-sdk/compat/test.py` 验证 26.2、26.3、26.4 的屏幕绘制调用与鼠标坐标，不启动服务器。GalContentTest 需要一个超过 8192 字节、压缩后能装入单帧的目录文件。构建 Fabric 适配器时传入 `--probe-catalog` 和 `--second-catalog` 可验证两份目录是否能并存。开发服只通过对应 start.bat 启动。
 
 ## 协议字段
 
@@ -137,7 +137,7 @@ JSON 包含 `version: 1`、`namespace`、`items` 和 `recipes`。同一命名空
 
 - 物品用 `item` 指定客户端已有的原版载体 ID。自定义条目还需要该目录命名空间内的 `id` 和 `name`。可选 `name_color`、`count`、`max_stack`、`potion` 及 `pdc`。`pdc` 的键必须属于同一命名空间，值为整数或字符串。
 - 配方由 `id`、`label`、`inputs` 及 `output` 描述。`inputs` 是最多九个槽位的数组，每个槽位列出可替换原料。服务器的实际判定仍由已注册的配方和玩法插件处理。
-- Fabric 26.2 和 26.3 把目录送进「服务器物品」创造栏。有 JEI 时，按自定义模型 ID 注册条目并关联「服务器配方」类别。目录里的同一载体可以存在多个独立条目。
+- Fabric 26.2、26.3 和 26.4 把目录送进「服务器物品」创造栏。有 JEI 时，按自定义模型 ID 注册条目并关联「服务器配方」类别。目录里的同一载体可以存在多个独立条目。
 
 ## `mastergal:status_row_v1`
 

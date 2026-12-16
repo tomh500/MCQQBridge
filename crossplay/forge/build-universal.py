@@ -8,8 +8,8 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.3.8"
-TARGETS = ("26.1", "26.1.1", "26.1.2", "26.2", "26.3")
+VERSION = "0.3.9"
+TARGETS = ("26.1", "26.1.1", "26.1.2", "26.2", "26.3", "26.4")
 PACKAGE = "top/luotiany1/mcqq/crossplay/"
 
 
@@ -47,10 +47,10 @@ def main(java, output=None):
             raise ValueError(f"Conflicting Minecraft {game} adapter classes")
         entries.update(adapter)
     content = []
-    for version in ("26.2", "26.3"):
+    for version in ("26.2", "26.3", "26.4"):
         compiled = read(ROOT / "modern/build" / version / "libs" / f"ForgeMasterModernAdapter-{VERSION}.jar")
-        content.append({k: v for k, v in compiled.items() if k.startswith((PACKAGE + "ServerContent", PACKAGE + "ForgeContent", PACKAGE + "GalTrust", PACKAGE + "GalDisplay"))})
-    if content[0] != content[1] or not all(PACKAGE + name + ".class" in content[0] for name in ("ServerContent", "ForgeContent", "GalTrust", "GalDisplay")):
+        content.append({k: v for k, v in compiled.items() if k.startswith((PACKAGE + "ServerContent", PACKAGE + "ForgeContent", PACKAGE + "GalTrust", PACKAGE + "GalDisplay", PACKAGE + "GalScreen"))})
+    if any(part != content[0] for part in content[1:]) or not all(PACKAGE + name + ".class" in content[0] for name in ("ServerContent", "ForgeContent", "GalTrust", "GalDisplay")):
         raise ValueError("Content adapter mismatch")
     entries.update(content[0])
     adapters = [modern_entries(version) for version in TARGETS]

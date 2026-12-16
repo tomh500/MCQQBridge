@@ -87,7 +87,7 @@ public final class GalDisplay {
         try { return (boolean) KEY.invokeExact(game.getWindow(), key); }
         catch (Throwable unavailable) { return false; }
     }
-    private final class Prompt extends Screen {
+    private final class Prompt extends GalScreen {
         private final String offer;
         private boolean answered;
         Prompt(String offer) {
@@ -127,8 +127,8 @@ public final class GalDisplay {
             super.removed();
         }
         @Override public boolean isPauseScreen() { return false; }
-        @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
-            super.extractRenderState(g, mx, my, delta);
+        @Override public void drawContents(GuiGraphicsExtractor g, int mx, int my, float delta) {
+            super.drawContents(g, mx, my, delta);
             int x = width / 2, y = height / 2;
             g.centeredText(font, title, x, y - 75, 0xFFFFFFFF);
             g.centeredText(font, font.plainSubstrByWidth(trust.address(), width - 20), x, y - 59, 0xFF8BDBE9);

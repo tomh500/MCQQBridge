@@ -1,13 +1,13 @@
 # ForgeMaster 接入契约
 
-[跨端 SDK、能力表与回退](crossplay/docs/ClientContent.md)。26.2 和 26.3 增加状态行与 /galcontent 浏览器。旧版本的联调记录仅描述原有通信测试。
+[跨端 SDK、能力表与回退](crossplay/docs/ClientContent.md)。重点维护版本为 **26.2、26.3、26.4**，均支持状态行与 /galcontent 浏览器。旧版本的联调记录仅描述原有通信测试。
 
 ## 安装与 API
 
-- 通用包位于 `crossplay/forge/build/libs/ForgeMaster-0.3.6-universal.jar`。实际目标见下表。
+- 通用包位于 `crossplay/forge/build/libs/ForgeMaster-0.3.9-universal.jar`。实际目标见下表。
 - 模组 ID 为 `forgemaster`。旧版依赖模组声明 `required-after:forgemaster@[0.3.1,)`。现代 Forge 在 `mods.toml` 声明 `modId="forgemaster"`、`mandatory=true`、`versionRange="[0.3.1,)"`、`ordering="AFTER"`、`side="CLIENT"`。
 - 入口为 `top.luotiany1.mcqq.crossplay.ForgeMaster`。`api()` 提供 `GalApi<Minecraft>`，`events()` 提供 `GalEventApi<Minecraft>`，`onSessionClosed(Consumer<Minecraft>)` 通知其他模组清理旧会话。客户端初始化阶段注册请求、事件和 `onReady` 回调。游戏状态与 API 均在客户端线程访问。
-- 1.12.2 的 MCP 开发包为 `crossplay/forge/build/libs/ForgeMaster-0.3.6-dev.jar`。现代 Forge 可用 `compileOnly files(...)` 引用通用包。发行时安装独立的 ForgeMaster 客户端依赖。
+- 1.12.2 的 MCP 开发包为 `crossplay/forge/build/libs/ForgeMaster-0.3.9-dev.jar`。现代 Forge 可用 `compileOnly files(...)` 引用通用包。发行时安装独立的 ForgeMaster 客户端依赖。
 
 | Minecraft | Forge 构建 | Java | 安装包 |
 | --- | --- | --- | --- |
@@ -23,6 +23,7 @@
 | 26.1.2 | 64.1.6 | 25 | 通用包 |
 | 26.2 | 65.1.6 | 25 | 通用包 |
 | 26.3 | 66.1.9 | 25 | 通用包 |
+| 26.4 | 67.0.6 | 25 | 通用包 |
 
 客户端沿 `mcqq:gal` 收发 GAL v1 帧，`mcqq:crossplay` 为兼容世界查询。代理继续沿 `mcqq:galbus`、`mcqq:crossbus` 与 Spigot 通信。1.16.5 提供 GAL 请求、事件和会话 API。收到 WELCOME 后业务方可以发送已公布的动作。换服 RESET、撤销通道和断线会清理旧会话。重新协商后从 `onReady` 同步状态。
 
@@ -45,7 +46,7 @@ foreach ($target in '1.16.5', '1.20.1') {
     crossplay/forge/modern/gradlew.bat -p crossplay/forge/modern "-PminecraftTarget=$target" renameJar
     if ($LASTEXITCODE) { throw "Build failed for $target" }
 }
-foreach ($target in '1.21.11', '26.1', '26.1.1', '26.1.2', '26.2', '26.3') {
+foreach ($target in '1.21.11', '26.1', '26.1.1', '26.1.2', '26.2', '26.3', '26.4') {
     crossplay/forge/modern/gradlew.bat -p crossplay/forge/modern "-PminecraftTarget=$target" jar
     if ($LASTEXITCODE) { throw "Build failed for $target" }
 }
@@ -61,8 +62,8 @@ python crossplay/forge/build-universal.py
 - 1.12.2、26.2 和 26.3 使用同版本的双 Spigot 后端，经本地 BungeeCord 复测请求、原始事件、结构化事件和换服后的 RESET。挂起请求取消，客户端在新后端重新协商。1.12.2 也验证了菜单第二个按钮回传。
 - 1.8、1.8.8、1.8.9 都使用通用 JAR 通过本地 BungeeCord 和 ViaVersion、ViaBackwards、ViaRewind 连入两个 Spigot 1.12.2 后端。验证了双向请求、事件、挂起请求取消和换服重新握手。
 - 26.2、26.3 与 Forge 版 QQ 图片 Mod 同时加载。Java 8、17、21、25 均通过共享 GAL 会话和菜单编解码测试。
-- 当前覆盖限于上表。Forge 官方构建清单尚未列出 26.4 RC1。1.20.1 配的是 Forge GAL 通信适配，其进服链路仍待实测。
+- 当前覆盖限于上表。26.4 使用 Forge 67.0.6 构建；新增适配尚未完成真实客户端进服验收。1.20.1 配的是 Forge GAL 通信适配，其进服链路仍待实测。
 
 ## 维护范围
 
-优先维护 1.12.2、26.2 和 Forge 官方最新 Minecraft 正式版。其他版本优先验证通信、能力协商及 RESET。NeoForge 的注册和连接阶段 API 需要独立的 NeoForgeMaster 适配，可复用 GAL 协议和接口。
+重点维护 **26.2、26.3、26.4**。1.12.2 保持兼容。其他版本优先验证通信、能力协商及 RESET。NeoForge 的注册和连接阶段 API 需要独立的 NeoForgeMaster 适配，可复用 GAL 协议和接口。
