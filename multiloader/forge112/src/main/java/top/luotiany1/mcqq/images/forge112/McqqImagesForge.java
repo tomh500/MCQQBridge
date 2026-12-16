@@ -6,7 +6,7 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 
-@Mod(modid = "mcqq_images", name = "MCQQ Images", version = "1.0.0",
+@Mod(modid = "mcqq_images", name = "MCQQ Images", version = "1.2.1",
     acceptedMinecraftVersions = "[1.8],[1.8.8],[1.8.9],[1.12.2]", acceptableRemoteVersions = "*", clientSideOnly = true)
 public final class McqqImagesForge {
     @Mod.EventHandler

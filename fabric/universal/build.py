@@ -15,7 +15,7 @@ ROOT=Path(__file__).resolve().parent
 CACHE=ROOT/'.cache'
 VERSIONS=['1.20','1.20.1','1.20.2','1.20.3','1.20.4','1.20.5','1.20.6','1.21','1.21.1',
           '1.21.2','1.21.3','1.21.4','1.21.5','1.21.6',
-          '1.21.7','1.21.8','1.21.9','1.21.10','1.21.11','26.1','26.1.1','26.1.2','26.2','26.3','26.4-rc-1']
+          '1.21.7','1.21.8','1.21.9','1.21.10','1.21.11','26.1','26.1.1','26.1.2','26.2','26.3','26.4','26.4-rc-1']
 sys.path.insert(0,str(ROOT/'tools'))
 from bindings import generate
 
@@ -102,7 +102,7 @@ def main():
     # Exercise the actual universal message adapter with 26.2 and 26.3 classes.
     adapter_probe=ROOT.parent/'src/test/java/top/luotiany1/mcqq/images/UniversalChatProbe.java'
     loader_classpath=os.pathsep.join([str(classes),str(loader),str(ROOT/'build/resources')])
-    for mc_version in ('26.2','26.3'):
+    for mc_version in ('26.2','26.3','26.4'):
         game_jar=CACHE/mc_version/'client.jar'
         game_classpath=os.pathsep.join([loader_classpath,str(game_jar),*(str(p) for p in deps[1:])])
         subprocess.run([executable('javac'),'--release','21','-encoding','UTF-8','-cp',game_classpath,'-d',str(probe_dir),str(adapter_probe)],check=True)
@@ -115,7 +115,7 @@ def main():
     for probe in ['DecoderProbe','UniversalProbe','ViewerProbe']:
         subprocess.run([executable('java'),'-Djava.awt.headless=true','-cp',os.pathsep.join(map(str,[classes,tests,loader])),'top.luotiany1.mcqq.images.'+probe],check=True)
     (ROOT/'build/compatibility-report.json').write_text(json.dumps({'versions':report,'status':'API declarations and core tests verified; in-game visual acceptance required'},indent=2)+'\n')
-    output=ROOT/'build/libs/mcqq-images-1.2.0-beta.2-universal.jar';output.parent.mkdir(exist_ok=True)
+    output=ROOT/'build/libs/mcqq-images-1.2.1-universal.jar';output.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(output,'w',zipfile.ZIP_DEFLATED) as jar:
         for folder in [classes,ROOT/'src/main/resources',ROOT/'build/resources']:
             for path in sorted(folder.rglob('*')):

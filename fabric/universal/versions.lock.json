@@ -838,5 +838,31 @@
     "fabric_api": "0.168.1+26.4",
     "api_url": "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.168.1+26.4/fabric-api-0.168.1+26.4.jar",
     "api_sha1": "2c7fc1ea59b05a62d4d8930382a766f3ee222bd9"
+  },
+  "26.4": {
+    "metadata": {
+      "id": "26.4",
+      "type": "release",
+      "url": "https://piston-meta.mojang.com/v1/packages/bd4b52d05a8ff49bef228d21b9ea5f60fda1d70a/26.4.json",
+      "time": "2026-12-15T07:04:53+00:00",
+      "releaseTime": "2026-12-08T09:55:40+00:00",
+      "sha1": "bd4b52d05a8ff49bef228d21b9ea5f60fda1d70a",
+      "complianceLevel": 1
+    },
+    "downloads": {
+      "client": {
+        "sha1": "4c2bf9e253762186ec9d85a4583ace96caa2a82e",
+        "size": 42626456,
+        "url": "https://piston-data.mojang.com/v1/objects/4c2bf9e253762186ec9d85a4583ace96caa2a82e/client.jar"
+      },
+      "server": {
+        "sha1": "61082a6d523bb729ae1e775a0c3c74bdee576c27",
+        "size": 64185881,
+        "url": "https://piston-data.mojang.com/v1/objects/61082a6d523bb729ae1e775a0c3c74bdee576c27/server.jar"
+      }
+    },
+    "fabric_api": "0.169.4+26.4",
+    "api_url": "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.169.4+26.4/fabric-api-0.169.4+26.4.jar",
+    "api_sha1": "c2730283756428794d1f7c779139f44882f0bc78"
   }
 }

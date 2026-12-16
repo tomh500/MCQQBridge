@@ -9,8 +9,8 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.2.0-beta.2"
-MODERN_TARGETS = ("26.2", "26.3")
+VERSION = "1.2.1"
+MODERN_TARGETS = ("26.2", "26.3", "26.4")
 NESTED_FORGE_PATH = "META-INF/jarjar/mcqq-images-forge-26x.jar"
 
 
@@ -21,8 +21,8 @@ def jar_entries(path):
 
 def checked_modern_pair(paths, loader):
     packages = [jar_entries(path) for path in paths]
-    if packages[0] != packages[1]:
-        raise ValueError(f"{loader} 26.2 and 26.3 differ. Add version dispatch before merging.")
+    if any(package != packages[0] for package in packages[1:]):
+        raise ValueError(f"{loader} targets {MODERN_TARGETS} differ. Add version dispatch before merging.")
     return packages[0]
 
 
@@ -50,7 +50,6 @@ def forge_release(legacy, modern):
         raise ValueError("Missing Forge mod metadata")
     if b"MixinConfigs: mcqq-images.mixins.json" not in modern["META-INF/MANIFEST.MF"]:
         raise ValueError("Missing modern Forge mixin configuration")
-    modern = modern | {"META-INF/mods.toml": modern["META-INF/mods.toml"].replace(b"1.2.0-dev", VERSION.encode())}
     result = legacy.copy()
     result["META-INF/MANIFEST.MF"] = (
         b"Manifest-Version: 1.0\r\n"
@@ -76,13 +75,13 @@ def main():
     multiloader = ROOT / "multiloader"
     modern = {
         loader: checked_modern_pair(
-            [multiloader / loader / "build/libs" / f"mcqq-images-{loader}-1.2.0-dev+{version}.jar"
+            [multiloader / loader / "build/libs" / f"mcqq-images-{loader}-1.2.1+{version}.jar"
              for version in MODERN_TARGETS],
             loader,
         )
         for loader in ("forge", "neoforge")
     }
-    legacy = jar_entries(multiloader / "forge112/build/libs/mcqq-images-forge112-1.0.0.jar")
+    legacy = jar_entries(multiloader / "forge112/build/libs/mcqq-images-forge112-1.2.1.jar")
     for game in ("1.8", "1.8.8", "1.8.9"):
         adapter = jar_entries(multiloader / f"forge18/build/embedded/{game}/libs" /
                               f"mcqq-images-forge-{game}-adapter-{VERSION}.jar")
@@ -98,13 +97,11 @@ def main():
     check_class_versions(modern["neoforge"], 65)
     if "META-INF/neoforge.mods.toml" not in modern["neoforge"]:
         raise ValueError("Missing NeoForge mod metadata")
-    mod_metadata = modern["neoforge"]["META-INF/neoforge.mods.toml"]
-    modern["neoforge"]["META-INF/neoforge.mods.toml"] = mod_metadata.replace(b"1.2.0-dev", VERSION.encode())
     modern["neoforge"]["LICENSE"] = (ROOT / "LICENSE").read_bytes()
     artifacts = {
-        f"mcqq-images-{VERSION}-fabric.jar": fabric.read_bytes(),
-        f"mcqq-images-{VERSION}-forge.jar": encoded_jar(forge_release(legacy, modern["forge"])),
-        f"mcqq-images-{VERSION}-neoforge.jar": encoded_jar(modern["neoforge"]),
+        f"[聊天栏直显图片]MCQQImages-{VERSION}-fabric-universal.jar": fabric.read_bytes(),
+        f"[聊天栏直显图片]MCQQImages-{VERSION}-forge-universal.jar": encoded_jar(forge_release(legacy, modern["forge"])),
+        f"[聊天栏直显图片]MCQQImages-{VERSION}-neoforge-universal.jar": encoded_jar(modern["neoforge"]),
     }
     args.output.mkdir(parents=True, exist_ok=True)
     hashes = []
@@ -113,7 +110,7 @@ def main():
         artifact.write_bytes(data)
         hashes.append(f"{hashlib.sha256(data).hexdigest()}  {name}")
         print(f"Built {artifact}")
-    (args.output / "SHA256SUMS.txt").write_text("\n".join(hashes) + "\n", encoding="ascii", newline="\n")
+    (args.output / "SHA256SUMS.txt").write_text("\n".join(hashes) + "\n", encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

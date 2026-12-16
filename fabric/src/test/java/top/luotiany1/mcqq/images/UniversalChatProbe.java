@@ -26,10 +26,10 @@ public final class UniversalChatProbe {
     var mod=new UniversalImages();
     Field adapter=UniversalImages.class.getDeclaredField("bridge"); adapter.setAccessible(true); adapter.set(mod,new Bridge(version));
     int actualLeft=com.mojang.blaze3d.platform.InputConstants.class.getField("MOUSE_BUTTON_LEFT").getInt(null);
-    int expectedLeft=version.equals("26.3") ? 1 : 0;
+    int expectedLeft=!version.equals("26.2") ? 1 : 0;
     if(actualLeft!=expectedLeft)throw new AssertionError("Unexpected mouse mapping in "+version+": "+actualLeft);
     int actualEscape=com.mojang.blaze3d.platform.InputConstants.class.getField("KEY_ESCAPE").getInt(null);
-    if(actualEscape!=(version.equals("26.3") ? 41 : 256))throw new AssertionError("Unexpected escape mapping in "+version+": "+actualEscape);
+    if(actualEscape!=(!version.equals("26.2") ? 41 : 256))throw new AssertionError("Unexpected escape mapping in "+version+": "+actualEscape);
     Field left=UniversalImages.class.getDeclaredField("leftButton"); left.setAccessible(true); left.setInt(mod,actualLeft);
     FakeEvent event=new FakeEvent(); Object listener=new Object();
     Method register=UniversalImages.class.getDeclaredMethod("registerViewerListener",Object.class,Class.class,Object.class); register.setAccessible(true);

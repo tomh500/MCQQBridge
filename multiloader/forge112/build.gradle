@@ -11,7 +11,7 @@ buildscript {
 apply plugin: 'net.minecraftforge.gradle'
 
 group = 'top.luotiany1'
-version = '1.0.0'
+version = '1.2.1'
 archivesBaseName = 'mcqq-images-forge112'
 sourceCompatibility = targetCompatibility = '1.8'
 

@@ -8,7 +8,7 @@ buildscript {
 apply plugin: 'net.minecraftforge.gradle.forge'
 
 group = 'top.luotiany1'
-version = '1.2.0-beta.2'
+version = '1.2.1'
 def game = project.hasProperty('minecraftTarget') ? project.property('minecraftTarget') : '1.8.9'
 def targets = [
     '1.8':   [forge: '1.8-11.14.4.1577',          mappings: 'stable_18'],

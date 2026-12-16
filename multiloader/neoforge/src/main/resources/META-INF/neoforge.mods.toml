@@ -3,7 +3,7 @@ loaderVersion="[1,)"
 license="MIT"
 [[mods]]
 modId="mcqq_images"
-version="1.2.0-dev"
+version="1.2.1"
 displayName="MC QQ Images"
 description="Inline QQ chat images"
 [[mixins]]
@@ -11,6 +11,6 @@ config="mcqq-images.mixins.json"
 [[dependencies.mcqq_images]]
 modId="minecraft"
 type="required"
-versionRange="[26.2,26.4)"
+versionRange="[26.2,26.5)"
 ordering="NONE"
 side="CLIENT"

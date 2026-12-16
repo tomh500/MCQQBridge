@@ -1,6 +1,5 @@
 package top.luotiany1.mcqq.images;
 
-import com.mojang.blaze3d.platform.NativeImage;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -17,7 +16,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -201,9 +199,8 @@ public final class ChatImageCore {
                         var image=frame.image();
                         java.io.ByteArrayOutputStream png=new java.io.ByteArrayOutputStream();
                         javax.imageio.ImageIO.write(image,"PNG",png);
-                        NativeImage pixels=NativeImage.read(png.toByteArray());
                         Identifier id=Identifier.fromNamespaceAndPath("mcqq_images", "image/"+java.util.UUID.randomUUID()+"/"+index++);
-                        client.getTextureManager().register(id,new DynamicTexture(() -> "QQ chat image",pixels));
+                        registerTexture(id,png.toByteArray());
                         preview.frames.add(id); preview.delays.add(frame.milliseconds());
                         preview.width=image.getWidth(); preview.height=image.getHeight();
                         preview.originalWidth=frame.originalWidth(); preview.originalHeight=frame.originalHeight();
@@ -325,9 +322,51 @@ public final class ChatImageCore {
     }
     // The RenderPipeline class moved packages between 26.2 and 26.3. Resolve
     // the pipeline and blit overload once so one binary works with both.
+    private static boolean textureProviders() {
+        try { Class.forName("net.minecraft.client.renderer.texture.Base64TextureProvider2d"); return true; }
+        catch (ClassNotFoundException absent) { return false; }
+    }
+    private void registerTexture(Identifier id, byte[] png) throws ReflectiveOperationException {
+        Object manager=client.getTextureManager();
+        if (textureProviders()) {
+            Object provider=Class.forName("net.minecraft.client.renderer.texture.Base64TextureProvider2d")
+                .getConstructor(String.class).newInstance(java.util.Base64.getEncoder().encodeToString(png));
+            for (var method:manager.getClass().getMethods()) {
+                if (method.getName().equals("registerProvider") && method.getParameterCount()==2
+                    && method.getParameterTypes()[1].isInstance(provider)) {
+                    method.invoke(manager,id,provider); return;
+                }
+            }
+            throw new NoSuchMethodException("TextureManager.registerProvider");
+        }
+        Object pixels=Class.forName("com.mojang.blaze3d.platform.NativeImage").getMethod("read",byte[].class).invoke(null,png);
+        Object texture=null;
+        try {
+            texture=Class.forName("net.minecraft.client.renderer.texture.DynamicTexture")
+                .getConstructor(java.util.function.Supplier.class,pixels.getClass())
+                .newInstance((java.util.function.Supplier<String>)()->"QQ chat image",pixels);
+            for (var method:manager.getClass().getMethods()) {
+                if (method.getName().equals("register") && method.getParameterCount()==2
+                    && method.getParameterTypes()[1].isInstance(texture)) {
+                    method.invoke(manager,id,texture); return;
+                }
+            }
+            throw new NoSuchMethodException("TextureManager.register");
+        } catch (ReflectiveOperationException failure) {
+            try { ((AutoCloseable)(texture==null ? pixels : texture)).close(); }
+            catch (Exception cleanup) { failure.addSuppressed(cleanup); }
+            throw failure;
+        }
+    }
     private java.lang.reflect.Method blitMethod;
     private Object texturedPipeline;
     private void drawImage(GuiGraphicsExtractor graphics, Identifier texture, int x, int y, int w, int h, int textureWidth, int textureHeight) throws ReflectiveOperationException {
+        if (textureProviders()) {
+            if (blitMethod==null) blitMethod=GuiGraphicsExtractor.class.getMethod("blit",Identifier.class,
+                int.class,int.class,int.class,int.class,float.class,float.class,float.class,float.class);
+            blitMethod.invoke(graphics,texture,x,y,x+w,y+h,0f,1f,0f,1f);
+            return;
+        }
         if (blitMethod==null) {
             texturedPipeline=Class.forName("net.minecraft.client.renderer.RenderPipelines").getField("GUI_TEXTURED").get(null);
             for (var method:GuiGraphicsExtractor.class.getMethods()) {
