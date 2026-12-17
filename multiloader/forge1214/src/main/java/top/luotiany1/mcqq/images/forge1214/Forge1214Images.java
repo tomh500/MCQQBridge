@@ -206,7 +206,6 @@ public final class Forge1214Images {
         }
         return false;
     }
-    private void escape() { enlarged = null; viewer = null; }
     @FunctionalInterface interface AllowEvent { boolean allow(Object[] args) throws Exception; }
 
 

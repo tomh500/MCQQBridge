@@ -20,25 +20,39 @@ minecraft {
 
 repositories {
     minecraft.mavenizer(it)
+    mavenCentral()
     maven fg.forgeMaven
     maven fg.minecraftLibsMaven
-    mavenCentral()
 }
 
 def reflectionMap = layout.buildDirectory.file('generated/reflection/forge1214-reflection.properties')
 def apMappings = layout.buildDirectory.file('generated/mappings/official-to-srg.srg')
 tasks.register('generateForge1214Mappings', Exec) {
-    def source = file("${System.getProperty('user.home')}/.gradle/caches/minecraftforge/forgegradle/mavenizer/caches/mcp/de/oceanlabs/mcp/mcp_config/1.21.4-20241203.143248/data/mapings/official/1.21.4/official-1.21.4-obf.tsrg.gz")
+    def source = files(minecraft.dependency.toSrgFile).singleFile
     inputs.file(source)
+    inputs.file('tools/generate_mappings.py')
     outputs.files(reflectionMap, apMappings)
     commandLine 'python', file('tools/generate_mappings.py'), source, reflectionMap.get().asFile.parentFile, apMappings.get().asFile
 }
 sourceSets.main.resources.srcDir(layout.buildDirectory.dir('generated/reflection'))
+def decoderSources = layout.buildDirectory.dir('generated/decoder')
+tasks.register('generateSharedImageDecoder', Sync) {
+    from('../src/main/java/top/luotiany1/mcqq/images/ImageFrames.java') {
+        filteringCharset = 'UTF-8'
+        filter { line -> line.replace('package top.luotiany1.mcqq.images;', 'package top.luotiany1.mcqq.images.forge1214;') }
+    }
+    into decoderSources
+}
+sourceSets.main.java.srcDir(decoderSources)
 tasks.named('processResources') { dependsOn('generateForge1214Mappings') }
 
 dependencies {
     implementation minecraft.dependency('net.minecraftforge:forge:1.21.4-54.1.0')
-    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+    if (providers.gradleProperty('mixinProcessorJar').isPresent()) {
+        annotationProcessor files(providers.gradleProperty('mixinProcessorJar').get())
+    } else {
+        annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+    }
 }
 
 if (minecraft.dependency.toSrgFile != null) {
@@ -49,7 +63,7 @@ if (minecraft.dependency.toSrgFile != null) {
 }
 
 tasks.withType(JavaCompile).configureEach {
-    dependsOn('generateForge1214Mappings')
+    dependsOn('generateForge1214Mappings', 'generateSharedImageDecoder')
     options.encoding = 'UTF-8'
     options.release = 21
     options.compilerArgs += ['-AoutRefMapFile=' + layout.buildDirectory.file('tmp/mixins/mcqq-images-forge1214-refmap.json').get().asFile,
@@ -61,4 +75,4 @@ tasks.named('jar', Jar) {
     from(layout.buildDirectory.file('tmp/mixins/mcqq-images-forge1214-refmap.json'))
     manifest { attributes 'MixinConfigs': 'mcqq-images-forge1214.mixins.json' }
 }
-tasks.named('jar') { finalizedBy('reobfJar') }
+tasks.named('build') { dependsOn('renameJar') }
