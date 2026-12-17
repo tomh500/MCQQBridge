@@ -17,7 +17,10 @@ import top.luotiany1.mcqq.images.forge1214.Forge1214Images;
 public abstract class ChatComponentMixin {
     @Unique private boolean mcqq$addingPreparedMessage;
 
-    @Shadow private void addMessage(Component message, MessageSignature signature, GuiMessageTag tag) {
+    // Private shadow aliases bridge the development name and Forge 54's SRG
+    // name. A standalone refmap remaps injection selectors, not this owner.
+    @Shadow(remap = false, aliases = {"m_240964_"})
+    private void addMessage(Component message, MessageSignature signature, GuiMessageTag tag) {
         throw new AssertionError();
     }
 
