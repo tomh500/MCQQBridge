@@ -57,7 +57,9 @@ public final class Forge1214Images {
         try { return (Component) INSTANCE.prepareMessage(message); }
         catch (Exception error) { System.err.println("[MCQQ Images] 1.21.4 message preparation failed: " + error); return message; }
     }
-    public static void render(GuiGraphics graphics) {
+    public static void render(GuiGraphics graphics, int mouseX, int mouseY) {
+        INSTANCE.mouseX = mouseX;
+        INSTANCE.mouseY = mouseY;
         try { INSTANCE.renderImages(graphics); }
         catch (Exception error) { System.err.println("[MCQQ Images] 1.21.4 render failed: " + error); }
     }

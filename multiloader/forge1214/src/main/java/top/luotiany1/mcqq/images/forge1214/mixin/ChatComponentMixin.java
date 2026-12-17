@@ -35,7 +35,7 @@ public abstract class ChatComponentMixin {
 
     @Inject(method = "render(Lnet/minecraft/client/gui/GuiGraphics;IIIZ)V", at = @At("TAIL"))
     private void mcqq$render(GuiGraphics graphics, int tick, int mouseX, int mouseY, boolean focused, CallbackInfo ci) {
-        Forge1214Images.render(graphics);
+        Forge1214Images.render(graphics, mouseX, mouseY);
     }
 
     @Inject(method = "clearMessages(Z)V", at = @At("TAIL"))
