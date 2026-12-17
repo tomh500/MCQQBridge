@@ -1,0 +1,64 @@
+plugins {
+    id 'java'
+    id 'net.minecraftforge.gradle' version '7.0.41'
+    id 'net.minecraftforge.renamer' version '1.1.2'
+}
+
+group = 'top.luotiany1'
+version = '1.2.2+1.21.4'
+base { archivesName = 'mcqq-images-forge1214' }
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+    sourceCompatibility = targetCompatibility = JavaVersion.VERSION_1_8
+}
+
+minecraft {
+    mappings channel: 'official', version: '1.21.4'
+    runs { register('client') { } }
+}
+
+repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+    mavenCentral()
+}
+
+def reflectionMap = layout.buildDirectory.file('generated/reflection/forge1214-reflection.properties')
+def apMappings = layout.buildDirectory.file('generated/mappings/official-to-srg.srg')
+tasks.register('generateForge1214Mappings', Exec) {
+    def source = file("${System.getProperty('user.home')}/.gradle/caches/minecraftforge/forgegradle/mavenizer/caches/mcp/de/oceanlabs/mcp/mcp_config/1.21.4-20241203.143248/data/mapings/official/1.21.4/official-1.21.4-obf.tsrg.gz")
+    inputs.file(source)
+    outputs.files(reflectionMap, apMappings)
+    commandLine 'python', file('tools/generate_mappings.py'), source, reflectionMap.get().asFile.parentFile, apMappings.get().asFile
+}
+sourceSets.main.resources.srcDir(layout.buildDirectory.dir('generated/reflection'))
+tasks.named('processResources') { dependsOn('generateForge1214Mappings') }
+
+dependencies {
+    implementation minecraft.dependency('net.minecraftforge:forge:1.21.4-54.1.0')
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+}
+
+if (minecraft.dependency.toSrgFile != null) {
+    renamer.classes(tasks.named('jar', Jar)) {
+        map.from minecraft.dependency.toSrgFile
+        archiveClassifier = 'srg'
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    dependsOn('generateForge1214Mappings')
+    options.encoding = 'UTF-8'
+    options.release = 21
+    options.compilerArgs += ['-AoutRefMapFile=' + layout.buildDirectory.file('tmp/mixins/mcqq-images-forge1214-refmap.json').get().asFile,
+                             '-AdefaultObfuscationEnv=searge',
+                             '-AreobfSrgFile=' + apMappings.get().asFile]
+}
+
+tasks.named('jar', Jar) {
+    from(layout.buildDirectory.file('tmp/mixins/mcqq-images-forge1214-refmap.json'))
+    manifest { attributes 'MixinConfigs': 'mcqq-images-forge1214.mixins.json' }
+}
+tasks.named('jar') { finalizedBy('reobfJar') }

@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "top.luotiany1.mcqq.images.forge1214.mixin",
+  "refmap": "mcqq-images-forge1214-refmap.json",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ChatComponentMixin",
+    "ChatScreenMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "plugin": "top.luotiany1.mcqq.images.VersionMixinPlugin"
+}
