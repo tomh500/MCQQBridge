@@ -74,6 +74,7 @@ public final class Forge1214Images {
         if (INSTANCE.enlarged == null) return false;
         INSTANCE.enlarged = null; INSTANCE.viewer = null; return true;
     }
+    public static void release() { if (INSTANCE.viewer != null) INSTANCE.viewer.release(); }
     public static void closeViewer() { INSTANCE.escape(); }
     public static void reset() {
         try { INSTANCE.clear(); }
