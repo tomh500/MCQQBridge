@@ -1,9 +1,9 @@
 modLoader="javafml"
-loaderVersion="[65,)"
+loaderVersion="[54,)"
 license="MIT"
 [[mods]]
 modId="mcqq_images"
-version="1.2.1"
+version="1.2.2"
 displayName="MC QQ Images"
 description="Inline QQ chat images"
 [[dependencies.mcqq_images]]

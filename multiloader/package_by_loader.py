@@ -9,9 +9,10 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 MODERN_TARGETS = ("26.2", "26.3", "26.4")
 NESTED_FORGE_PATH = "META-INF/jarjar/mcqq-images-forge-26x.jar"
+FORGE1214_ADAPTER = ROOT / "multiloader/forge1214/build/libs/mcqq-images-forge1214-1.2.2+1.21.4-srg.jar"
 
 
 def jar_entries(path):
@@ -48,8 +49,48 @@ def forge_release(legacy, modern):
     check_class_versions(modern, 65)
     if "mcmod.info" not in legacy or "META-INF/mods.toml" not in modern:
         raise ValueError("Missing Forge mod metadata")
-    if b"MixinConfigs: mcqq-images.mixins.json" not in modern["META-INF/MANIFEST.MF"]:
-        raise ValueError("Missing modern Forge mixin configuration")
+    if b"MixinConfigs: mcqq-images.mixins.json,mcqq-images-forge1214.mixins.json" not in modern["META-INF/MANIFEST.MF"]:
+        raise ValueError("Missing version-selected Forge mixin configurations")
+    adapter = jar_entries(FORGE1214_ADAPTER)
+    check_class_versions(adapter, 65)
+    if "META-INF/mods.toml" in adapter or "META-INF/neoforge.mods.toml" in adapter:
+        raise ValueError("Forge 1.21.4 adapter must be merged into the single modern mod")
+    if "mcqq-images-forge1214.mixins.json" not in adapter:
+        raise ValueError("Missing Forge 1.21.4 mixin configuration")
+    adapter_entries = {
+        name: data for name, data in adapter.items()
+        if name.endswith(".class") or name == "mcqq-images-forge1214.mixins.json"
+        or name.endswith("refmap.json") or name.endswith(".properties")
+    }
+    overlaps = modern.keys() & adapter_entries.keys()
+    if overlaps:
+        raise ValueError(f"Forge adapter contains duplicate modern entries: {sorted(overlaps)}")
+    modern.update(adapter_entries)
+    modern["META-INF/mods.toml"] = modern["META-INF/mods.toml"].replace(b'versionRange="[26.2,26.5)"', b'versionRange="[1.21.4,1.21.5),[26.2,26.5)"')
+    metadata = modern["META-INF/mods.toml"]
+    if b'loaderVersion="[54,)"' not in metadata or b'versionRange="[1.21.4,1.21.5),[26.2,26.5)"' not in metadata:
+        raise ValueError("Forge universal metadata must declare loader 54+ and only supported MC ranges")
+    configs = ("mcqq-images.mixins.json", "mcqq-images-forge1214.mixins.json")
+    for config_name in configs:
+        config = json.loads(modern[config_name])
+        if config.get("plugin") != "top.luotiany1.mcqq.images.VersionMixinPlugin":
+            raise ValueError(f"Missing version filter in {config_name}")
+    refmap_name = json.loads(modern["mcqq-images-forge1214.mixins.json"]).get("refmap")
+    if not refmap_name or refmap_name not in modern:
+        raise ValueError("Forge 1.21.4 refmap is missing")
+    refmap = json.loads(modern[refmap_name])
+    if not refmap.get("mappings"):
+        raise ValueError("Forge 1.21.4 refmap contains no mappings")
+    bridge_maps = [name for name in modern if name.endswith("forge1214-reflection.properties")]
+    if len(bridge_maps) != 1:
+        raise ValueError("Forge 1.21.4 reflection mappings are missing")
+    bridge_map = modern[bridge_maps[0]].decode("utf-8")
+    if not any(line.startswith(("c|", "m|", "f|")) and line.partition("=")[2].strip()
+               for line in bridge_map.splitlines() if line.strip() and not line.lstrip().startswith("#")):
+        raise ValueError("Forge 1.21.4 reflection mappings are empty")
+    mixin_plugins = [name for name in modern if name.endswith("VersionMixinPlugin.class")]
+    if len(mixin_plugins) != 1:
+        raise ValueError("Expected exactly one Forge version mixin plugin")
     result = legacy.copy()
     result["META-INF/MANIFEST.MF"] = (
         b"Manifest-Version: 1.0\r\n"
@@ -75,13 +116,13 @@ def main():
     multiloader = ROOT / "multiloader"
     modern = {
         loader: checked_modern_pair(
-            [multiloader / loader / "build/libs" / f"mcqq-images-{loader}-1.2.1+{version}.jar"
+            [multiloader / loader / "build/libs" / f"mcqq-images-{loader}-1.2.2+{version}.jar"
              for version in MODERN_TARGETS],
             loader,
         )
         for loader in ("forge", "neoforge")
     }
-    legacy = jar_entries(multiloader / "forge112/build/libs/mcqq-images-forge112-1.2.1.jar")
+    legacy = jar_entries(multiloader / "forge112/build/libs/mcqq-images-forge112-1.2.2.jar")
     for game in ("1.8", "1.8.8", "1.8.9"):
         adapter = jar_entries(multiloader / f"forge18/build/embedded/{game}/libs" /
                               f"mcqq-images-forge-{game}-adapter-{VERSION}.jar")
