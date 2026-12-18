@@ -33,7 +33,20 @@ final class Menus implements Listener {
         Page add(String label, Material icon, Runnable run) {
             options.add(new Option(label,icon,run)); return this;
         }
-        Page back(Runnable run) { return add("返回", Material.ARROW, run); }
+        Page back(Runnable run) {
+            options.add(0, new Option("返回", Material.ARROW, run));
+            return this;
+        }
+        Page close() {
+            options.add(0,new Option("关闭",Material.BARRIER,()->{}));
+            return this;
+        }
+        int slot(int i) {
+            if (i==0) return 0;
+            int pos=i-1;
+            int count=Math.min(4,options.size()-1-pos/4*4);
+            return 9*(pos/4+1)+(5-count)+2*(pos%4);
+        }
     }
 
     void show(Player p, Page page) {
@@ -71,11 +84,10 @@ final class Menus implements Listener {
 
     private void nativeMenu(Player p, Page page, IntConsumer choose) {
         Holder h=new Holder(p.getUniqueId(),choose);
-        int rows=(page.options.size()+3)/4;
+        int rows=(page.options.size()+2)/4;
         h.inv=Bukkit.createInventory(h,(rows+2)*9,"§3"+page.title);
         for (int i=0;i<page.options.size();i++) {
-            int count=Math.min(4,page.options.size()-i/4*4);
-            int slot=9*(i/4+1)+(5-count)+2*(i%4);
+            int slot=page.slot(i);
             Option o=page.options.get(i);
             ItemStack stack=new ItemStack(o.icon);
             ItemMeta meta=stack.getItemMeta();

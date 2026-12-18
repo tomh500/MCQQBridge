@@ -12,6 +12,6 @@ try {
     java -ea -cp "build;$classes;$cp" top.luotiany1.galhub.HubTest
     if ($LASTEXITCODE) {throw 'Tests failed'}
     $version=((Select-String '^version: ' plugin.yml).Line -split ' ')[1]
-    jar cf "build/GALHub-$version.jar" -C $classes . plugin.yml
+    jar cf "build/GALHub-$version.jar" -C $classes . plugin.yml config.yml
     if ($LASTEXITCODE) {throw 'Packaging failed'}
 } finally {Pop-Location}

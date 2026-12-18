@@ -8,6 +8,15 @@ public final class HubTest {
             assert Rules.normalizeMenu(cmd).equals("/cd");
         assert Rules.normalizeMenu("/CD Test").equals("/cd Test");
         assert Rules.normalizeMenu("/CDX").equals("/CDX");
+        Menus.Page page=new Menus.Page("test","hint").add("item",org.bukkit.Material.PAPER,()->{});
+        page.back(()->{});
+        assert page.options.get(0).label.equals("返回");
+        assert page.slot(0)==0 && page.slot(1)==13;
+        for(int size=2;size<=16;size++) {
+            Set<Integer> slots=new HashSet<>();
+            for(int i=0;i<size;i++) assert slots.add(page.slot(i)) && page.slot(i)<54;
+            page.add("item",org.bukkit.Material.PAPER,()->{});
+        }
         assert Rules.bareRequest("/tpa") && Rules.bareRequest("/TPB   ");
         assert !Rules.bareRequest("/tpa Player") && !Rules.bareRequest("/tpab agree")
             && !Rules.bareRequest("/other:tpb") && !Rules.bareRequest("/tpaccept");
