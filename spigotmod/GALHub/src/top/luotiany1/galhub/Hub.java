@@ -49,6 +49,12 @@ public final class Hub extends JavaPlugin implements Listener {
 
     @EventHandler public void quit(PlayerQuitEvent e) { tokens.remove(e.getPlayer().getUniqueId()); }
 
+    @EventHandler(priority=EventPriority.LOWEST,ignoreCancelled=true)
+    public void normalizeMenu(PlayerCommandPreprocessEvent event) {
+        String line=Rules.normalizeMenu(event.getMessage());
+        if (!line.equals(event.getMessage())) event.setMessage(line);
+    }
+
     @EventHandler(priority=EventPriority.HIGH,ignoreCancelled=true)
     public void bareRequest(PlayerCommandPreprocessEvent event) {
         String command=event.getMessage().trim();
@@ -144,6 +150,7 @@ public final class Hub extends JavaPlugin implements Listener {
         catch (ReflectiveOperationException ignored) {}
         Page page=new Page("饮水生存",hint);
         page.add("饮水状态",GLASS_BOTTLE,()->run(p,"GALThirst","galthirst:thirst"));
+        page.add("开启或关闭饮水玩法",LEVER,()->run(p,"GALThirst","galthirst:thirst toggle"));
         page.add("取水与容器",GLASS_BOTTLE,()->guide(p,false));
         page.add("过滤与净化",PAPER,()->guide(p,true));
         page.add("解锁配方",BOOK,()->run(p,"GALThirst","galthirst:thirst recipes"));

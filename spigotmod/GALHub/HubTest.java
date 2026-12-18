@@ -4,6 +4,10 @@ import java.util.*;
 
 public final class HubTest {
     public static void main(String[] ignored) {
+        for (String cmd:Arrays.asList("/CD","/Cd","/cD","/cd"))
+            assert Rules.normalizeMenu(cmd).equals("/cd");
+        assert Rules.normalizeMenu("/CD Test").equals("/cd Test");
+        assert Rules.normalizeMenu("/CDX").equals("/CDX");
         assert Rules.bareRequest("/tpa") && Rules.bareRequest("/TPB   ");
         assert !Rules.bareRequest("/tpa Player") && !Rules.bareRequest("/tpab agree")
             && !Rules.bareRequest("/other:tpb") && !Rules.bareRequest("/tpaccept");

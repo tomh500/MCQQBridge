@@ -3,6 +3,11 @@ package top.luotiany1.galhub;
 import java.util.*;
 
 final class Rules {
+    static String normalizeMenu(String line) {
+        if (line.regionMatches(true, 0, "/cd", 0, 3) && (line.length()==3 || line.charAt(3)==' '))
+            return "/cd"+line.substring(3);
+        return line;
+    }
     static final int PAGE_SIZE = 10;
     static final int BODY_LIMIT = 180;
 

@@ -52,6 +52,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
             "half", "galthirst:hud/half", "empty", "galthirst:hud/empty", "marker", "galthirst:hud/reserve");
     private static final Gson JSON = new Gson();
     private NamespacedKey stateKey;
+    private NamespacedKey disabledKey;
     private NamespacedKey purityKey;
     private NamespacedKey itemKey;
     private NamespacedKey servingsKey;
@@ -64,6 +65,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     @Override
     public void onEnable() {
         stateKey = new NamespacedKey(this, "hydration");
+        disabledKey = key("disabled");
         purityKey = new NamespacedKey(this, "purity");
         itemKey = new NamespacedKey(this, "item_id");
         servingsKey = new NamespacedKey(this, "servings");
@@ -262,7 +264,12 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         }
     }
 
+    private boolean disabled(Player player) {
+        return player.getPersistentDataContainer().has(disabledKey, PersistentDataType.BYTE);
+    }
+
     private Hydration read(Player player) {
+        if (disabled(player)) return new Hydration(FULL, FULL, 0);
         int[] saved = player.getPersistentDataContainer().get(stateKey, PersistentDataType.INTEGER_ARRAY);
         if (saved == null || saved.length != 3) {
             return new Hydration(FULL, 5, 0);
@@ -272,12 +279,13 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     }
 
     private void write(Player player, Hydration state) {
+        if (disabled(player)) state = new Hydration(FULL, FULL, 0);
         player.getPersistentDataContainer().set(stateKey, PersistentDataType.INTEGER_ARRAY,
                 new int[]{state.thirst(), state.reserve(), state.exhaustion()});
     }
 
     private boolean active(Player player) {
-        return !player.isDead() && (player.getGameMode() == GameMode.SURVIVAL
+        return !disabled(player) && !player.isDead() && (player.getGameMode() == GameMode.SURVIVAL
                 || player.getGameMode() == GameMode.ADVENTURE);
     }
 
@@ -610,6 +618,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     }
 
     public String hydrationStatus(Player player) {
+        if (disabled(player)) return "饮水玩法已关闭 · 口渴值 20/20";
         Hydration state = read(player);
         return "口渴值 " + state.thirst() + "/" + FULL + " · 解渴储备 " + state.reserve() + "/" + FULL;
     }
@@ -618,6 +627,16 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
             sender.sendMessage("请在游戏内使用 /thirst。");
+            return true;
+        }
+        if (args.length == 1 && List.of("on", "off", "toggle").contains(args[0].toLowerCase(java.util.Locale.ROOT))) {
+            boolean off = args[0].equalsIgnoreCase("toggle") ? !disabled(player) : args[0].equalsIgnoreCase("off");
+            if (off) {
+                player.getPersistentDataContainer().set(disabledKey, PersistentDataType.BYTE, (byte) 1);
+                write(player, new Hydration(FULL, FULL, 0));
+            } else player.getPersistentDataContainer().remove(disabledKey);
+            publish(player);
+            player.sendMessage(off ? "饮水玩法已关闭，口渴值保持满格。输入 /thirst on 恢复。" : "饮水玩法已开启。");
             return true;
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("refill")) {
@@ -667,7 +686,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
             return false;
         }
         Hydration state = read(player);
-        String status = "口渴值 " + state.thirst() + "/" + FULL + "，解渴储备 " + state.reserve();
+        String status = hydrationStatus(player) + (disabled(player) ? " · /thirst on 开启" : " · /thirst off 关闭");
         String help = "用玻璃瓶、空陶碗或空水壶取水。瓶装水可用熔炉或营火净化，"
                 + "副手拿沙滤器并潜行右键也能逐级净化。饮用未净化的水可能引起不适。";
         GalMenu menu = new GalMenu("饮水", status + "\n" + help, List.of(new GalMenu.Button("关闭")));
