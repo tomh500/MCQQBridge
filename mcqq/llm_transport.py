@@ -49,13 +49,20 @@ def usage_counts(protocol, data):
     return total, read, write
 
 
-def daily_cache(local, counts=None):
+def daily_cache(local, counts=None, output=None):
     day = datetime.now(timezone(timedelta(hours=8))).date().isoformat()
     with local.connect() as db:
         db.execute("""CREATE TABLE IF NOT EXISTS mcqq_llm_daily(
             day TEXT PRIMARY KEY, input_tokens INTEGER, cached INTEGER, requests INTEGER)""")
         if counts:
             total, read, _ = counts
+            if type(output) is int and output >= 0 and type(total) is int and total >= 0:
+                hit = read if type(read) is int and 0 <= read <= total else 0
+                db.execute("""CREATE TABLE IF NOT EXISTS master_usage(
+                    day TEXT PRIMARY KEY, inputs INTEGER, hits INTEGER, outputs INTEGER, calls INTEGER)""")
+                db.execute("""INSERT INTO master_usage VALUES(?,?,?,?,1) ON CONFLICT(day) DO UPDATE SET
+                    inputs=inputs+excluded.inputs,hits=hits+excluded.hits,
+                    outputs=outputs+excluded.outputs,calls=calls+1""", (day, total, hit, output))
             if type(total) is int and type(read) is int and total > 0 and 0 <= read <= total:
                 db.execute("""INSERT INTO mcqq_llm_daily VALUES(?,?,?,1)
                     ON CONFLICT(day) DO UPDATE SET input_tokens=input_tokens+excluded.input_tokens,

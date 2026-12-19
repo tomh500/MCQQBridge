@@ -413,7 +413,9 @@ class GroupAI:
         if meter:
             local = getattr(self.history, "local", self.history)
             try:
-                await asyncio.to_thread(llm_transport.daily_cache, local, llm_transport.usage_counts(protocol, result))
+                usage = result.get("usage") or {}
+                await asyncio.to_thread(llm_transport.daily_cache, local, llm_transport.usage_counts(protocol, result),
+                                        usage.get("completion_tokens", usage.get("output_tokens")))
             except sqlite3.Error:
                 log.warning("LLM cache usage could not be saved")
         return llm_transport.parse(protocol, result)
