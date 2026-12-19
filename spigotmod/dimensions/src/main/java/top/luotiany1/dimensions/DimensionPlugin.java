@@ -92,6 +92,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
     private RocketPlatform rocketPlatform;
     private EarthWear earthWear;
     private EarthRecipes earthRecipes;
+    private final java.util.Set<UUID> recipeBookSynced = new java.util.HashSet<>();
     private EarthGuide earthGuide;
     private CompatibilityItems compatibilityItems;
     private List<String> catalogIds = List.of();
@@ -277,8 +278,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
             case "gear" -> equipment.open(player);
             case "oxygen" -> lifeSupport.report(player);
             case "guide" -> {
-                materials.discover(player);
-                earthRecipes.discover(player);
+                discoverRecipes(player);
                 earthGuide.open(player, 0);
                 player.sendMessage("铺设 3×3 航行平台，手持一级火箭右击中心，整备后发射。");
             }
@@ -313,8 +313,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
                 case "gear" -> equipment.open(player);
                 case "oxygen" -> lifeSupport.report(player);
                 case "guide" -> {
-                    materials.discover(player);
-                    earthRecipes.discover(player);
+                    discoverRecipes(player);
                     player.sendMessage("已解锁航天配方。使用压缩机加工金属，在 NASA 工作台组装一级火箭。");
                     player.sendMessage("用航行平台组件铺 3×3，手持火箭右击中心可部署。右击火箭可整备。");
                     player.sendMessage("用 /space gear 或手持太空装备右击穿戴。装备栏里的面罩、供氧装置和副手气瓶可补氧。");
@@ -760,6 +759,21 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         checkWorld(event.getPlayer());
     }
 
+    private void discoverRecipes(Player player) {
+        materials.discover(player);
+        earthRecipes.discover(player);
+        recipeBookSynced.add(player.getUniqueId());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onWorkbenchOpen(org.bukkit.event.inventory.InventoryOpenEvent event) {
+        if (event.getInventory().getType() == org.bukkit.event.inventory.InventoryType.WORKBENCH
+                && event.getPlayer() instanceof Player player && canPlay(player)
+                && !recipeBookSynced.contains(player.getUniqueId())) {
+            discoverRecipes(player);
+        }
+    }
+
     @EventHandler(ignoreCancelled = true)
     public void onStorageOpen(org.bukkit.event.inventory.InventoryOpenEvent event) {
         var inventory = event.getInventory();
@@ -770,6 +784,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
+        recipeBookSynced.remove(event.getPlayer().getUniqueId());
         rocketPlatform.abort(event.getPlayer());
         updateGravity(event.getPlayer(), false);
     }
