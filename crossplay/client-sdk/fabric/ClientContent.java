@@ -41,7 +41,7 @@ public final class ClientContent implements ClientModInitializer {
     static volatile Consumer<List<Catalog>> reiChanged = ignored -> {};
     static volatile boolean jeiActive, reiActive;
     record Recipe(Identifier id, String label, List<List<ItemStack>> inputs, ItemStack output, String type, int ticks) {}
-    record Catalog(String namespace, List<ItemStack> items, List<Recipe> recipes) {}
+    record Catalog(String namespace, List<ItemStack> items, List<Recipe> recipes, CreativeSections sections) {}
     private record StatusRow(Identifier full, Identifier half, Identifier empty, Identifier marker,
                              int slots, int value, int reserve, long updated) {}
 
@@ -95,7 +95,8 @@ public final class ClientContent implements ClientModInitializer {
     }
 
     private static void changed() {
-        ContentCreativeTab.refresh();
+        try { ContentCreativeTab.refresh(); }
+        catch (RuntimeException | LinkageError e) { LoggerFactory.getLogger("MasterGAL").warn("Creative tab refresh failed", e); }
         try { catalogsChanged.accept(catalogs()); }
         catch (RuntimeException e) { LoggerFactory.getLogger("MasterGAL").warn("JEI refresh failed", e); }
         try { reiChanged.accept(catalogs()); }
@@ -207,7 +208,7 @@ public final class ClientContent implements ClientModInitializer {
                     entry.has("type") ? entry.get("type").getAsString() : "crafting_shapeless",
                     entry.has("ticks") ? Math.clamp(entry.get("ticks").getAsInt(), 0, 72000) : 0));
         }
-        return new Catalog(namespace, items, List.copyOf(recipes));
+        return new Catalog(namespace, items, List.copyOf(recipes), CreativeSections.parse(data, items.size()));
     }
 
     static boolean custom(ItemStack stack, String namespace) {
