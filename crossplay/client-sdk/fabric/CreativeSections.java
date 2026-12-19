@@ -3,7 +3,7 @@ package top.luotiany1.mcqq.clientsdk;
 import com.google.gson.JsonObject;
 import java.util.List;
 
-record CreativeSections(int count, String blocksTitle, String itemsTitle) {
+record CreativeSections(int count, String blocksTitle, String itemsTitle, java.util.Set<Integer> hidden) {
     static CreativeSections parse(JsonObject data, int size) {
         int count = 0;
         if (data.has("block_count")) {
@@ -12,7 +12,17 @@ record CreativeSections(int count, String blocksTitle, String itemsTitle) {
             count = Integer.parseInt(field.getAsString());
             if (count < 0 || count > size) throw new IllegalArgumentException("Invalid block_count");
         }
-        return new CreativeSections(count, title(data, "blocks_title"), title(data, "items_title"));
+        var hidden = new java.util.HashSet<Integer>();
+        if (data.has("items")) {
+            int index = 0;
+            for (var element : data.getAsJsonArray("items")) {
+                var item = element.getAsJsonObject();
+                if (item.has("creative") && !item.get("creative").getAsBoolean()) hidden.add(index);
+                index++;
+            }
+        }
+        return new CreativeSections(count, title(data, "blocks_title"), title(data, "items_title"),
+                java.util.Set.copyOf(hidden));
     }
 
     private static String title(JsonObject data, String field) {
@@ -33,6 +43,7 @@ record CreativeSections(int count, String blocksTitle, String itemsTitle) {
     }
 
     <T> List<T> select(List<T> all, boolean blocks) {
-        return blocks ? all.subList(0, count) : all.subList(count, all.size());
+        return java.util.stream.IntStream.range(blocks ? 0 : count, blocks ? count : all.size())
+                .filter(i -> !hidden.contains(i)).mapToObj(all::get).toList();
     }
 }
