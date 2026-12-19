@@ -40,7 +40,7 @@ public final class NativeRegistryTest {
     }
 
     public static void main(String[] args) throws Exception {
-        var directory = Files.createTempDirectory(Path.of("."), "native-");
+        var directory = Files.createTempDirectory("native-");
         var loader = FabricLoader.getInstance();
         var setDir = loader.getClass().getDeclaredMethod("setGameDir", Path.class);
         setDir.setAccessible(true);
@@ -75,6 +75,18 @@ public final class NativeRegistryTest {
         var entity = Identifier.parse("probe:entity");
         if (BuiltInRegistries.BLOCK.containsKey(block) || !renders.isEmpty()) throw new AssertionError();
         var path = Files.createDirectories(loader.getConfigDir().resolve("mastergal")).resolve("registry.tsv");
+        Files.writeString(path, "invalid");
+        FabricNativeRegistry.install(gal, (type, renderer) -> renders.add(type));
+        Files.writeString(path, "BLOCK\tprobe:block\tminecraft:stone\nITEM\tprobe:item\tminecraft:stick\n"
+                + "ENTITY\tprobe:entity\tminecraft:item_display\n");
+        System.setProperty("master.registry.sha256", "0".repeat(64));
+        try {
+            FabricNativeRegistry.install(gal, (type, renderer) -> renders.add(type));
+        } finally {
+            System.clearProperty("master.registry.sha256");
+        }
+        if (BuiltInRegistries.BLOCK.containsKey(block) || !renders.isEmpty())
+            throw new AssertionError("Mismatched manifest was installed");
         Files.writeString(path, "BLOCK\tprobe:block\tminecraft:stone\nITEM\tprobe:item\tminecraft:stick\n"
                 + "ENTITY\tprobe:entity\tminecraft:item_display\n");
         FabricNativeRegistry.install(gal, (type, renderer) -> renders.add(type));
@@ -88,6 +100,14 @@ public final class NativeRegistryTest {
                 || BuiltInRegistries.ENTITY_TYPE.getId(vanilla) != display)
             throw new AssertionError("Vanilla ID changed");
         if (!Arrays.equals(before, pickBytes())) throw new AssertionError("Pick bytes changed");
-        System.out.println("PASS native block, block item, item, display renderer, vanilla IDs and pick packets");
+        Files.writeString(path, "BLOCK\tprobe:another\tminecraft:stone\nITEM\tprobe:item\tminecraft:stick\n");
+        FabricNativeRegistry.install(gal, (type, renderer) -> renders.add(type));
+        if (BuiltInRegistries.BLOCK.containsKey(Identifier.parse("probe:another")))
+            throw new AssertionError("Conflict left partial registrations");
+        Files.delete(path);
+        Files.delete(path.getParent());
+        Files.delete(loader.getConfigDir());
+        Files.delete(directory);
+        System.out.println("PASS native registrations, fallback, vanilla IDs and pick packets");
     }
 }

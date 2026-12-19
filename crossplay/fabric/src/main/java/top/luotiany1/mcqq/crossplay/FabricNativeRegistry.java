@@ -27,11 +27,18 @@ final class FabricNativeRegistry {
         var path = FabricLoader.getInstance().getConfigDir().resolve("mastergal/registry.tsv");
         GalRegistry manifest;
         try {
-            manifest = GalRegistry.load(path);
-        } catch (IOException failure) {
-            throw new IllegalStateException("Cannot load native registry " + path, failure);
+            manifest = GalRegistrySync.preload(path);
+            checkAvailable(manifest);
+        } catch (IOException | IllegalArgumentException failure) {
+            java.util.logging.Logger.getLogger("Master").log(java.util.logging.Level.WARNING,
+                    "Using compatibility mode for " + path, failure);
+            return;
         }
         if (manifest.entries().isEmpty()) return;
+        register(manifest, gal, renderer);
+    }
+
+    private static void checkAvailable(GalRegistry manifest) {
         // Vanilla registrations cannot be rolled back. Check every target before the first write.
         for (var entry : manifest.entries()) {
             var id = Identifier.parse(entry.id());
@@ -40,8 +47,12 @@ final class FabricNativeRegistry {
                 case ITEM -> BuiltInRegistries.ITEM.containsKey(id);
                 case ENTITY -> BuiltInRegistries.ENTITY_TYPE.containsKey(id);
             };
-            if (occupied) throw new IllegalStateException("Native registry ID already exists: " + id);
+            if (occupied) throw new IllegalArgumentException("Native registry ID already exists: " + id);
         }
+    }
+
+    private static void register(GalRegistry manifest, GalEndpoint<Minecraft> gal,
+                                 BiConsumer<EntityType<Display.ItemDisplay>, EntityRendererProvider<Display.ItemDisplay>> renderer) {
         for (var entry : manifest.entries()) {
             var id = Identifier.parse(entry.id());
             switch (entry.kind()) {

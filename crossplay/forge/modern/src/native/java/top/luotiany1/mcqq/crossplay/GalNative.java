@@ -33,7 +33,7 @@ final class GalNative {
 
     static GalNative load(Path config, GalEndpoint<Minecraft> endpoint) {
         try {
-            GalRegistry definitions = GalRegistry.load(config.resolve("mastergal/registry.tsv"));
+            GalRegistry definitions = GalRegistrySync.preload(config.resolve("mastergal/registry.tsv"));
             if (definitions.entries().isEmpty()) return null;
             GalNative state = new GalNative(definitions);
             endpoint.onRequest(GalRegistry.ACTION, (client, payload) ->

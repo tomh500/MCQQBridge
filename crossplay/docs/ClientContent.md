@@ -28,6 +28,8 @@ master.events().listenForFunction("expedition", "server", "status",
 
 ### 原生注册与预载
 
+支持原生注册的 Fabric、Forge 和 NeoForge 客户端在启动时会核对已配置的 `master.registry.sha256`。若本地清单与指定摘要不符、清单无法解析或预检发现 ID 已占用，本次启动使用兼容模式。已有文件会保留，更新清单时需同时更新指定摘要。
+
 Java 客户端可在游戏启动时注册普通方块及同名方块物品、独立物品和物品展示实体类型。玩法插件可以在 Bukkit 主线程上一次声明本插件的所有类型。下例使用 `top.luotiany1.mcqq.crossplay.GalRegistry`。
 
 ```java

@@ -73,6 +73,20 @@ public final class GalRegistrySyncTest {
             check(Files.notExists(file));
             sync.fetch(server, root).join();
             check(Arrays.equals(data, Files.readAllBytes(file)));
+            String oldPin = System.setProperty(property, registry.digest());
+            try {
+                check(GalRegistrySync.preload(file).digest().equals(registry.digest()));
+                System.setProperty(property, "bad-pin");
+                try {
+                    GalRegistrySync.preload(file);
+                    throw new AssertionError("Accepted a different local manifest");
+                } catch (IOException expected) {
+                    check(Arrays.equals(data, Files.readAllBytes(file)));
+                }
+            } finally {
+                if (oldPin == null) System.clearProperty(property);
+                else System.setProperty(property, oldPin);
+            }
             Files.write(file, new byte[]{1});
             rejects(sync.fetch(server, root));
             check(Arrays.equals(new byte[]{1}, Files.readAllBytes(file)));

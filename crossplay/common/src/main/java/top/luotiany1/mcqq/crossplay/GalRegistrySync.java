@@ -20,13 +20,22 @@ import java.util.logging.Logger;
 /** Fetch only a locally pinned manifest. No live registry mutation or remote path selection. */
 final class GalRegistrySync {
     static final String ACTION = "mastergal:registry_page_v1";
-    private static final int PAGE = 8192;
+    private static final int PAGE = GalPacket.MAX_PAYLOAD;
     private final String expected;
     private int probes = 4;
     private volatile boolean busy;
 
     GalRegistrySync(String expected) {
         this.expected = expected;
+    }
+
+    static GalRegistry preload(Path path) throws IOException {
+        GalRegistry registry = GalRegistry.load(path);
+        String pin = System.getProperty("master.registry.sha256");
+        if (pin != null && !registry.entries().isEmpty() && !pin.equals(registry.digest())) {
+            throw new IOException("Local registry does not match master.registry.sha256");
+        }
+        return registry;
     }
 
     static <P> void attach(GalEndpoint<P> endpoint) {
