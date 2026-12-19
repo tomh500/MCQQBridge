@@ -82,6 +82,35 @@ final class LunarMaterials implements Listener {
     private final NamespacedKey lampRecipeKey;
     private final java.util.Map<NamespacedKey, List<ItemStack>> inputs = new java.util.LinkedHashMap<>();
     private final boolean packEnabled;
+    private CatalogDisplays displays;
+
+    void displays(CatalogDisplays displays) { this.displays = displays; }
+
+    static String oreModel(int id) {
+        return switch (id) {
+            case 1 -> "lunar_copper_ore";
+            case 2 -> "lunar_tin_ore";
+            case 3 -> "lunar_crystal_ore";
+            default -> null;
+        };
+    }
+
+    String placedOre(Block block) {
+        return oreModel(markedId(block, block.getType()));
+    }
+
+    void restoreOres(Chunk chunk) {
+        if (displays == null) return;
+        for (int marker : readMarkers(chunk)) {
+            int id = marker & ID_MASK;
+            if (oreModel(id) == null) continue;
+            int pos = marker >> ID_BITS;
+            int y = pos >> 8;
+            if (y < chunk.getWorld().getMinHeight() || y >= chunk.getWorld().getMaxHeight()) continue;
+            Block block = chunk.getBlock(pos & 15, y, (pos >> 4) & 15);
+            if (carrierId(block.getType()) == id) displays.updateOre(block, oreModel(id));
+        }
+    }
 
     LunarMaterials(JavaPlugin plugin, boolean packEnabled) {
         this.plugin = plugin;
@@ -153,6 +182,7 @@ final class LunarMaterials implements Listener {
         LunarGenerator.visitNaturalMinerals(seed, chunk.getX(), chunk.getZ(), mark);
         LunarGenerator.visitExposedMinerals(chunk.getWorld().getName(), seed, chunk.getX(), chunk.getZ(), mark);
         writeMarkers(chunk, positions.values().stream().mapToInt(Integer::intValue).toArray());
+        restoreOres(chunk);
     }
 
     private void populateOverworldOre(Chunk chunk) {
@@ -538,7 +568,7 @@ final class LunarMaterials implements Listener {
 
     private ItemStack oreItem(Mineral mineral) {
         return taggedItem(mineral.carrier(), mineral.id, mineral.oreName, "可放置。用非精准采集镐获得原料。",
-                "lunar_" + mineral.name().toLowerCase(java.util.Locale.ROOT) + "_ore");
+                oreModel(mineral.id));
     }
 
     private ItemStack taggedItem(Material carrier, int id, String name, String lore) {
@@ -605,6 +635,7 @@ final class LunarMaterials implements Listener {
     }
 
     private void setMarker(Block block, int id) {
+        if (displays != null) displays.updateOre(block, oreModel(id));
         Chunk chunk = block.getChunk();
         int position = position(block.getX(), block.getY(), block.getZ());
         int[] markers = readMarkers(chunk);

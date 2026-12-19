@@ -44,15 +44,18 @@ final class CatalogDisplays implements Listener {
     }
 
     private final JavaPlugin plugin;
+    private final LunarMaterials materials;
     private final String namespace;
     private final Map<ChunkId, Map<NamespacedKey, ItemDisplay>> active = new HashMap<>();
 
-    CatalogDisplays(JavaPlugin plugin, String namespace) {
+    CatalogDisplays(DimensionPlugin plugin, String namespace) {
         this.plugin = plugin;
+        materials = plugin.lunarMaterials();
         this.namespace = namespace;
     }
 
     void register() {
+        materials.displays(this);
         Bukkit.getPluginManager().registerEvents(this, plugin);
         for (var world : Bukkit.getWorlds()) {
             for (Chunk chunk : world.getLoadedChunks()) restore(chunk);
@@ -60,6 +63,7 @@ final class CatalogDisplays implements Listener {
     }
 
     void unregister() {
+        materials.displays(null);
         HandlerList.unregisterAll(this);
         active.values().forEach(displays -> displays.values().forEach(ItemDisplay::remove));
         active.clear();
@@ -79,11 +83,12 @@ final class CatalogDisplays implements Listener {
     private void restore(Chunk chunk) {
         var data = chunk.getPersistentDataContainer();
         if (data.isEmpty()) return;
+        materials.restoreOres(chunk);
         for (var key : data.getKeys()) {
             if (!key.getNamespace().equals(namespace) || !key.getKey().startsWith(CatalogBlocks.MARKER_PREFIX)
                     || !data.has(key, PersistentDataType.STRING)) continue;
             var entry = LunarBlockCatalog.find(data.get(key, PersistentDataType.STRING)).orElse(null);
-            if (!isCube(entry)) continue;
+            if (!hasDisplay(entry)) continue;
             int position;
             try {
                 position = Integer.parseInt(key.getKey().substring(CatalogBlocks.MARKER_PREFIX.length()));
@@ -99,9 +104,10 @@ final class CatalogDisplays implements Listener {
         }
     }
 
-    private static boolean isCube(LunarBlockCatalog.Entry entry) {
-        return entry != null && entry.placedCarrier() == Material.SMOOTH_STONE
-                && (entry.source().metadata() >= 0 || CUBE_FAMILIES.contains(entry.id()));
+    static boolean hasDisplay(LunarBlockCatalog.Entry entry) {
+        return entry != null && (RocketPlatform.PAD_ID.equals(entry.id()) || "dense_ice".equals(entry.id()) ||
+                entry.placedCarrier() == Material.SMOOTH_STONE
+                && (entry.source().metadata() >= 0 || CUBE_FAMILIES.contains(entry.id())));
     }
 
     private static Block neighbour(Block block, BlockFace face) {
@@ -135,7 +141,12 @@ final class CatalogDisplays implements Listener {
     void refreshNeighbours(Block block) {
         for (var face : FACES) {
             var adjacent = neighbour(block, face);
-            if (adjacent == null || adjacent.getType() != Material.SMOOTH_STONE) continue;
+            if (adjacent == null) continue;
+            if (adjacent.getType() != Material.SMOOTH_STONE) {
+                String ore = materials.placedOre(adjacent);
+                if (ore != null) updateOre(adjacent, ore);
+                continue;
+            }
             var data = adjacent.getChunk().getPersistentDataContainer();
             var key = CatalogBlocks.markerKey(plugin, adjacent);
             String id = data.get(key, PersistentDataType.STRING);
@@ -144,6 +155,16 @@ final class CatalogDisplays implements Listener {
     }
 
     void update(Block block, NamespacedKey key, LunarBlockCatalog.Entry entry) {
+        render(block, key, hasDisplay(entry) ? entry.id() : null, entry != null && needsExposure(entry.id()));
+    }
+
+    void updateOre(Block block, String id) {
+        var key = new NamespacedKey(plugin, "lunar_display/" + block.getY() + "/" +
+                (block.getX() & 15) + "/" + (block.getZ() & 15));
+        render(block, key, id, true);
+    }
+
+    private void render(Block block, NamespacedKey key, String id, boolean visibleOnly) {
         var chunkId = new ChunkId(block.getChunk());
         var displays = active.get(chunkId);
         if (displays != null) {
@@ -151,11 +172,10 @@ final class CatalogDisplays implements Listener {
             if (previous != null) previous.remove();
             if (displays.isEmpty()) active.remove(chunkId);
         }
-        if (!isCube(entry)) return;
-        if (needsExposure(entry.id()) && !exposed(block)) return;
+        if (id == null || visibleOnly && !exposed(block)) return;
         var model = new ItemStack(Material.SMOOTH_STONE);
         var meta = model.getItemMeta();
-        meta.setItemModel(new NamespacedKey(plugin, entry.id()));
+        meta.setItemModel(new NamespacedKey(plugin, id));
         model.setItemMeta(meta);
         var center = block.getLocation().add(0.5, 0.5, 0.5);
         var display = block.getWorld().spawn(center, ItemDisplay.class, entity -> {

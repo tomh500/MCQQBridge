@@ -97,10 +97,10 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
             worldName = DEFAULT_WORLD_NAME;
         }
         Bukkit.getPluginManager().registerEvents(this, this);
+        materials = new LunarMaterials(this, packEnabled);
         blocks = new CatalogBlocks(this, packEnabled);
         blocks.register();
         Bukkit.getPluginManager().registerEvents(new SpaceItems(), this);
-        materials = new LunarMaterials(this, packEnabled);
         materials.register(blocks.item(RocketPlatform.PAD_ID, 3));
         equipment = new LunarEquipment(this, materials);
         rocketPlatform = new RocketPlatform(this, materials, blocks);
@@ -463,12 +463,15 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         return Objects.requireNonNull(testBlockItem(id, amount), "Missing item " + id);
     }
 
+    LunarMaterials lunarMaterials() { return materials; }
+
     String earthId(ItemStack item) {
         if (item == null || item.getType().isAir() || !item.hasItemMeta()) return null;
         var pdc = item.getItemMeta().getPersistentDataContainer();
         String id = pdc.get(catalogKey, PersistentDataType.STRING);
         if (id == null) id = pdc.get(compatibilityKey, PersistentDataType.STRING);
         if (id == null) id = utilityBlocks.itemId(item);
+        if (RocketPlatform.PAD_ID.equals(id) && RocketPlatform.padCarrier(item.getType())) return id;
         if (id != null) return earthCarriers.get(id) == item.getType() ? id : null;
         var part = materials.partOf(item);
         return part == null ? null : part.id();
