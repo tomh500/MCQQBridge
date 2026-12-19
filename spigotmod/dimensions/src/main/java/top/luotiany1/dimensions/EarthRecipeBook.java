@@ -97,6 +97,12 @@ final class EarthRecipeBook {
             "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black");
     static final List<Plan> TABLE = List.copyOf(new EarthRecipeBook().table);
 
+    static Plan lookup(String[] slots) {
+        if (slots.length != 4 && slots.length != 9) return null;
+        for (Plan plan : TABLE) if (plan.matches(slots)) return plan;
+        return null;
+    }
+
     private EarthRecipeBook() {
         add(WIRE, 6, "AAA/BBB/AAA", "WOOL", ALUMINUM);
         add("heavy_aluminum_wire", 1, "A/B/C", "WOOL", WIRE, ALUMINUM);

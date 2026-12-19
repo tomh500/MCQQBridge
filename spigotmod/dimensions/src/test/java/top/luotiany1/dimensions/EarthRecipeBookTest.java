@@ -30,7 +30,43 @@ public final class EarthRecipeBookTest {
         return slots;
     }
 
+    private static void survivalChain() {
+        // Vanilla survival materials plus the four products of EarthOres mining and smelting.
+        Set<String> available = new HashSet<>(Set.of("legacy_ingot_copper", "legacy_ingot_tin",
+                "legacy_ingot_aluminum", "legacy_raw_silicon", "WOOL", "IRON_INGOT", "IRON_BLOCK",
+                "FURNACE", "LEVER", "STONE_BUTTON", "REDSTONE_TORCH", "DIAMOND", "REDSTONE",
+                "REPEATER", "ANVIL", "COAL", "FLINT_AND_STEEL", "CRAFTING_TABLE", "GLASS", "STONE"));
+        int previous;
+        do {
+            previous = available.size();
+            for (Plan plan : EarthRecipeBook.TABLE) {
+                if (available.containsAll(plan.inputs())) available.add(plan.output());
+            }
+            if (available.contains("coal_generator") && available.contains("circuit_fabricator")) {
+                for (Plan plan : EarthRecipeBook.CIRCUITS) {
+                    if (available.containsAll(plan.inputs())) available.add(plan.output());
+                }
+            }
+            if (available.contains("ingot_compressor")) {
+                for (Plan plan : EarthRecipeBook.COMPRESSOR) {
+                    if (available.containsAll(plan.inputs())) available.add(plan.output());
+                }
+            }
+        } while (available.size() > previous);
+        for (String id : List.of("flight_assembly_bench", "flight_platform_parts", "legacy_rocket_engine_tier1",
+                "legacy_rocket_nose_cone", "legacy_rocket_fins", "legacy_heavy_plating_tier1",
+                "liquid_processor", "legacy_liquid_canister_empty", "coal_generator", "electric_compressor")) {
+            check(available.contains(id), "unreachable from Earth ores: " + id);
+        }
+        for (String id : List.of("flight_assembly_bench", "flight_platform_parts", "liquid_processor",
+                "coal_generator", "ingot_compressor", "electric_compressor", "circuit_fabricator")) {
+            var carrier = LunarBlockCatalog.find(id).orElseThrow().placedCarrier();
+            check(carrier == Material.SMOOTH_STONE || carrier == Material.POLISHED_DEEPSLATE, id);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        survivalChain();
         Set<String> catalog = new HashSet<>(Set.of("WOOL", "pressure_hatch_controller"));
         for (String line : Files.readAllLines(Path.of("src/main/resources/compatibility-items.csv"))) {
             catalog.add(line.split(",")[1]);
@@ -52,6 +88,7 @@ public final class EarthRecipeBookTest {
                 check(plan.matches(slots), plan);
                 if (group == EarthRecipeBook.COMPRESSOR) check(EarthRecipeBook.machine(false, slots) == plan, plan);
                 if (group == EarthRecipeBook.TABLE) {
+                    check(EarthRecipeBook.lookup(slots) == plan, plan);
                     for (var other : group) check(other == plan || !other.matches(slots), plan + " vs " + other);
                 }
                 slots[0] = "PAPER";
@@ -61,6 +98,10 @@ public final class EarthRecipeBookTest {
         String[] plating = {null, null, null, "legacy_compressed_bronze", "legacy_compressed_aluminum",
                 "legacy_compressed_steel", "legacy_compressed_bronze", "legacy_compressed_aluminum", "legacy_compressed_steel"};
         check(EarthRecipeBook.machine(false, plating).amount() == 2, "mirrored plating");
+        String[] slabs = {"tin_decoration_1", "tin_decoration_1", "tin_decoration_1", null, null, null, null, null, null};
+        check(EarthRecipeBook.lookup(slabs).output().equals("tin_trim_slab"), "tagged stone slab");
+        slabs[0] = "SMOOTH_STONE";
+        check(EarthRecipeBook.lookup(slabs) == null, "mixed carrier and tagged block");
         check(EarthRecipeBook.CIRCUITS.stream().map(Plan::amount).toList().equals(List.of(9, 3, 1)), "yield");
         System.out.println("Verified table=" + EarthRecipeBook.TABLE.size() + ", furnace=" + EarthRecipeBook.FURNACE.size()
                 + ", compressor=" + EarthRecipeBook.COMPRESSOR.size() + ", circuits=" + EarthRecipeBook.CIRCUITS.size());

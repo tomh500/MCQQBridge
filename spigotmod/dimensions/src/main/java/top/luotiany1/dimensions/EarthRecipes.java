@@ -7,10 +7,14 @@ import org.bukkit.Bukkit;
 import org.bukkit.Keyed;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.block.Crafter;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.CraftItemEvent;
+import org.bukkit.event.inventory.FurnaceSmeltEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.block.CrafterCraftEvent;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.event.server.PluginDisableEvent;
@@ -110,32 +114,70 @@ final class EarthRecipes implements Listener {
         return plan == null ? null : plugin.earthItem(plan.output(), plan.amount());
     }
 
-    private boolean blocked(Recipe recipe, ItemStack[] matrix, org.bukkit.entity.HumanEntity player) {
-        if (!(recipe instanceof Keyed keyed)) return false;
-        Plan plan = registered.get(keyed.getKey());
-        if (plan == null) return false;
-        if (!DimensionPlugin.canPlay(player)) return true;
-        String[] ids = identify(plugin, matrix, plan.inputs().contains("WOOL"));
-        return ids == null || !plan.matches(ids);
+    private boolean tagged(ItemStack stack) {
+        if (stack == null || !stack.hasItemMeta()) return false;
+        var meta = stack.getItemMeta();
+        return meta.getPersistentDataContainer().getKeys().stream()
+                .anyMatch(key -> key.getNamespace().equals("shenggaladimensions"));
+    }
+
+    private boolean usesCarrier(ItemStack[] matrix) {
+        for (ItemStack item : matrix) if (tagged(item)) return true;
+        return false;
+    }
+
+    // Vanilla may choose a carrier recipe first, e.g. three smooth stone blocks for a slab.
+    private Plan resolve(Recipe recipe, ItemStack[] matrix, org.bukkit.entity.HumanEntity player) {
+        if (!DimensionPlugin.canPlay(player)) return null;
+        Plan plan = recipe instanceof Keyed keyed ? registered.get(keyed.getKey()) : null;
+        String[] ids = identify(plugin, matrix, plan != null && plan.inputs().contains("WOOL"));
+        if (ids == null) return null;
+        if (plan != null) return plan.matches(ids) ? plan : null;
+        return EarthRecipeBook.lookup(ids);
+    }
+
+    private boolean managed(Recipe recipe, ItemStack[] matrix) {
+        if (!(recipe instanceof Keyed keyed)) return recipe != null && usesCarrier(matrix);
+        if (registered.containsKey(keyed.getKey())) return true;
+        return keyed.getKey().getNamespace().equals(NamespacedKey.MINECRAFT) && usesCarrier(matrix);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void prepare(PrepareItemCraftEvent event) {
-        if (blocked(event.getRecipe(), event.getInventory().getMatrix(), event.getView().getPlayer())) {
-            event.getInventory().setResult(null);
-        }
+        var inventory = event.getInventory();
+        if (!managed(event.getRecipe(), inventory.getMatrix())) return;
+        var plan = resolve(event.getRecipe(), inventory.getMatrix(), event.getView().getPlayer());
+        if (plan == null) inventory.setResult(null);
+        else if (inventory.getResult() != null) inventory.setResult(stack(plan.output(), plan.amount()));
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void craft(CraftItemEvent event) {
-        if (blocked(event.getRecipe(), event.getInventory().getMatrix(), event.getWhoClicked())) {
-            event.setCancelled(true);
-        }
+        var matrix = event.getInventory().getMatrix();
+        if (!managed(event.getRecipe(), matrix)) return;
+        var plan = resolve(event.getRecipe(), matrix, event.getWhoClicked());
+        if (plan == null || !stack(plan.output(), plan.amount()).equals(event.getCurrentItem())) event.setCancelled(true);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void automated(CrafterCraftEvent event) {
-        if (event.getRecipe() instanceof Keyed keyed && registered.containsKey(keyed.getKey())) event.setCancelled(true);
+        if (registered.containsKey(event.getRecipe().getKey())
+                || (event.getBlock().getState() instanceof Crafter crafter && usesCarrier(crafter.getInventory().getContents()))) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void smelt(FurnaceSmeltEvent event) {
+        if (tagged(event.getSource()) && !tagged(event.getResult())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void stonecut(InventoryClickEvent event) {
+        if (event.getInventory().getType() == InventoryType.STONECUTTER
+                && event.getSlotType() == InventoryType.SlotType.RESULT && tagged(event.getInventory().getItem(0))) {
+            event.setCancelled(true);
+        }
     }
 
     @EventHandler

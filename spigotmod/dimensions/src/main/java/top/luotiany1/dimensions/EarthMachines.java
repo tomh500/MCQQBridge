@@ -88,7 +88,10 @@ final class EarthMachines implements Listener {
             ItemStack item = grid[i];
             if (item == null || item.getType().isAir()) continue;
             if (item.getType() == Material.CHEST && !item.hasItemMeta()) parts[i] = "minecraft:chest";
-            else if ((parts[i] = plugin.earthId(item)) == null) return null;
+            else {
+                parts[i] = plugin.earthId(item);
+                if (parts[i] == null || !item.isSimilar(plugin.earthItem(parts[i], 1))) return null;
+            }
         }
         String id = rocket(parts);
         return id == null ? null : plugin.earthItem(id, 1);
