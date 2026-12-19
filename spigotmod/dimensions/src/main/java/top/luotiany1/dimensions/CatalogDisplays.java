@@ -9,6 +9,7 @@ import org.bukkit.Chunk;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.event.EventHandler;
@@ -24,6 +25,8 @@ import org.joml.Matrix4f;
 
 /** Chunk markers are authoritative. Displays are temporary and never saved to the world. */
 final class CatalogDisplays implements Listener {
+    private static final BlockFace[] FACES = {BlockFace.UP, BlockFace.DOWN, BlockFace.NORTH,
+            BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST};
     // Legacy machines, flat sprites and partial models share the same collision carrier.
     private static final Set<String> CUBE_FAMILIES = Set.of(
             "asteroid_matrix", "extractor_berth", "pressure_hatch_frame", "foundry_stock",
@@ -99,6 +102,45 @@ final class CatalogDisplays implements Listener {
                 && (entry.source().metadata() >= 0 || CUBE_FAMILIES.contains(entry.id()));
     }
 
+    private static Block neighbour(Block block, BlockFace face) {
+        int x = block.getX() + face.getModX(), z = block.getZ() + face.getModZ();
+        int y = block.getY() + face.getModY();
+        var world = block.getWorld();
+        if (y < world.getMinHeight() || y >= world.getMaxHeight() || !world.isChunkLoaded(x >> 4, z >> 4)) {
+            return null;
+        }
+        return block.getRelative(face);
+    }
+
+    private static boolean exposed(Block block) {
+        for (var face : FACES) {
+            var adjacent = neighbour(block, face);
+            if (adjacent != null && !adjacent.getType().isOccluding()) return true;
+        }
+        return false;
+    }
+
+    void afterBreak(Block block) {
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (block.getWorld().isChunkLoaded(block.getX() >> 4, block.getZ() >> 4)) refreshNeighbours(block);
+        });
+    }
+
+    private static boolean needsExposure(String id) {
+        return EarthOres.Ore.find(id) != null || CatalogBlocks.isFluid(id);
+    }
+
+    void refreshNeighbours(Block block) {
+        for (var face : FACES) {
+            var adjacent = neighbour(block, face);
+            if (adjacent == null || adjacent.getType() != Material.SMOOTH_STONE) continue;
+            var data = adjacent.getChunk().getPersistentDataContainer();
+            var key = CatalogBlocks.markerKey(plugin, adjacent);
+            String id = data.get(key, PersistentDataType.STRING);
+            if (needsExposure(id)) update(adjacent, key, LunarBlockCatalog.find(id).orElseThrow());
+        }
+    }
+
     void update(Block block, NamespacedKey key, LunarBlockCatalog.Entry entry) {
         var chunkId = new ChunkId(block.getChunk());
         var displays = active.get(chunkId);
@@ -108,6 +150,7 @@ final class CatalogDisplays implements Listener {
             if (displays.isEmpty()) active.remove(chunkId);
         }
         if (!isCube(entry)) return;
+        if (needsExposure(entry.id()) && !exposed(block)) return;
         var model = new ItemStack(Material.SMOOTH_STONE);
         var meta = model.getItemMeta();
         meta.setItemModel(new NamespacedKey(plugin, entry.id()));

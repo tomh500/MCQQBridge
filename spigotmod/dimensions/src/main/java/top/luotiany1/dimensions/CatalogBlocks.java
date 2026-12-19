@@ -22,18 +22,18 @@ import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.plugin.java.JavaPlugin;
 
 /** Preserves the identity of catalog blocks carried by vanilla building materials. */
 final class CatalogBlocks implements Listener {
     static final String MARKER_PREFIX = "catalog_block_v1/";
     private final CatalogDisplays displays;
-    private final JavaPlugin plugin;
+    private final DimensionPlugin plugin;
+    private final java.util.Map<Block, EarthOres.Drop> pendingDrops = new java.util.HashMap<>();
     private final boolean packEnabled;
     private final NamespacedKey itemKey;
     private final Set<Material> carriers;
 
-    CatalogBlocks(JavaPlugin plugin, boolean packEnabled) {
+    CatalogBlocks(DimensionPlugin plugin, boolean packEnabled) {
         this.packEnabled = packEnabled;
         this.plugin = plugin;
         itemKey = new NamespacedKey(plugin, "catalog_item_v1");
@@ -66,6 +66,26 @@ final class CatalogBlocks implements Listener {
         return entry == null ? null : entry.id();
     }
 
+    void generateOre(Block block, EarthOres.Ore ore) {
+        if (block.getType() != Material.STONE) return;
+        var entry = LunarBlockCatalog.find(ore.id).orElseThrow();
+        block.setType(entry.placedCarrier(), false);
+        setMarker(block, entry);
+    }
+
+    void setFluid(Block block, String id) {
+        if (id == null && !isFluid(idAt(block))) return;
+        if (id != null && !isFluid(id)) throw new IllegalArgumentException("Unknown fluid " + id);
+        var entry = id == null ? null : LunarBlockCatalog.find(id).orElseThrow();
+        block.setType(entry == null ? Material.AIR : entry.placedCarrier(), false);
+        setMarker(block, entry);
+        if (displays != null) displays.refreshNeighbours(block);
+    }
+
+    static boolean isFluid(String id) {
+        return "unrefined_feedstock".equals(id) || "liquid_propellant".equals(id);
+    }
+
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void preventMixedSlabs(BlockPlaceEvent event) {
         Block block = event.getBlockPlaced();
@@ -90,6 +110,7 @@ final class CatalogBlocks implements Listener {
             return;
         }
         Block block = event.getBlockPlaced();
+        if (displays != null) displays.refreshNeighbours(block);
         Material type = block.getType();
         if (carriers.contains(type) || carriers.contains(event.getBlockReplacedState().getType())) {
             setMarker(block, itemEntry(event.getItemInHand(), type));
@@ -98,8 +119,17 @@ final class CatalogBlocks implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void protect(BlockBreakEvent event) {
-        if (idAt(event.getBlock()) != null && !event.getPlayer().hasPermission(SpaceAccess.USE)) {
+        String id = idAt(event.getBlock());
+        if (id != null && !event.getPlayer().hasPermission(SpaceAccess.USE)) {
             event.setCancelled(true);
+            return;
+        }
+        var ore = EarthOres.Ore.find(id);
+        if (ore != null) {
+            event.setExpToDrop(0);
+            if (!ore.harvestable(event.getPlayer().getInventory().getItemInMainHand().getType())) {
+                event.setDropItems(false);
+            }
         }
     }
 
@@ -107,9 +137,18 @@ final class CatalogBlocks implements Listener {
     public void onBreak(BlockBreakEvent event) {
         Block block = event.getBlock();
         Material formerType = block.getType();
-        if (placedEntry(block, formerType) != null) {
+        var entry = placedEntry(block, formerType);
+        if (displays != null) displays.afterBreak(block);
+        if (entry != null) {
+            // Snapshot before vanilla durability consumption can break the pickaxe.
+            var ore = EarthOres.Ore.find(entry.id());
+            if (ore != null && event.isDropItems() && event.getPlayer().getGameMode() != org.bukkit.GameMode.CREATIVE) {
+                var tool = event.getPlayer().getInventory().getItemInMainHand();
+                if (ore.harvestable(tool.getType())) pendingDrops.put(block, ore.harvest(tool));
+            }
             // The drop event may be skipped in creative mode, with unsuitable tools or when drops are suppressed.
             Bukkit.getScheduler().runTask(plugin, () -> {
+                pendingDrops.remove(block);
                 if (block.getWorld().isChunkLoaded(block.getX() >> 4, block.getZ() >> 4)
                         && block.getType() != formerType && idAt(block) == null) {
                     setMarker(block, null);
@@ -128,7 +167,20 @@ final class CatalogBlocks implements Listener {
         }
 
         setMarker(block, null);
+        var result = pendingDrops.remove(block);
         if (event.isCancelled()) {
+            return;
+        }
+        if (EarthOres.Ore.find(entry.id()) != null) {
+            if (result == null) {
+                event.getItems().clear();
+                return;
+            }
+            for (var entity : event.getItems()) {
+                if (entity.getItemStack().getType() == formerType && !entity.getItemStack().hasItemMeta()) {
+                    entity.setItemStack(plugin.earthItem(result.id(), result.count()));
+                }
+            }
             return;
         }
         for (var entity : event.getItems()) {
@@ -203,14 +255,14 @@ final class CatalogBlocks implements Listener {
             return null;
         }
         var data = block.getChunk().getPersistentDataContainer();
-        var key = markerKey(block);
+        var key = markerKey(plugin, block);
         return data.has(key, PersistentDataType.STRING)
                 ? entryForCarrier(data.get(key, PersistentDataType.STRING), type) : null;
     }
 
     private void setMarker(Block block, LunarBlockCatalog.Entry entry) {
         var data = block.getChunk().getPersistentDataContainer();
-        var key = markerKey(block);
+        var key = markerKey(plugin, block);
         if (entry != null) {
             data.set(key, PersistentDataType.STRING, entry.id());
         } else if (data.has(key)) {
@@ -219,7 +271,7 @@ final class CatalogBlocks implements Listener {
         if (displays != null) displays.update(block, key, entry);
     }
 
-    private NamespacedKey markerKey(Block block) {
+    static NamespacedKey markerKey(org.bukkit.plugin.Plugin plugin, Block block) {
         int position = (block.getY() << 8) | ((block.getZ() & 15) << 4) | (block.getX() & 15);
         return new NamespacedKey(plugin, MARKER_PREFIX + position);
     }
