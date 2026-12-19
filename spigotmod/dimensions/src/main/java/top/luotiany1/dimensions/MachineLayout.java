@@ -3,6 +3,7 @@ package top.luotiany1.dimensions;
 import java.util.ArrayList;
 import java.util.List;
 import top.luotiany1.dimensions.EarthMachines.Machine;
+import top.luotiany1.dimensions.EarthRecipeBook.Plan;
 
 final class MachineLayout {
     record Slot(int index, String label) {}
@@ -41,6 +42,49 @@ final class MachineLayout {
         return offset < labels.size() ? labels.get(offset) : "箱子 " + (offset - labels.size() + 1);
     }
 
+    static String[] guide(Machine machine, Plan plan) {
+        var slots = new String[machine.inputs.length];
+        if (machine.ticks == 0) {
+            for (int i = 0; i < slots.length - 3; i++) slots[i] = EarthMachines.rocketPart(machine == Machine.NASA_T2, i);
+        } else if (plan.shape().isEmpty()) {
+            for (int i = 0; i < plan.inputs().size(); i++) slots[i] = plan.inputs().get(i);
+        } else {
+            String[] rows = plan.shape().split("/");
+            for (int y = 0; y < rows.length; y++) for (int x = 0; x < rows[y].length(); x++) {
+                char key = rows[y].charAt(x);
+                if (key != '.') slots[y * 3 + x] = plan.inputs().get(key - 'A');
+            }
+        }
+        return slots;
+    }
+
+    static boolean sameIngredient(String required, String actual) {
+        return java.util.Objects.equals(required, actual)
+                || "COPPER_INGOT".equals(required) && "legacy_ingot_copper".equals(actual);
+    }
+
+    record Allocation(int[] sources, int conflict, int missing) {}
+
+    // Reserve a whole batch before changing either inventory. Optional cargo stays untouched.
+    static Allocation allocate(Machine machine, String[] guide, String[] present, String[] ids, int[] amounts) {
+        int[] left = amounts.clone();
+        int[] sources = new int[guide.length];
+        java.util.Arrays.fill(sources, -1);
+        for (int i = 0; i < guide.length; i++) {
+            if (machine.ticks == 0 && i >= guide.length - 3 && "minecraft:chest".equals(present[i])) continue;
+            if (sameIngredient(guide[i], present[i])) continue;
+            if (present[i] != null) return new Allocation(null, i, -1);
+            for (int j = 0; j < ids.length; j++) {
+                if (left[j] <= 0 || !sameIngredient(guide[i], ids[j])) continue;
+                sources[i] = j;
+                left[j]--;
+                break;
+            }
+            if (sources[i] < 0) return new Allocation(null, -1, i);
+        }
+        return new Allocation(sources, -1, -1);
+    }
+
     static boolean accepts(Machine machine, int slot, String id) {
         if (id == null) return false;
         int i = 0;
@@ -51,7 +95,8 @@ final class MachineLayout {
             return EarthRecipeBook.CIRCUITS.stream().anyMatch(plan -> plan.inputs().get(index).equals(id));
         }
         if (machine == Machine.PRESS || machine == Machine.ELECTRIC)
-            return EarthRecipeBook.COMPRESSOR.stream().anyMatch(plan -> plan.inputs().contains(id));
+            return EarthRecipeBook.COMPRESSOR.stream().anyMatch(plan -> plan.inputs().stream()
+                    .anyMatch(required -> sameIngredient(required, id)));
         if (machine != Machine.NASA && machine != Machine.NASA_T2) return false;
         return EarthMachines.rocketPart(machine == Machine.NASA_T2, i).equals(id);
     }

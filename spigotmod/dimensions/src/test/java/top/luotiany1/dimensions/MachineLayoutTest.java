@@ -13,7 +13,7 @@ public final class MachineLayoutTest {
             var seen = new HashSet<Integer>();
             var pages = MachineLayout.pages(machine);
             for (var page : pages) {
-                check(page.slots().size() + pages.size() + 1 <= 16);
+                check(page.slots().size() + pages.size() + (machine.ticks == 0 ? 2 : 3) <= 16);
                 for (var slot : page.slots()) {
                     check(seen.add(slot.index()) && !slot.label().isBlank());
                     check(machine.editable(slot.index()));
@@ -40,6 +40,36 @@ public final class MachineLayoutTest {
         check(MachineLayout.transfer(16, 0, 64, true) == 16);
         check(MachineLayout.transfer(1, 1, 1, false) == 0);
         check(MachineLayout.transfer(0, 0, 64, true) == 0);
-        System.out.println("PASS machine page capacity, slot mappings, ingredient filtering and stack limits");
+        for (var m : new Machine[]{Machine.PRESS, Machine.ELECTRIC, Machine.CIRCUIT}) {
+            boolean circuit = m == Machine.CIRCUIT;
+            for (var plan : circuit ? EarthRecipeBook.CIRCUITS : EarthRecipeBook.COMPRESSOR) {
+                var guide = MachineLayout.guide(m, plan);
+                check(plan.equals(EarthRecipeBook.machine(circuit, guide)));
+                var allocated = MachineLayout.allocate(m, guide, new String[guide.length],
+                        plan.inputs().toArray(String[]::new), plan.inputs().stream().mapToInt(s -> 2).toArray());
+                check(allocated.sources() != null);
+            }
+        }
+        var copper = MachineLayout.guide(Machine.PRESS, EarthRecipeBook.COMPRESSOR.getFirst());
+        var present = new String[9];
+        var bag = new String[]{"legacy_ingot_copper"};
+        int[] amounts = {1};
+        var failed = MachineLayout.allocate(Machine.PRESS, copper, present, bag, amounts);
+        check(failed.missing() == 1 && failed.sources() == null && amounts[0] == 1);
+        present[0] = "COPPER_INGOT";
+        var fill = MachineLayout.allocate(Machine.PRESS, copper, present, bag, amounts);
+        check(fill.sources()[0] == -1 && fill.sources()[1] == 0);
+        present[2] = "COAL";
+        check(MachineLayout.allocate(Machine.PRESS, copper, present, bag, amounts).conflict() == 2);
+        for (var plan : EarthRecipeBook.FURNACE)
+            check(MachineLayout.guide(Machine.ARC, plan)[0].equals(plan.inputs().getFirst()));
+        for (var m : new Machine[]{Machine.NASA, Machine.NASA_T2}) {
+            var rocket = MachineLayout.guide(m, null);
+            check(EarthMachines.rocket(rocket, true) != null);
+            var installed = rocket.clone();
+            installed[installed.length - 1] = "minecraft:chest";
+            check(MachineLayout.allocate(m, rocket, installed, new String[0], new int[0]).sources() != null);
+        }
+        System.out.println("PASS machine pages, slot limits, target recipes and material allocation");
     }
 }

@@ -23,6 +23,7 @@ import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import top.luotiany1.mcqq.crossplay.GalMenu;
+import top.luotiany1.dimensions.EarthRecipeBook.Plan;
 import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
@@ -65,6 +66,7 @@ final class EarthMachines implements Listener {
     private final DimensionPlugin plugin;
     private final NamespacedKey tierTwo;
     private final Map<Material, ItemStack> vanillaSmelting = new java.util.EnumMap<>(Material.class);
+    private final List<Plan> smelting = new ArrayList<>();
     private final Map<Block, Session> sessions = new HashMap<>();
 
     EarthMachines(DimensionPlugin plugin) {
@@ -81,6 +83,11 @@ final class EarthMachines implements Listener {
                 for (Material input : choice.getChoices()) vanillaSmelting.put(input, furnace.getResult());
             }
         });
+        for (var ore : EarthOres.Ore.values()) if (ore != EarthOres.Ore.SILICON)
+            smelting.add(new Plan("legacy_ingot_" + ore.metal, 1, "", List.of(ore.id)));
+        smelting.addAll(EarthRecipeBook.FURNACE);
+        vanillaSmelting.forEach((material, output) -> smelting.add(
+                new Plan(output.getType().name(), output.getAmount(), "", List.of(material.name()))));
         Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             if (!sessions.isEmpty()) for (Session session : List.copyOf(sessions.values())) session.tick();
         }, 1, 1);
@@ -279,12 +286,21 @@ final class EarthMachines implements Listener {
         private int revision;
         private String message = "";
         private final List<MachineLayout.Page> pages;
+        private final List<Plan> recipes;
+        private Plan target;
 
         Session(Player owner, Block block, Machine machine) {
             this.owner = owner;
             this.block = block;
             this.machine = machine;
             pages = MachineLayout.pages(machine);
+            recipes = switch (machine) {
+                case PRESS, ELECTRIC -> EarthRecipeBook.COMPRESSOR;
+                case CIRCUIT -> EarthRecipeBook.CIRCUITS;
+                case FURNACE, ARC -> smelting;
+                case NASA, NASA_T2 -> List.of();
+            };
+            if (!recipes.isEmpty()) target = recipes.getFirst();
             inventory = Bukkit.createInventory(this, 54, machine.title);
             var filler = label(Material.GRAY_STAINED_GLASS_PANE, " ");
             for (int i = 0; i < 54; i++) if (!machine.editable(i)) inventory.setItem(i, filler);
@@ -322,6 +338,8 @@ final class EarthMachines implements Listener {
             private final List<Runnable> actions = new ArrayList<>();
 
             void add(String label, Runnable action) {
+                if (label.codePointCount(0, label.length()) > 12)
+                    label = label.substring(0, label.offsetByCodePoints(0, 11)) + "…";
                 buttons.add(new GalMenu.Button(label));
                 actions.add(action);
             }
@@ -365,6 +383,85 @@ final class EarthMachines implements Listener {
             return item.getAmount() + "×" + name;
         }
 
+        String name(String id) {
+            return switch (id) {
+                case "COPPER_INGOT" -> "铜锭";
+                case "IRON_INGOT" -> "铁锭";
+                case "GOLD_INGOT" -> "金锭";
+                case "COAL" -> "煤炭";
+                case "DIAMOND" -> "钻石";
+                case "REDSTONE" -> "红石";
+                case "REDSTONE_TORCH" -> "红石火把";
+                case "REPEATER" -> "中继器";
+                case "LAPIS_LAZULI" -> "青金石";
+                default -> Character.isUpperCase(id.charAt(0)) ? id.replace('_', ' ')
+                        : describe(plugin.earthItem(id, 1)).substring(2);
+            };
+        }
+
+        void targets(int offset) {
+            var form = new Form();
+            for (int i = offset; i < Math.min(recipes.size(), offset + 9); i++) {
+                Plan plan = recipes.get(i);
+                String label = name(plan.output());
+                if (machine == Machine.ARC || machine == Machine.FURNACE)
+                    label = name(plan.inputs().getFirst()) + "→" + label;
+                form.add(label, () -> {
+                    target = plan;
+                    message = "";
+                    panel();
+                });
+            }
+            if (offset > 0) form.add("上一页", () -> targets(offset - 9));
+            if (offset + 9 < recipes.size()) form.add("下一页", () -> targets(offset + 9));
+            form.add("返回机器", this::panel);
+            form.show(machine.title + " · 目标配方", "第 " + (offset / 9 + 1) + " / " + Math.ceilDiv(recipes.size(), 9)
+                    + " 页 · 选择目标后可自动补料");
+        }
+
+        String ingredient(ItemStack item) {
+            if (item == null || item.getType().isAir()) return null;
+            String id = plugin.earthId(item);
+            if (id != null) return item.isSimilar(plugin.earthItem(id, 1)) ? id : "";
+            if (item.hasItemMeta()) return "";
+            return item.getType() == Material.CHEST ? "minecraft:chest" : item.getType().name();
+        }
+
+        void fill() {
+            if (remaining != 0) return;
+            var guide = MachineLayout.guide(machine, target);
+            var present = Arrays.stream(machine.inputs).mapToObj(i -> ingredient(inventory.getItem(i))).toArray(String[]::new);
+            var storage = owner.getInventory().getStorageContents();
+            var ids = Arrays.stream(storage).map(this::ingredient).toArray(String[]::new);
+            var amounts = Arrays.stream(storage).mapToInt(item -> item == null ? 0 : item.getAmount()).toArray();
+            var batch = MachineLayout.allocate(machine, guide, present, ids, amounts);
+            if (batch.conflict() >= 0) {
+                int slot = machine.inputs[batch.conflict()];
+                String label = pages.stream().flatMap(p -> p.slots().stream()).filter(s -> s.index() == slot)
+                        .findFirst().orElseThrow().label();
+                message = "请先取回 " + label + " 的材料";
+            } else if (batch.missing() >= 0) {
+                message = "缺少 " + name(guide[batch.missing()]);
+            } else {
+                for (int i = 0; i < guide.length; i++) {
+                    int source = batch.sources()[i];
+                    if (source < 0) continue;
+                    ItemStack stack = storage[source].clone();
+                    stack.setAmount(1);
+                    inventory.setItem(machine.inputs[i], stack);
+                    amounts[source]--;
+                }
+                for (int i = 0; i < storage.length; i++) {
+                    if (storage[i] == null || storage[i].getAmount() == amounts[i]) continue;
+                    ItemStack left = storage[i].clone();
+                    left.setAmount(amounts[i]);
+                    owner.getInventory().setItem(i, amounts[i] == 0 ? null : left);
+                }
+                message = "原料已备齐";
+            }
+            panel();
+        }
+
         void panel() {
             if (!valid()) { release(); return; }
             var form = new Form();
@@ -377,14 +474,24 @@ final class EarthMachines implements Listener {
                 form.show(title, "加工中 · 剩余 " + ((remaining + 19) / 20) + " 秒\n预计产出 " + describe(result()));
                 return;
             }
+            String[] guide = MachineLayout.guide(machine, target);
             for (var slot : section.slots()) {
                 ItemStack item = inventory.getItem(slot.index());
-                form.add(slot.label() + " " + describe(item), () -> choose(slot, 0));
+                String label = slot.label() + " " + describe(item);
+                if (item == null && target != null && slot.index() != FUEL) {
+                    int i = 0;
+                    while (machine.inputs[i] != slot.index()) i++;
+                    String hint = guide[i] == null ? "留空" : name(guide[i]);
+                    label = machine == Machine.PRESS || machine == Machine.ELECTRIC ? slot.label() + " " + hint : "需 " + hint;
+                }
+                form.add(label, () -> choose(slot, 0));
             }
             for (int i = 0; i < pages.size(); i++) {
                 int next = i;
                 if (i != page) form.add(pages.get(i).title(), () -> { page = next; panel(); });
             }
+            if (target != null) form.add("选择配方", () -> targets(recipes.indexOf(target) / 9 * 9));
+            form.add("自动补料", this::fill);
             form.add(machine.ticks == 0 ? "装配火箭" : "开始加工", () -> { start(); panel(); });
             form.add("原版容器", this::vanilla);
             String energy = machine == Machine.PRESS ? "燃料余量 " + fuel() + " 次" : machine.energy > 0
@@ -392,6 +499,11 @@ final class EarthMachines implements Listener {
                     : "已装配 " + Arrays.stream(machine.inputs).filter(i -> inventory.getItem(i) != null).count()
                     + " / " + machine.inputs.length + " 槽";
             ItemStack output = result();
+            if (target != null) {
+                title += " · 目标 " + name(target.output());
+                if (machine == Machine.FURNACE || machine == Machine.ARC)
+                    energy = name(target.inputs().getFirst()) + " · " + energy;
+            }
             form.show(title, (message.isEmpty() ? "" : message + "\n") + energy + "\n"
                     + (output == null ? "配方未完成" : "预计产出 " + describe(output)));
         }
@@ -402,14 +514,7 @@ final class EarthMachines implements Listener {
                     ? !item.hasItemMeta() && (item.getType() == Material.COAL || item.getType() == Material.CHARCOAL)
                     : EarthPower.charge(plugin, item) > 0;
             if (machine == Machine.FURNACE || machine == Machine.ARC) return smelt(item, false) != null;
-            String id = plugin.earthId(item);
-            if (id != null) {
-                if (!item.isSimilar(plugin.earthItem(id, 1))) return false;
-            } else {
-                if (item.hasItemMeta()) return false;
-                id = item.getType() == Material.CHEST ? "minecraft:chest" : item.getType().name();
-            }
-            return MachineLayout.accepts(machine, slot, id);
+            return MachineLayout.accepts(machine, slot, ingredient(item));
         }
 
         void choose(MachineLayout.Slot slot, int offset) {
