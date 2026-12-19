@@ -1,0 +1,78 @@
+package top.luotiany1.mcqq.crossplay;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.function.BiConsumer;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.entity.DisplayRenderer;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+
+/** Only an explicitly installed local manifest can change native registries, at startup. */
+final class FabricNativeRegistry {
+    static void install(GalEndpoint<Minecraft> gal,
+                        BiConsumer<EntityType<Display.ItemDisplay>, EntityRendererProvider<Display.ItemDisplay>> renderer) {
+        var path = FabricLoader.getInstance().getConfigDir().resolve("mastergal/registry.tsv");
+        GalRegistry manifest;
+        try {
+            manifest = GalRegistry.load(path);
+        } catch (IOException failure) {
+            throw new IllegalStateException("Cannot load native registry " + path, failure);
+        }
+        if (manifest.entries().isEmpty()) return;
+        // Vanilla registrations cannot be rolled back. Check every target before the first write.
+        for (var entry : manifest.entries()) {
+            var id = Identifier.parse(entry.id());
+            boolean occupied = switch (entry.kind()) {
+                case BLOCK -> BuiltInRegistries.BLOCK.containsKey(id) || BuiltInRegistries.ITEM.containsKey(id);
+                case ITEM -> BuiltInRegistries.ITEM.containsKey(id);
+                case ENTITY -> BuiltInRegistries.ENTITY_TYPE.containsKey(id);
+            };
+            if (occupied) throw new IllegalStateException("Native registry ID already exists: " + id);
+        }
+        for (var entry : manifest.entries()) {
+            var id = Identifier.parse(entry.id());
+            switch (entry.kind()) {
+                case BLOCK -> {
+                    var key = ResourceKey.create(Registries.BLOCK, id);
+                    var block = Registry.register(BuiltInRegistries.BLOCK, key,
+                            new Block(BlockBehaviour.Properties.of().setId(key)));
+                    var itemKey = ResourceKey.create(Registries.ITEM, id);
+                    Registry.register(BuiltInRegistries.ITEM, itemKey,
+                            new BlockItem(block, new Item.Properties().setId(itemKey).useBlockDescriptionPrefix()));
+                }
+                case ITEM -> {
+                    var key = ResourceKey.create(Registries.ITEM, id);
+                    Registry.register(BuiltInRegistries.ITEM, key, new Item(new Item.Properties().setId(key)));
+                }
+                case ENTITY -> {
+                    var key = ResourceKey.create(Registries.ENTITY_TYPE, id);
+                    var type = EntityType.Builder.<Display.ItemDisplay>of(Display.ItemDisplay::new, MobCategory.MISC)
+                            .sized(0, 0).noSave().build(key);
+                    Registry.register(BuiltInRegistries.ENTITY_TYPE, key, type);
+                    renderer.accept(type, ItemDisplayRenderer::new);
+                }
+            }
+        }
+        byte[] digest = manifest.digest().getBytes(StandardCharsets.US_ASCII);
+        gal.onRequest(GalRegistry.ACTION, (client, request) -> request.length == 0 ? digest.clone() : null);
+    }
+
+    private static final class ItemDisplayRenderer extends DisplayRenderer.ItemDisplayRenderer {
+        ItemDisplayRenderer(EntityRendererProvider.Context context) {
+            super(context);
+        }
+    }
+}

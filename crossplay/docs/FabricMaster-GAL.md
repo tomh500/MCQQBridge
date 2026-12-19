@@ -1,4 +1,4 @@
-# FabricMaster-GAL 开发者文档
+# FabricMaster 开发者文档
 
 [通用客户端能力、示例与构建](../docs/ClientContent.md)
 
@@ -6,35 +6,39 @@
 
 ## 适用版本
 
-安装 `FabricMasterGAL-0.4.10-universal.jar` 和与 Minecraft 版本匹配的 Fabric API。模组 ID 为 `fabricmastergal`。单 JAR 内含按精确游戏版本加载的适配器，完整构建矩阵见 [versions.json](../fabric/versions.json)。也可分别构建 26.2、26.3、26.4 专用 JAR。一次只安装一份。
+安装 `FabricMaster-0.4.11-universal.jar` 和与 Minecraft 版本匹配的 Fabric API。模组 ID 为 `fabricmaster`。单 JAR 内含按精确游戏版本加载的适配器，完整构建矩阵见 [versions.json](../fabric/versions.json)。也可分别构建 26.2、26.3、26.4 和 latest 专用 JAR。一次只安装一份。
 
 | 维护范围 | Java | 用途 |
 | --- | --- | --- |
-| **26.2、26.3、26.4（重点维护）** | 25 | 优先维护和验收 |
-| 其他 26.x | 25 | 当前维护周期内积极支持 |
+| **26.2、26.3、26.4 和 latest（重点维护）** | 25 | 优先维护和验收 |
+| 26.1、26.1.1、26.1.2 | 25 | 仅已有适配能力 |
 | 1.20.5、1.20.6 和 1.21.x | 21 | 保持已有能力，只修兼容性问题 |
 | 1.20–1.20.4 | 17 | Legacy，单独维护原始插件消息通道 |
 | 26.4 RC1 | 25 | 保留预览适配器；26.4 正式版使用独立构建 |
 
 通用包要求 Fabric Loader 0.20.0 或更新版本。按对应游戏版本安装 Fabric API，其 Networking、Client Command 和 Lifecycle Events 模块为运行依赖。构建使用 JDK 25、Gradle 9.8 和 Loom 1.19.7。
 
-从 0.3.0 起，客户端也支持 MasterGAL 服务端菜单动作：服务器最多传 16 个按钮，Mod 绘制为原生 Screen，再只回传按钮序号。界面允许在游戏窗口本地绘制，服务端仍需把选择映射到自己的权限、价格、库存与对局校验。客户端处理 Screen 的绘制、输入、关闭和会话清理。BedWars1058 与 ChestCommands 的 Java 入口继续使用插件库存。该动作继续复用 BungeeMasterGAL 0.2.0 引入的通用事件转发。
+从 0.3.0 起，客户端也支持 MasterGAL 服务端菜单动作：服务器最多传 16 个按钮，Mod 绘制为原生 Screen，再只回传按钮序号。界面允许在游戏窗口本地绘制，服务端仍需把选择映射到自己的权限、价格、库存与对局校验。客户端处理 Screen 的绘制、输入、关闭和会话清理。BedWars1058 与 ChestCommands 的 Java 入口继续使用插件库存。该动作继续复用 BungeeMaster 0.2.0 引入的通用事件转发。
 
-## 把 MasterGAL 加入你的 Mod
+FabricMaster 0.4.11 的 `latest` 编译目标是 26.4.1。通用包与最新 SDK 使用 `>=26.4.1`，保留旧版本精确匹配。更新的游戏版本尝试最新适配器并跳过未经验证的剑防御混入。离线测试覆盖 27.1 路由选择，游戏内兼容性需另测。旧 ID `fabricmastergal` 作为别名保留，通用包保留旧 Java API 入口。
 
-1. 在客户端 `mods/` 安装与游戏版本匹配的 FabricMasterGAL JAR 和 Fabric API。
+原生注册适用于 26.2、26.3、26.4、26.4.1。启动前按[预载步骤](ClientContent.md#原生注册与预载)安装清单。
+
+## 把 FabricMaster 加入你的 Mod
+
+1. 在客户端 `mods/` 安装与游戏版本匹配的 FabricMaster JAR 和 Fabric API。
 2. 把同一个 MasterGAL JAR 加入开发项目的 Gradle 依赖。使用面向 Minecraft 26.x 的 Fabric Loom 项目时，可以用 `implementation files(...)`。把 MasterGAL 作为外部依赖发给用户，避免用 `include` 或 Shadow 将它装入你的 Mod。
-3. 你的 `fabric.mod.json` 声明 `"environment": "client"`，注册你的 `client` 入口，并加入 `"fabricmastergal": ">=0.2.0"` 到 `depends`。服务端的对应业务插件通过 [SpigotMaster-GAL](SpigotMaster-GAL.md) 接入。
+3. 你的 `fabric.mod.json` 声明 `"environment": "client"`，注册你的 `client` 入口，并加入 `"fabricmaster": ">=0.4.11"` 到 `depends`。服务端的对应业务插件通过 [SpigotMaster](SpigotMaster-GAL.md) 接入。
 
 ```groovy
 dependencies {
-implementation files('libs/FabricMasterGAL-0.4.10+26.3.jar')
+implementation files('libs/FabricMaster-0.4.11+26.3.jar')
 }
 ```
 
 ## 客户端 API 与回调
 
-`top.luotiany1.mcqq.crossplay.FabricMasterGAL.api()` 返回 `GalApi<Minecraft>`。这里的 `Minecraft` 是当前客户端实例，当前后端由 MasterGAL 会话确定。请在 `ClientModInitializer#onInitializeClient()` 注册动作，在客户端游戏线程调用接口。
+`top.luotiany1.mcqq.crossplay.FabricMaster.api()` 返回 `GalApi<Minecraft>`。这里的 `Minecraft` 是当前客户端实例，当前后端由 MasterGAL 会话确定。请在 `ClientModInitializer#onInitializeClient()` 注册动作，在客户端游戏线程调用接口。
 
 | 方法 | 用法 |
 | --- | --- |
@@ -58,13 +62,13 @@ import java.nio.charset.StandardCharsets;
 import net.fabricmc.api.ClientModInitializer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import top.luotiany1.mcqq.crossplay.FabricMasterGAL;
+import top.luotiany1.mcqq.crossplay.FabricMaster;
 import top.luotiany1.mcqq.crossplay.GalApi;
 
 public final class ExampleGalClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
-        GalApi<Minecraft> api = FabricMasterGAL.api();
+        GalApi<Minecraft> api = FabricMaster.api();
         api.onEvent("examplegal:notice", (client, payload) ->
                 message(client, new String(payload, StandardCharsets.UTF_8)));
         api.onRequest("examplegal:client_status", (client, payload) ->
@@ -98,4 +102,4 @@ public final class ExampleGalClient implements ClientModInitializer {
 - `/crossplayprobe` 查询当前世界。它在通用请求可用时优先使用通用 API，必要时使用旧版探测通道。因此，单独此命令成功不足以验证业务能力已经交换。
 - 业务按钮不可用时，先检查正确的客户端构建，再检查 Mod 是否在初始化阶段注册了动作、玩家当前后端是否安装对应业务插件，以及动作名和方向是否相同。换服后重新等待 `onReady`。
 
-API 定义可参阅 [GalApi.java](../common/src/main/java/top/luotiany1/mcqq/crossplay/GalApi.java)，代理的通道和会话约束见 [BungeeMaster-GAL](BungeeMaster-GAL.md)。
+API 定义可参阅 [GalApi.java](../common/src/main/java/top/luotiany1/mcqq/crossplay/GalApi.java)，代理的通道和会话约束见 [BungeeMaster](BungeeMaster-GAL.md)。

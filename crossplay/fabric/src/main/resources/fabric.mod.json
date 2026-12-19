@@ -1,16 +1,17 @@
 {
   "schemaVersion": 1,
-  "id": "fabricmastergal",
+  "id": "fabricmaster",
+  "provides": ["fabricmastergal"],
   "version": "${version}",
-  "name": "FabricMasterGAL",
+  "name": "FabricMaster",
   "environment": "client",
-  "mixins": ["fabricmastergal.mixins.json"],
+  "mixins": ["fabricmaster.mixins.json"],
   "entrypoints": {
     "client": ["top.luotiany1.mcqq.crossplay.${adapter}"]
   },
   "depends": {
     "fabricloader": ">=${loaderVersion}",
-    "minecraft": "=${minecraftTarget}",
+    "minecraft": "${minecraftTarget}",
     "java": ">=${javaVersion}",
     "fabric-networking-api-v1": "*",
     "fabric-command-api-v2": "*",

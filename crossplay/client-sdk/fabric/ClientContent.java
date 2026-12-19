@@ -27,7 +27,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.component.CustomData;
 import org.slf4j.LoggerFactory;
-import top.luotiany1.mcqq.crossplay.FabricMasterGAL;
+import top.luotiany1.mcqq.crossplay.FabricMaster;
 import top.luotiany1.mcqq.crossplay.GalApi;
 
 public final class ClientContent implements ClientModInitializer {
@@ -54,7 +54,15 @@ public final class ClientContent implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        GalApi<Minecraft> api = FabricMasterGAL.api();
+        try {
+            register();
+        } catch (LinkageError incompatible) {
+            LoggerFactory.getLogger("FabricMaster").warn("Client content API unavailable", incompatible);
+        }
+    }
+
+    private void register() {
+        GalApi<Minecraft> api = FabricMaster.api();
         var display = new top.luotiany1.mcqq.crossplay.GalDisplay(api);
         api.onRequest("mastergal:sdk_profile_v1", (client, bytes) -> {
             if (bytes.length != 0) return null;

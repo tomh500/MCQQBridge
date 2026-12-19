@@ -18,6 +18,15 @@ public final class ContentCreativeTab implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        try {
+            register();
+        } catch (LinkageError incompatible) {
+            tab = null;
+            org.slf4j.LoggerFactory.getLogger("FabricMaster").warn("Creative tab API unavailable", incompatible);
+        }
+    }
+
+    private static void register() {
         ResourceKey<CreativeModeTab> key = ResourceKey.create(Registries.CREATIVE_MODE_TAB, ClientContent.id("server_content"));
         tab = Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB, key,
                 FabricCreativeModeTab.builder().title(Component.literal("服务器物品"))

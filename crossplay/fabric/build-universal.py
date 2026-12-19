@@ -15,7 +15,8 @@ BUILD = ROOT / "build"
 COMMON = ROOT.parent / "common/src/main/java"
 PACKAGE = "top/luotiany1/mcqq/crossplay/"
 REPO = ROOT.parent.parent
-VERSION = "0.4.10"
+VERSION = "0.4.11"
+LATEST = "26.4.1"
 LOADER_VERSION = "0.19.5"
 LOADER_SHA256 = "93044e4dd46de5d8136701292f05e868da096d2c9fddb4793e4fdbcc63efc695"
 
@@ -86,10 +87,12 @@ def loader_versions(version):
 
 def sdk_entries(adapters):
     result = {}
-    for game, path, suffix in (("26.2", adapters[0], "_262"), ("26.3", adapters[1], ""), ("26.4", adapters[2], "_264")):
+    for game, path, suffix in (("26.2", adapters[0], "_262"), ("26.3", adapters[1], ""),
+                               ("26.4", adapters[2], "_264"), ("26.4.1", adapters[3], "_2641")):
         with zipfile.ZipFile(path) as archive:
             sdk = json.loads(archive.read("fabric.mod.json"))
-        if sdk["id"] != "mastergal_clientsdk_fabric" + suffix or sdk["depends"]["minecraft"] != "=" + game:
+        requirement = (">=" if game == LATEST else "=") + game
+        if sdk["id"] != "mastergal_clientsdk_fabric" + suffix or sdk["depends"]["minecraft"] != requirement:
             raise ValueError(f"Invalid client adapter {path}")
         result[f"META-INF/jars/mastergal-client-sdk-fabric-{game}.jar"] = path.read_bytes()
     return result
@@ -111,16 +114,18 @@ def package(targets, gradle, offline, sdk_adapters):
                  task, "--console=plain", *(["--offline"] if offline else [])],
                 check=True,
             )
-            archive = BUILD / version / "libs" / f"FabricMasterGAL-adapter-{VERSION}+{version}.jar"
+            archive = BUILD / version / "libs" / f"FabricMaster-adapter-{VERSION}+{version}.jar"
             raw_channels = version in {"1.20", "1.20.1", "1.20.2", "1.20.3", "1.20.4"}
             variant = adapter_classes(archive, name, 61 if raw_channels else 65 if legacy else 69)
-            if version in {"26.2", "26.3", "26.4"}:
-                mixin = f"{PACKAGE}mixin/GuardHand{version.replace('.', '')}Mixin.class"
+            if version in {"26.2", "26.3", "26.4", "26.4.1"}:
+                source_version = "26.4" if version == "26.4.1" else version
+                mixin = f"{PACKAGE}mixin/GuardHand{source_version.replace('.', '')}Mixin.class"
                 with zipfile.ZipFile(archive) as source:
-                    for path in (mixin, f"{PACKAGE}SwordGuardClient.class"):
+                    native = adapter_classes(archive, "FabricNativeRegistry", 69)
+                    for path in (mixin, f"{PACKAGE}SwordGuardClient.class", *native):
                         data = source.read(path)
                         if path in classes and classes[path] != data:
-                            raise ValueError(f"The sword guard adapters disagree on {path}")
+                            raise ValueError(f"The modern adapters disagree on {path}")
                         classes[path] = data
             # Equal-width implementation names let us compare the remaining class bytes exactly.
             key = tuple(
@@ -141,13 +146,14 @@ def package(targets, gradle, offline, sdk_adapters):
             (ROOT / "src/main/resources/fabric.mod.json").read_text(encoding="utf-8")
         )
         metadata["version"] = VERSION
-        metadata["entrypoints"] = {"client": [PACKAGE.replace("/", ".") + "FabricMasterGAL"]}
+        metadata["entrypoints"] = {"client": [PACKAGE.replace("/", ".") + "FabricMaster"]}
         metadata["depends"]["java"] = ">=17"
         metadata["depends"]["fabricloader"] = ">=0.20.0"
         # Fabric checks the union; only the adapter for the running game is loaded.
-        metadata["depends"]["minecraft"] = [f"={version}" for version in index]
+        metadata["depends"]["minecraft"] = [f"={version}" for version in index if version != LATEST] + [">=" + LATEST]
+        index["latest"] = LATEST
         metadata.setdefault("jars", []).extend({"file": name} for name in sdks)
-        output = BUILD / "libs" / f"FabricMasterGAL-{VERSION}-universal.jar"
+        output = BUILD / "libs" / f"FabricMaster-{VERSION}-universal.jar"
         output.parent.mkdir(exist_ok=True)
         temporary = Path(folder) / output.name
         with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as jar:
@@ -159,7 +165,7 @@ def package(targets, gradle, offline, sdk_adapters):
                 "plugin": PACKAGE.replace("/", ".") + "mixin.GuardMixinSelector",
                 "injectors": {"defaultRequire": 1},
             }
-            jar.writestr(zipfile.ZipInfo("fabricmastergal.mixins.json"), json.dumps(config, indent=2) + "\n",
+            jar.writestr(zipfile.ZipInfo("fabricmaster.mixins.json"), json.dumps(config, indent=2) + "\n",
                          compress_type=zipfile.ZIP_DEFLATED)
             for name in ("LICENSE", "NOTICE"):
                 jar.writestr(zipfile.ZipInfo(name), (REPO / name).read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
@@ -179,6 +185,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gradle", default="gradle", help="Gradle executable or wrapper")
     parser.add_argument("--offline", action="store_true", help="Only use Gradle's existing dependency cache")
-    parser.add_argument("--sdk-adapter", nargs=3, type=Path, required=True, help="26.2, 26.3 and 26.4 adapters, in order")
+    parser.add_argument("--sdk-adapter", nargs=4, type=Path, required=True, help="26.2, 26.3, 26.4 and 26.4.1 adapters, in order")
     args = parser.parse_args()
     package(json.loads((ROOT / "versions.json").read_text()), args.gradle, args.offline, args.sdk_adapter)

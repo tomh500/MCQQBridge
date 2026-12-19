@@ -27,12 +27,12 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import org.slf4j.LoggerFactory;
 
-public final class FabricMasterGAL implements MasterClient {
+public final class FabricMaster implements MasterClient {
     private static final byte[] RESET = GalPacket.reset();
     private static final long TIMEOUT = TimeUnit.SECONDS.toNanos(6);
     private static final GalEndpoint<Minecraft> GAL = new GalEndpoint<>(true,
             (client, bytes) -> sendGal(bytes),
-            failure -> LoggerFactory.getLogger("FabricMasterGAL").warn("MasterGAL handler failed", failure));
+            failure -> LoggerFactory.getLogger("FabricMaster").warn("MasterGAL handler failed", failure));
     private static final GalEventApi<Minecraft> EVENTS = new GalEventApi<>(GAL);
     private int nextId;
     private long nextHello;
@@ -65,6 +65,7 @@ public final class FabricMasterGAL implements MasterClient {
 
     @Override
     public void onInitializeClient() {
+        FabricNativeRegistry.install(GAL, net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry::register);
         registerTransport();
         GAL.onRequest("mastergal:client_info", (client, payload) -> FabricLoader.getInstance()
                 .getModContainer("minecraft").orElseThrow().getMetadata().getVersion()
