@@ -3,10 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock
 
-import redis
-
 from mcqq.group_ai import History
-from mcqq.group_storage import ExternalHistory
 from mcqq.llm_transport import daily_cache, usage_counts
 from mcqq.status_dependencies import _redis_count
 
@@ -31,20 +28,9 @@ class CacheStatusTests(unittest.TestCase):
         reopened = History(self.local.database, self.local.image_dir, initialize=False)
         self.assertEqual(daily_cache(reopened), "48.00%（240/500 tokens，3 次）")
 
-    def test_restricted_count_verifies_keys_and_excludes_expired(self):
-        history = ExternalHistory({}, self.local)
-        history.cache = MagicMock()
-        history.key_prefix = "group"
-        history.cache.scan.side_effect = redis.exceptions.NoPermissionError("restricted")
-        history.profiles = MagicMock()
-        history.profiles.find.return_value = [{"group": "g", "member": "u", "avatar": "url"}]
-        history.set_cached("avatar-member", "g:u", b"image", 3600)
-        history.set_cached("report-v1", "r", "[]", 3600)
-        history.redis_keys("group:expired", -1)
+    def test_redis_excludes_expired_and_deduplicates(self):
+        history = MagicMock(key_prefix="group")
+        history.cache.scan.return_value = (0, [b"a", b"a", b"expired"])
         pipe = history.cache.pipeline.return_value.__enter__.return_value
-        pipe.execute.return_value = [b"image", None, b"[]"]
-        self.assertEqual(_redis_count(history), 2)
-        self.assertEqual(pipe.get.call_count, 3)
-        self.assertEqual(_redis_count(history), 2)
-        history.cache.scan.assert_called_once()
-        history.cache.ttl.assert_not_called()
+        pipe.execute.return_value = [10, 10, -2]
+        self.assertEqual(_redis_count(history), 1)

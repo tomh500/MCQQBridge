@@ -116,43 +116,10 @@ def _mongo_count(history):
     return collection.count_documents({}, hint="_id_", maxTimeMS=1500) if collection is not None else 0
 
 
-def _known_redis_count(history):
-    names = history.redis_keys()
-    # Include pre-index avatars while they age out of Redis.
-    if history.profiles is not None:
-        profiles = history.profiles.find({}, {"group": 1, "member": 1, "avatar": 1}, max_time_ms=1000)
-        for profile in profiles:
-            member = f"{profile['group']}:{profile['member']}"
-            names.add(history.cache_key("avatar-member", member))
-            if profile.get("avatar"):
-                names.add(history.cache_key("avatar-url", profile["avatar"]))
-    names = list(names)
-    count = 0
-    deadline = time.monotonic() + 1.5
-    for offset in range(0, len(names), 100):
-        if time.monotonic() >= deadline:
-            raise TimeoutError("Redis status timeout")
-        with history.cache.pipeline(transaction=False) as pipe:
-            for name in names[offset:offset+100]:
-                pipe.get(name)
-            count += sum(value is not None for value in pipe.execute())
-    return count
-
-
 def _redis_count(history):
     client = getattr(history, "cache", None)
     if client is None:
         return 0
-    if getattr(history, "restricted_redis", False):
-        return _known_redis_count(history)
-    try:
-        return _scan_count(history, client)
-    except redis.exceptions.NoPermissionError:
-        history.restricted_redis = True
-        return _known_redis_count(history)
-
-
-def _scan_count(history, client):
     prefix = re.sub(r"([\\*?\[\]])", r"\\\1", history.key_prefix)
     deadline = time.monotonic() + 1.5
     cursor, keys = 0, set()
