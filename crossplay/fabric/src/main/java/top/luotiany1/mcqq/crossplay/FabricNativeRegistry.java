@@ -65,8 +65,9 @@ final class FabricNativeRegistry {
                     var block = Registry.register(BuiltInRegistries.BLOCK, key,
                             new Block(BlockBehaviour.Properties.of().setId(key)));
                     var itemKey = ResourceKey.create(Registries.ITEM, id);
-                    Registry.register(BuiltInRegistries.ITEM, itemKey,
-                            new BlockItem(block, new Item.Properties().setId(itemKey).useBlockDescriptionPrefix()));
+                    var item = new BlockItem(block, new Item.Properties().setId(itemKey).useBlockDescriptionPrefix());
+                    Registry.register(BuiltInRegistries.ITEM, itemKey, item);
+                    if (!Item.BY_BLOCK.containsKey(block)) item.registerBlocks(Item.BY_BLOCK, item);
                 }
                 case ITEM -> {
                     var key = ResourceKey.create(Registries.ITEM, id);
@@ -81,8 +82,19 @@ final class FabricNativeRegistry {
                 }
             }
         }
-        byte[] digest = manifest.digest().getBytes(StandardCharsets.US_ASCII);
-        gal.onRequest(GalRegistry.ACTION, (client, request) -> request.length == 0 ? digest.clone() : null);
+        gal.onRequest(GalRegistry.ACTION, (client, request) -> request.length == 0
+                ? report(manifest).getBytes(StandardCharsets.US_ASCII) : null);
+    }
+
+    static String report(GalRegistry manifest) {
+        for (var entry : manifest.entries()) {
+            if (entry.kind() != GalRegistry.Kind.BLOCK) continue;
+            var id = Identifier.parse(entry.id());
+            var block = BuiltInRegistries.BLOCK.getValue(id);
+            if (!(BuiltInRegistries.ITEM.getValue(id) instanceof BlockItem item)
+                    || item.getBlock() != block || block.asItem() != item) return GalRegistry.COMPATIBILITY;
+        }
+        return manifest.digest();
     }
 
     private static final class ItemDisplayRenderer extends DisplayRenderer.ItemDisplayRenderer {

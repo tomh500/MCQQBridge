@@ -101,8 +101,17 @@ public final class NativeRegistryTest {
             throw new AssertionError("Missing display renderer binding");
         if (!BuiltInRegistries.ITEM.containsKey(item)
                 || !(BuiltInRegistries.ITEM.getValue(block) instanceof BlockItem stack)
-                || stack.getBlock() != BuiltInRegistries.BLOCK.getValue(block))
+                || stack.getBlock() != BuiltInRegistries.BLOCK.getValue(block)
+                || stack.getBlock().asItem() != stack)
             throw new AssertionError("Wrong item or block mapping");
+        var manifest = GalRegistrySync.preload(path);
+        if (!manifest.digest().equals(FabricNativeRegistry.report(manifest)))
+            throw new AssertionError("Native registration not reported");
+        var missing = Identifier.parse("probe:missing");
+        var absent = new GalRegistry(java.util.List.of(new GalRegistry.Entry(
+                GalRegistry.Kind.BLOCK, missing.toString(), "minecraft:stone")));
+        if (!GalRegistry.COMPATIBILITY.equals(FabricNativeRegistry.report(absent)))
+            throw new AssertionError("Missing block was reported as native");
         if (BuiltInRegistries.BLOCK.getId(Blocks.STONE) != stone || BuiltInRegistries.ITEM.getId(Items.STICK) != stick
                 || BuiltInRegistries.ENTITY_TYPE.getId(vanilla) != display)
             throw new AssertionError("Vanilla ID changed");
