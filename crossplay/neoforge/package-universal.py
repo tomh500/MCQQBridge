@@ -4,7 +4,7 @@ from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 BUILD = Path(__file__).resolve().parent / "build"
-VERSION = "0.1.12"
+VERSION = "0.1.13"
 TARGETS = ("26.2", "26.3", "26.4")
 
 
@@ -21,9 +21,15 @@ def main():
     for path in builds:
         data = entries(path)
         for component in ("GalRegistry", "GalRegistrySync", "GalNative", "GalNativeStatus",
+                          "GalDisplayClass", "GalDisplayClass$Reader", "GalDisplayBatch", "GalProgram",
+                          "GalTrust", "GalDisplay", "GalDisplay$Prompt",
                           "GalNative$Renderer", "GalNative$RendererFactory", "NeoForgeNative"):
             if f"top/luotiany1/mcqq/crossplay/{component}.class" not in data:
                 raise SystemExit(f"Missing {component} in {path}")
+        if not any(name.startswith("top/luotiany1/mcqq/crossplay/GalDisplay$Prompt$")
+                   and b"net/minecraft/client/gui/screens/inventory/BookViewScreen" in content
+                   for name, content in data.items()):
+            raise SystemExit(f"Missing display book preview in {path}")
         hud = {name: data.pop(name) for name in list(data) if "/NeoForgeHud26" in name or "/NeoForgeRender26" in name}
         generation = "262" if path.parent.parent.name in ("26.2", "26.3") else "264"
         for adapter in ("NeoForgeHud", "NeoForgeRender"):
