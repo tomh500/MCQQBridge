@@ -10,9 +10,11 @@ import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -226,31 +228,74 @@ final class EarthPower implements Listener {
         if (charge < 0 && !held.getType().isAir()) return;
         event.setCancelled(true);
         if (player.getGameMode() == GameMode.SPECTATOR || !DimensionPlugin.canPlay(player)) return;
-        if (capacity == 0) {
-            if (charge >= 0 && charge < EarthFluids.BATTERY) {
-                int taken = draw(plugin, block, 1, EarthFluids.BATTERY - charge);
-                if (taken > 0) EarthFluids.exchange(player, battery(plugin, charge + taken));
-            } else {
-                var grid = trace(block, EarthPower::neighbours, plugin.earthBlocks()::idAt);
-                player.sendMessage(grid.tier == 0 ? "导线网络过大。" : "电网等级 " + Math.min(grid.tier, tier(id))
-                        + " · 导线 " + (grid.wires + 1) + " · 电源 " + grid.sources.size());
-            }
-            return;
-        }
+        show(player, block, id);
+    }
+
+    private void show(Player player, Block block, String id) {
+        int capacity = capacity(id);
         int energy = stored(plugin, block, capacity);
-        if (!EarthSolar.panel(id) && charge > 0 && (player.isSneaking() || charge == EarthFluids.BATTERY)) {
-            int input = Math.min(charge, capacity - energy);
+        int charge = charge(plugin, player.getInventory().getItemInMainHand());
+        var grid = trace(block, EarthPower::neighbours, plugin.earthBlocks()::idAt);
+        var menu = new EarthUtilityMenu();
+        boolean wire = capacity == 0;
+        boolean panel = EarthSolar.panel(id);
+        boolean supply = wire ? !grid.sources.isEmpty() : !panel && grid.sources.stream()
+                .map(plugin.earthBlocks()::idAt).anyMatch(source -> GENERATOR.equals(source) || EarthSolar.panel(source));
+        String info = grid.tier == 0 ? "电网超过导线搜索上限" : "电网 " + (wire ? Math.min(tier(id), grid.tier) : grid.tier)
+                + " 级 · 导线 " + (grid.wires + (wire ? 1 : 0)) + " · 外接电源 " + grid.sources.size();
+        if (!wire) info += "\n储能槽 " + energy + " / " + capacity + " gJ";
+        if (panel) {
+            int output = plugin.earthWorld(block.getWorld()) && energy < capacity ? EarthSolar.output(block, id) : 0;
+            info += "\n输入 日照 " + output + " gJ/t · 输出 电网或主手电池";
+        } else if (wire) {
+            info += "\n输入 电网 · 输出 主手电池或用电设备";
+        } else {
+            info += "\n输入 发电机、光伏板或电池\n输出 电网或主手电池";
+            if (energy < capacity && supply) {
+                menu.add("从发电设备补充储能", Material.REDSTONE_BLOCK, () -> {
+                    int before = stored(plugin, block, capacity);
+                    int taken = draw(plugin, block, 1, capacity - before, true);
+                    store(plugin, block, before + taken);
+                    player.sendMessage("已补充 " + taken + " gJ。");
+                    show(player, block, id);
+                });
+            }
+            if (charge > 0 && energy < capacity) {
+                menu.add("电池放电至储能槽", Material.REDSTONE, () -> transfer(player, block, id, true));
+            }
+        }
+        info += "\n主手槽 " + (charge < 0 ? "未放入电池" : charge + " / " + EarthFluids.BATTERY + " gJ");
+        if (charge >= 0 && charge < EarthFluids.BATTERY && (energy > 0 || supply)) {
+            menu.add("为主手电池充电", Material.LIGHTNING_ROD, () -> transfer(player, block, id, false));
+        }
+        menu.open(plugin, player, block, id, info, () -> show(player, block, id));
+    }
+
+    static int exchangeAmount(int charge, int energy, int capacity, boolean discharge) {
+        if (charge < 0 || charge > EarthFluids.BATTERY || energy < 0 || energy > capacity) return 0;
+        return discharge ? Math.min(charge, capacity - energy) : Math.min(energy, EarthFluids.BATTERY - charge);
+    }
+
+    private void transfer(Player player, Block block, String id, boolean discharge) {
+        int charge = charge(plugin, player.getInventory().getItemInMainHand());
+        if (charge < 0) return;
+        int capacity = capacity(id);
+        int energy = stored(plugin, block, capacity);
+        if (capacity == 0) {
+            int taken = draw(plugin, block, 1, EarthFluids.BATTERY - charge);
+            if (taken > 0) EarthFluids.exchange(player, battery(plugin, charge + taken));
+            else player.sendMessage("电网暂无可用电量。");
+        } else if (discharge) {
+            int input = exchangeAmount(charge, energy, capacity, true);
             if (input > 0) EarthFluids.exchange(player, battery(plugin, charge - input));
-            energy += input;
+            store(plugin, block, energy + input);
         } else {
             if (!EarthSolar.panel(id) && energy < capacity) energy += draw(plugin, block, 1, capacity - energy, true);
-            if (charge >= 0) {
-                int output = Math.min(energy, EarthFluids.BATTERY - charge);
-                if (output > 0) EarthFluids.exchange(player, battery(plugin, charge + output));
-                energy -= output;
-            }
+            int output = exchangeAmount(charge, energy, capacity, false);
+            if (output > 0) EarthFluids.exchange(player, battery(plugin, charge + output));
+            else player.sendMessage("储能槽暂无可用电量。");
+            store(plugin, block, energy - output);
         }
-        store(plugin, block, energy);
-        player.sendMessage("储能 " + energy + " / " + capacity + " gJ");
+        show(player, block, id);
     }
 }

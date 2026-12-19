@@ -86,15 +86,20 @@ final class EarthSolar implements Listener {
             String id = plugin.earthBlocks().idAt(block);
             if (!panel(id)) continue;
             panels.put(block, tick);
-            if (world.hasStorm() || world.isThundering() || world.getTime() >= 12000) continue;
             int max = EarthPower.capacity(id);
             int current = EarthPower.stored(plugin, block, max);
             if (current == max) continue;
-            double sun = angle(world.getTime());
-            double tilt = advanced(id) ? Math.clamp(sun, 50, 150) : 77.5;
-            int output = generation(sun, tilt, exposure(block, tilt));
+            int output = output(block, id);
             if (output > 0) EarthPower.store(plugin, block, Math.min(max, current + output * (int) Math.min(100, elapsed)));
         }
+    }
+
+    static int output(Block block, String id) {
+        var world = block.getWorld();
+        if (world.hasStorm() || world.isThundering() || world.getTime() >= 12000) return 0;
+        double sun = angle(world.getTime());
+        double tilt = advanced(id) ? Math.clamp(sun, 50, 150) : 77.5;
+        return generation(sun, tilt, exposure(block, tilt));
     }
 
     static double angle(long time) {

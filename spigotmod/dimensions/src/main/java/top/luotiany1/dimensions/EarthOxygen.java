@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.GameMode;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
@@ -196,29 +197,68 @@ final class EarthOxygen implements Listener {
         if (player.isSneaking() && event.hasItem() && event.getItem().getType().isBlock()) return;
         event.setCancelled(true);
         if (!DimensionPlugin.canPlay(player) || player.getGameMode() == GameMode.SPECTATOR) return;
-        var tank = Tank.find(plugin.earthId(event.getItem()));
         if (automatic(id) && !stations.containsKey(block)) {
             remember(block, true);
             stations.put(block, new Station());
         }
-        if (!COMPRESSOR.equals(id) && !(tank != null && (DECOMPRESSOR.equals(id) || STORAGE.equals(id)))) {
-            var station = stations.get(block);
-            String info = switch (id) {
-                case BUBBLE -> "空气分配机 · 半径 " + station.radius / 100.0 + " 格";
-                case SEALER -> "舱室调压机 · " + (station.room.isEmpty() ? "未密封，请检查顶部通风口及舱壁"
-                        : "已密封 " + station.room.size() + " 格");
-                case STORAGE -> "储氧模块 · 可连接收集机或手持氧气罐注入";
-                case DECOMPRESSOR -> "氧气解压机 · 通电后手持氧气罐注入";
-                default -> "空气收集机 · 主世界通电按需采集";
-            };
-            player.sendMessage(info + " · " + stored(block, id) + " / " + capacity(id)
-                    + (station != null && !STORAGE.equals(id) && station.expires <= tick ? " · 供氧停止" : ""));
-            return;
+        show(player, block, id);
+    }
+
+    static boolean transferable(String id, int ticks, int maxTicks, int buffer) {
+        if (COMPRESSOR.equals(id)) return ticks < maxTicks;
+        return (DECOMPRESSOR.equals(id) || STORAGE.equals(id)) && ticks >= BREATH_TICKS && buffer < capacity(id);
+    }
+
+    private void show(Player player, Block block, String id) {
+        var menu = new EarthUtilityMenu();
+        var station = stations.get(block);
+        int buffer = stored(block, id);
+        boolean powered = station != null && station.expires > tick;
+        String info = "储氧槽 " + buffer + " / " + capacity(id) + " O₂\n" + switch (id) {
+            case BUBBLE -> "输入 氧气管网、电网 · 输出 氧气泡\n"
+                    + (powered ? "供氧中" : "已停止") + " · 半径 " + (station == null ? 0 : station.radius / 100.0) + " 格";
+            case SEALER -> "输入 氧气管网、电网 · 输出 顶部通风口\n"
+                    + (!powered ? "已停止" : station.room.isEmpty() ? "未密封或检测中" : "已密封 " + station.room.size() + " 格");
+            case STORAGE -> "输入 氧气管网或主手氧气罐\n输出 氧气管网 · 自动储氧";
+            case DECOMPRESSOR -> "输入 主手氧气罐、电网\n输出 氧气管网、余罐或空罐";
+            case COMPRESSOR -> "输入 氧气管网、电网、主手氧气罐\n输出 充氧后的主手罐";
+            default -> "输入 主世界空气、电网 · 输出 氧气管网\n"
+                    + (plugin.earthWorld(block.getWorld()) ? "按需采集 · 每 100 gJ 收集 93 O₂" : "当前世界无法采集");
+        };
+        if (SEALER.equals(id) && powered && !scans.contains(block)) {
+            menu.add("重新检测舱室密封", Material.IRON_DOOR, () -> {
+                var current = stations.get(block);
+                if (current != null && current.expires > tick) scans.add(block);
+                show(player, block, id);
+            });
         }
-        if (tank == null) {
-            player.sendMessage("手持氧气罐右击充氧。连接供电和氧气管网。");
-            return;
+        if (COMPRESSOR.equals(id) || DECOMPRESSOR.equals(id) || STORAGE.equals(id)) {
+            var held = player.getInventory().getItemInMainHand();
+            var tank = Tank.find(plugin.earthId(held));
+            int ticks = tank == null ? 0 : tank.ticks(plugin, held);
+            info += "\n主手槽 " + (tank == null ? "未放入氧气罐" : Math.ceilDiv(ticks, BREATH_TICKS)
+                    + " / " + tank.capacity / BREATH_TICKS + " O₂");
+            var owner = filling.get(block);
+            if (player.getUniqueId().equals(owner)) {
+                info += " · 输氧中";
+                menu.add("暂停输氧", Material.LEVER, () -> {
+                    filling.remove(block, player.getUniqueId());
+                    show(player, block, id);
+                });
+            } else if (owner != null) {
+                info += " · 设备使用中";
+            } else if (tank != null && transferable(id, ticks, tank.capacity, buffer)) {
+                menu.add(COMPRESSOR.equals(id) ? "为主手罐充氧" : "将罐内氧气注入储氧槽",
+                        Material.GLASS_BOTTLE, () -> start(player, block, id));
+            }
         }
+        menu.open(plugin, player, block, id, info, () -> show(player, block, id));
+    }
+
+    private void start(Player player, Block block, String id) {
+        var held = player.getInventory().getItemInMainHand();
+        var tank = Tank.find(plugin.earthId(held));
+        if (tank == null || !transferable(id, tank.ticks(plugin, held), tank.capacity, stored(block, id))) return;
         if (filling.containsValue(player.getUniqueId()) || filling.putIfAbsent(block, player.getUniqueId()) != null) {
             player.sendMessage("正在输氧。");
         }

@@ -6,6 +6,11 @@ import java.util.Map;
 
 public final class EarthPowerTest {
     public static void main(String[] args) {
+        check(EarthPower.exchangeAmount(10000, 499999, 500000, true) == 1);
+        check(EarthPower.exchangeAmount(10000, 500000, 500000, true) == 0);
+        check(EarthPower.exchangeAmount(14999, 30000, 30000, false) == 1);
+        check(EarthPower.exchangeAmount(0, 700, 30000, false) == 700);
+        check(EarthPower.exchangeAmount(-1, 700, 30000, false) == 0);
         check(EarthPower.capacity("basic_solar_panel") == 16000);
         check(EarthPower.capacity("advanced_solar_panel") == 30000);
         check(EarthSolar.generation(77.5, 77.5, 9) == 45);

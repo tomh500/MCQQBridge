@@ -14,6 +14,12 @@ public final class OxygenTest {
             if (LunarLifeSupport.next(1, false, tank) != tank) throw new AssertionError();
         }
         for (var tank : EarthOxygen.Tank.values()) {
+            if (!EarthOxygen.transferable("oxygen_compressor", 0, tank.capacity, 0)
+                    || EarthOxygen.transferable("oxygen_compressor", tank.capacity, tank.capacity, 0)
+                    || EarthOxygen.transferable("oxygen_decompressor", 8, tank.capacity, 0)
+                    || !EarthOxygen.transferable("oxygen_decompressor", 9, tank.capacity, 1199)
+                    || EarthOxygen.transferable("oxygen_storage_module", 9, tank.capacity, 60000)
+                    || EarthOxygen.transferable("air_distributor", 9, tank.capacity, 0)) throw new AssertionError(tank);
             int units = (tank.ordinal() + 1) * 900;
             if (EarthOxygen.Tank.find(tank.baseId) != tank || tank.damage(0) != units
                     || tank.damage(tank.capacity) != 0 || tank.damage(tank.capacity / 2) != units / 2
