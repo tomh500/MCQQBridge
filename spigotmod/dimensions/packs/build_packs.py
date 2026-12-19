@@ -501,6 +501,8 @@ def main():
     })
 
     args.output.mkdir(parents=True, exist_ok=True)
+    from building_shapes import add_building_shapes
+    add_building_shapes(java, NAMESPACE)
     java_path = args.output / "shenggala-lunar-java.zip"
     write_pack(java_path, java)
     sha1 = hashlib.sha1(java_path.read_bytes(), usedforsecurity=False).hexdigest()

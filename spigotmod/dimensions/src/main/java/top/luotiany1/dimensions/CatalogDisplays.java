@@ -20,7 +20,6 @@ import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.plugin.java.JavaPlugin;
 import org.joml.Matrix4f;
 
 /** Chunk markers are authoritative. Displays are temporary and never saved to the world. */
@@ -43,7 +42,7 @@ final class CatalogDisplays implements Listener {
         }
     }
 
-    private final JavaPlugin plugin;
+    private final DimensionPlugin plugin;
     private final LunarMaterials materials;
     private final String namespace;
     private final Map<ChunkId, Map<NamespacedKey, ItemDisplay>> active = new HashMap<>();
@@ -56,6 +55,7 @@ final class CatalogDisplays implements Listener {
 
     void register() {
         materials.displays(this);
+        BuildingShapes.register(plugin, this);
         Bukkit.getPluginManager().registerEvents(this, plugin);
         for (var world : Bukkit.getWorlds()) {
             for (Chunk chunk : world.getLoadedChunks()) restore(chunk);
@@ -111,7 +111,8 @@ final class CatalogDisplays implements Listener {
     }
 
     static boolean hasDisplay(LunarBlockCatalog.Entry entry) {
-        return entry != null && (RocketPlatform.PAD_ID.equals(entry.id()) || "dense_ice".equals(entry.id()) ||
+        return entry != null && (BuildingShapes.supports(entry.id()) ||
+                RocketPlatform.PAD_ID.equals(entry.id()) || "dense_ice".equals(entry.id()) ||
                 entry.placedCarrier() == Material.SMOOTH_STONE
                 && (entry.source().metadata() >= 0 || CUBE_FAMILIES.contains(entry.id())));
     }
@@ -188,6 +189,7 @@ final class CatalogDisplays implements Listener {
         var model = new ItemStack(Material.SMOOTH_STONE);
         var meta = model.getItemMeta();
         meta.setItemModel(new NamespacedKey(plugin, id));
+        if (BuildingShapes.supports(id)) BuildingShapes.configure(meta, block.getBlockData(), id);
         model.setItemMeta(meta);
         var center = block.getLocation().add(0.5, 0.5, 0.5);
         var display = block.getWorld().spawn(center, ItemDisplay.class, entity -> {
@@ -200,7 +202,7 @@ final class CatalogDisplays implements Listener {
                 var link = CatalogBlocks.padLinkKey(plugin, block);
                 var offset = block.getChunk().getPersistentDataContainer().get(link, PersistentDataType.BYTE);
                 entity.setTransformationMatrix(padTransform(offset != null && offset == 4));
-            } else entity.setTransformationMatrix(new Matrix4f().scaling(1.003f));
+            } else if (!BuildingShapes.supports(id)) entity.setTransformationMatrix(new Matrix4f().scaling(1.003f));
             entity.setBrightness(new Display.Brightness("survey_lamp".equals(id) ? 15 : 8, 15));
             entity.setDisplayWidth(1.1f);
             entity.setDisplayHeight(1.1f);

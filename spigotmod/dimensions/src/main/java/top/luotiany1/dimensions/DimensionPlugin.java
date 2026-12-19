@@ -123,6 +123,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         new EarthOxygen(this).register();
         new EarthElectrolyzer(this).register();
         new EarthCryogenics(this).register();
+        new EarthGasMachines(this).register();
         new EarthGrapple(this).register();
         new EarthLighting(this).register();
         new EarthMachines(this).register();

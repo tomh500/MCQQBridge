@@ -224,6 +224,7 @@ final class EarthRecipeBook {
         add("legacy_slimeling_cargo", 1, "ABA/ACA/.D.", "LEATHER", "DIAMOND", "SLIME_BALL", "CHEST");
         add("legacy_fluid_manip", 1, "ABA/CDC/ABA", METEOR, FAN, "SLIME_BALL", ADVANCED);
         String tank = "legacy_oxygen_tank_heavy_empty", control = "legacy_fluid_manip";
+        add("asteroids_atmospheric_valve", 1, "ABA/.A.", "legacy_ingot_desh", VENT);
         add("gas_liquefier", 1, "ABC/DEC/FGH", tank, VENT, "legacy_oxygen_tank_medium_empty",
                 "air_duct", control, "oxygen_decompressor", BRONZE, "oxygen_compressor");
         add("methane_synthesizer", 1, "ABA/CDC/EFG", tank, VENT, "air_duct", control,
