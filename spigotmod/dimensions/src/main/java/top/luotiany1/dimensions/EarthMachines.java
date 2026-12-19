@@ -48,7 +48,7 @@ final class EarthMachines implements Listener {
         }
 
         boolean editable(int slot) {
-            if (this == PRESS && slot == FUEL) return true;
+            if ((this == PRESS || energy > 0) && slot == FUEL) return true;
             for (int input : inputs) if (input == slot) return true;
             return false;
         }
@@ -193,9 +193,9 @@ final class EarthMachines implements Listener {
             inventory.setItem(HELP, switch (machine) {
                 case NASA -> label(Material.BOOK, "一阶火箭", "顶端放鼻锥，中间两列放 8 块重型板",
                         "下方外侧放 4 片尾翼，底部中央放引擎", "最左列可放 0 至 3 个普通箱子");
-                case CIRCUIT -> label(Material.BOOK, "从左至右", "钻石、生硅、生硅、红石、催化剂", "每次消耗 6000 gJ");
+                case CIRCUIT -> label(Material.BOOK, "从左至右", "钻石、生硅、生硅、红石、催化剂", "电网或下方电池供电，每次消耗 6000 gJ");
                 case PRESS -> label(Material.COAL, "下方燃料格", "每块煤或木炭可压缩 8 次");
-                case ELECTRIC -> label(Material.REDSTONE, "相邻发电机供电", "每次消耗 15000 gJ");
+                case ELECTRIC -> label(Material.REDSTONE, "电网或下方电池供电", "每次消耗 15000 gJ");
             });
             button();
         }
@@ -284,12 +284,29 @@ final class EarthMachines implements Listener {
                     reserve = 8;
                 }
                 block.getChunk().getPersistentDataContainer().set(fuelKey(block), PersistentDataType.INTEGER, reserve - 1);
-            } else if (machine.energy > 0 && !EarthFluids.takeEnergy(plugin, block, machine.energy)) {
-                owner.sendMessage("相邻发电机电量不足，需要 " + machine.energy + " gJ。");
+            } else if (machine.energy > 0 && !power()) {
+                owner.sendMessage("电网和电池电量不足，需要 " + machine.energy + " gJ。");
                 return;
             }
             for (int slot : machine.inputs) consume(slot);
             give(output);
+        }
+
+        boolean power() {
+            var battery = inventory.getItem(FUEL);
+            int charge = Math.max(0, EarthPower.charge(plugin, battery));
+            int used = Math.min(charge, machine.energy);
+            int required = machine.energy - used;
+            if (required > 0 && !EarthFluids.takeEnergy(plugin, block, required)) return false;
+            if (used > 0) {
+                var remainder = EarthPower.battery(plugin, charge - used);
+                if (battery.getAmount() == 1) inventory.setItem(FUEL, remainder);
+                else {
+                    consume(FUEL);
+                    give(remainder);
+                }
+            }
+            return true;
         }
 
         void give(ItemStack stack) {

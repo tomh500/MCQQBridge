@@ -47,6 +47,7 @@ final class EarthFluids implements Listener {
     void register() {
         Bukkit.getPluginManager().registerEvents(this, plugin);
         flow.register();
+        new EarthPower(plugin).register();
     }
 
     record Field(int x, int y, int z, int radius) {
@@ -157,7 +158,7 @@ final class EarthFluids implements Listener {
         return new NamespacedKey(plugin, "earth_power_v1/" + pos);
     }
 
-    private static Machine read(DimensionPlugin plugin, Block block, boolean generator) {
+    static Machine read(DimensionPlugin plugin, Block block, boolean generator) {
         long now = block.getWorld().getGameTime();
         Machine m = Machine.read(block.getChunk().getPersistentDataContainer().get(key(plugin, block),
                 PersistentDataType.LONG_ARRAY), now);
@@ -166,29 +167,12 @@ final class EarthFluids implements Listener {
         return m;
     }
 
-    private static void save(DimensionPlugin plugin, Block block, Machine m) {
+    static void save(DimensionPlugin plugin, Block block, Machine m) {
         block.getChunk().getPersistentDataContainer().set(key(plugin, block), PersistentDataType.LONG_ARRAY, m.encode());
     }
 
     static boolean takeEnergy(DimensionPlugin plugin, Block machine, int amount) {
-        return amount > 0 && draw(plugin, machine, amount, amount) == amount;
-    }
-
-    private static int draw(DimensionPlugin plugin, Block machine, int minimum, int maximum) {
-        for (var face : FACES) {
-            if (!loaded(machine, face)) continue;
-            int y = machine.getY() + face.getModY();
-            if (y < machine.getWorld().getMinHeight() || y >= machine.getWorld().getMaxHeight()) continue;
-            Block block = machine.getRelative(face);
-            if (!GENERATOR.equals(plugin.earthBlocks().idAt(block))) continue;
-            Machine generator = read(plugin, block, true);
-            if (generator.energy < minimum) continue;
-            int amount = Math.min(maximum, generator.energy);
-            generator.energy -= amount;
-            save(plugin, block, generator);
-            return amount;
-        }
-        return 0;
+        return amount > 0 && EarthPower.draw(plugin, machine, amount, amount) == amount;
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -219,7 +203,7 @@ final class EarthFluids implements Listener {
         if (machine) {
             boolean generator = GENERATOR.equals(id);
             var m = read(plugin, block, generator);
-            if (generator) generator(player, m, held, item);
+            if (generator) generator(player, m, held);
             else refine(player, block, m, item, bucket);
             save(plugin, block, m);
         } else if (source) {
@@ -313,10 +297,12 @@ final class EarthFluids implements Listener {
         player.sendMessage("原油罐 " + amount + " / 1000 mB");
     }
 
-    private void generator(Player player, Machine m, ItemStack held, String id) {
-        if ("legacy_battery_empty".equals(id) && m.energy >= BATTERY) {
-            exchange(player, plugin.earthItem("legacy_battery_full", 1));
-            m.energy -= BATTERY;
+    private void generator(Player player, Machine m, ItemStack held) {
+        int charge = EarthPower.charge(plugin, held);
+        if (charge >= 0 && charge < BATTERY && m.energy > 0) {
+            int output = Math.min(BATTERY - charge, m.energy);
+            exchange(player, EarthPower.battery(plugin, charge + output));
+            m.energy -= output;
         } else if (m.burn == 0 && !held.hasItemMeta()) {
             m.burn = switch (held.getType()) {
                 case COAL, CHARCOAL -> 320;
@@ -341,17 +327,21 @@ final class EarthFluids implements Listener {
         } else if ((EMPTY.equals(id) || bucket) && m.fuel >= UNIT) {
             exchange(player, plugin.earthItem(bucket ? FUEL_BUCKET : FUEL_CAN, 1));
             m.fuel -= UNIT;
-        } else if ("legacy_battery_full".equals(id) && m.energy <= 500000 - BATTERY) {
-            exchange(player, plugin.earthItem("legacy_battery_empty", 1));
-            m.energy += BATTERY;
+        } else if (m.energy < 500000) {
+            int charge = EarthPower.charge(plugin, player.getInventory().getItemInMainHand());
+            if (charge > 0) {
+                int accepted = Math.min(charge, 500000 - m.energy);
+                exchange(player, EarthPower.battery(plugin, charge - accepted));
+                m.energy += accepted;
+            }
         }
         int needed = Math.min(Math.min(m.oil, TANK - m.fuel) * COST - m.energy, 500000 - m.energy);
-        if (needed > 0) m.energy += draw(plugin, block, 1, needed);
+        if (needed > 0) m.energy += EarthPower.draw(plugin, block, 1, needed);
         player.sendMessage("炼油机 · 原油 " + m.oil + " / 24000 mB · 燃料 " + m.fuel
                 + " / 24000 mB · 储能 " + m.energy + " gJ。右键放入原油、满电池或取出整罐燃料。");
     }
 
-    private static void exchange(Player player, ItemStack output) {
+    static void exchange(Player player, ItemStack output) {
         var inventory = player.getInventory();
         var held = inventory.getItemInMainHand();
         if (held.getAmount() == 1) {
