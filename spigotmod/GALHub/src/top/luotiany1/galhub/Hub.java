@@ -157,8 +157,8 @@ public final class Hub extends JavaPlugin implements Listener {
             page.add("每日小游戏",TNT,()->run(p,"Minigames","minigames:mg menu"));
         if (!enabled("GALThirst") && p.hasPermission("galhub.switch"))
             page.add("前往生存服",COMPASS,()->connect(p,"survival"));
-        if (enabled("SpigotMasterGAL") && p.hasPermission("mastergal.pack"))
-            page.add("重新请求资源包",CHEST,()->run(p,"SpigotMasterGAL","spigotmastergal:galpack"));
+        if (enabled("SpigotMaster") && p.hasPermission("mastergal.pack"))
+            page.add("重新请求资源包",CHEST,()->run(p,"SpigotMaster","spigotmaster:galpack"));
         show(p,page.back(()->home(p)));
     }
 
@@ -281,10 +281,10 @@ public final class Hub extends JavaPlugin implements Listener {
             p.sendMessage(next?"§a已开启操作后自动返回":"§e已关闭操作后自动返回");
             resume(p,refresh);
         });
-        if (enabled("SpigotMasterGAL")) {
-            if (p.hasPermission("mastergal.pack")) page.add("重新请求资源包",CHEST,()->run(p,"SpigotMasterGAL","spigotmastergal:galpack"));
-            page.add("自动选菜单",COMPASS,()->action(p,"SpigotMasterGAL","spigotmastergal:galmenu auto",refresh))
-                .add("原生菜单",CHEST,()->action(p,"SpigotMasterGAL","spigotmastergal:galmenu native",refresh));
+        if (enabled("SpigotMaster")) {
+            if (p.hasPermission("mastergal.pack")) page.add("重新请求资源包",CHEST,()->run(p,"SpigotMaster","spigotmaster:galpack"));
+            page.add("自动选菜单",COMPASS,()->action(p,"SpigotMaster","spigotmaster:galmenu auto",refresh))
+                .add("原生菜单",CHEST,()->action(p,"SpigotMaster","spigotmaster:galmenu native",refresh));
         }
         if (enabled("GALDevice")) page.add("我的设备",COMPASS,()->action(p,"GALDevice","galdevice:device",refresh));
         if (touch(p)) {

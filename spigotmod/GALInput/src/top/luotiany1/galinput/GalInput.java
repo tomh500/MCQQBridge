@@ -13,13 +13,13 @@ import org.bukkit.event.player.*;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 import org.bukkit.scheduler.BukkitTask;
-import top.luotiany1.mcqq.crossplay.SpigotMasterGAL;
+import top.luotiany1.mcqq.crossplay.SpigotMaster;
 
 /** One bounded, private reply per player. Ordinary chat is never captured. */
 public final class GalInput extends JavaPlugin implements Listener, PluginMessageListener {
     static final String CHANNEL = "gal:input";
     private final Map<UUID,Prompt> sessions = new HashMap<>();
-    private SpigotMasterGAL master;
+    private SpigotMaster master;
 
     static final class Prompt {
         final UUID token = UUID.randomUUID();
@@ -29,7 +29,7 @@ public final class GalInput extends JavaPlugin implements Listener, PluginMessag
     }
 
     @Override public void onEnable() {
-        master = (SpigotMasterGAL)Bukkit.getPluginManager().getPlugin("SpigotMasterGAL");
+        master = (SpigotMaster)Bukkit.getPluginManager().getPlugin("SpigotMaster");
         Bukkit.getMessenger().registerIncomingPluginChannel(this,CHANNEL,this);
         Bukkit.getMessenger().registerOutgoingPluginChannel(this,CHANNEL);
         Bukkit.getPluginManager().registerEvents(this,this);

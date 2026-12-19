@@ -1,8 +1,8 @@
 name: GALThirst
-version: 0.1.11
+version: 0.1.12
 main: top.luotiany1.galthirst.ThirstPlugin
 api-version: '26.2'
-depend: [SpigotMasterGAL]
+depend: [SpigotMaster]
 commands:
   thirst:
     description: 查看口渴值与饮水方法

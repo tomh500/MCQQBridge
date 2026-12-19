@@ -1,6 +1,6 @@
-# GALDoudizhu 0.1.3
+# GALDoudizhu 0.1.4
 
-Spigot 1.12.2 三人斗地主，依赖 SpigotMasterGAL。牌面和操作按钮只向本人发送。围桌点牌即可对局。
+Spigot 1.12.2 三人斗地主，依赖 SpigotMaster。牌面和操作按钮只向本人发送。围桌点牌即可对局。
 
 ![牌面和按钮素材预览](preview.png)
 
@@ -15,11 +15,11 @@ Spigot 1.12.2 三人斗地主，依赖 SpigotMasterGAL。牌面和操作按钮�
 
 ## 构建与测试
 
-用 JDK 25 和 PowerShell 7 执行 `./build.ps1`。通过 MCSERVER_ROOT 指定含 core/spigot-1.12.2.jar 和 server/lobby/plugins/SpigotMasterGAL-0.4.8.jar 的工作区。生成 Java 17 字节码，NMS 绑定 v1_12_R1。构建包含 500 局模拟、花色、按钮布局和计时边界检查。
+用 JDK 25 和 PowerShell 7 执行 `./build.ps1`。通过 MCSERVER_ROOT 指定含 core/spigot-1.12.2.jar 和 _work/MCQQBridge/crossplay/build/SpigotMaster-0.4.9.jar 的工作区。生成 Java 17 字节码，NMS 绑定 v1_12_R1。构建包含 500 局模拟、花色、按钮布局和计时边界检查。
 
 `./test-interaction.ps1` 用模拟的 Bukkit 事件检查无权限入座、拆桌和对局保护，不启动服务器。需要本地 Maven 缓存中有 Mockito 5.19.0、Byte Buddy 及其 Agent 1.17.7 和 Objenesis 3.3。
 
-将 build/GALDoudizhu-0.1.3.jar 放入大厅。build/ddz.zip 由 [Gal SMP 资源包工作台](../../crossplay/docs/SpigotMaster-GAL.md) 合并到经典和现代包。更新时同步发布资源包、索引和插件。BungeeMasterGAL 在启用时读取索引。支持位图字体并加载资源包的玩家可见完整牌面。旧版 1.12 客户端或拒绝资源包时使用花色文字，缺少 Master 菜单能力时回退到背包按钮。
+将 build/GALDoudizhu-0.1.4.jar 放入大厅。build/ddz.zip 由 [Gal SMP 资源包工作台](../../crossplay/docs/SpigotMaster-GAL.md) 合并到经典和现代包。更新时同步发布资源包、索引和插件。BungeeMaster 在启用时读取索引。支持位图字体并加载资源包的玩家可见完整牌面。旧版 1.12 客户端或拒绝资源包时使用花色文字，缺少 Master 菜单能力时回退到背包按钮。
 
 ## 美术来源
 

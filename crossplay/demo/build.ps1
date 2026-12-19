@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)][string]$SpigotJar,
-    [Parameter(Mandatory)][string]$MasterJar,
+    [string]$MasterJar = "$PSScriptRoot/../build/SpigotMaster-0.4.9.jar",
     [string]$Jdk = $env:JAVA_HOME
 )
 
@@ -20,7 +20,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'javac failed' }
     Copy-Item -LiteralPath "$PSScriptRoot/src/main/resources/plugin.yml" -Destination $classes
     Copy-Item -LiteralPath "$PSScriptRoot/../../LICENSE" -Destination $classes
-    $artifact = Join-Path $build 'GALExpeditionDemo-1.1.0.jar'
+    $artifact = Join-Path $build 'GALExpeditionDemo-1.1.1.jar'
     & $jar --create --date=2000-01-01T00:00:00Z --file $artifact -C $classes .
     if ($LASTEXITCODE -ne 0) { throw 'jar failed' }
     Get-FileHash -LiteralPath $artifact -Algorithm SHA256

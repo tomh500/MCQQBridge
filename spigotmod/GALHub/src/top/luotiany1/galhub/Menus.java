@@ -10,7 +10,7 @@ import org.bukkit.inventory.*;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.Material;
 import top.luotiany1.mcqq.crossplay.GalMenu;
-import top.luotiany1.mcqq.crossplay.SpigotMasterGAL;
+import top.luotiany1.mcqq.crossplay.SpigotMaster;
 
 /** One immutable server-side action table per page. A client sends only an index. */
 final class Menus implements Listener {
@@ -58,7 +58,7 @@ final class Menus implements Listener {
             page.options.get(index).run.run();
         };
         Runnable fallback=() -> nativeMenu(p,page,choose);
-        if (hub.enabled("SpigotMasterGAL")) Master.show(p,page,choose,fallback);
+        if (hub.enabled("SpigotMaster")) Master.show(p,page,choose,fallback);
         else fallback.run();
     }
 
@@ -67,7 +67,7 @@ final class Menus implements Listener {
         static void show(Player p, Page page, IntConsumer choose, Runnable fallback) {
             List<GalMenu.Button> buttons = new ArrayList<>();
             for (Option item : page.options) buttons.add(new GalMenu.Button(item.label,Rules.texture(item.label,item.icon.name())));
-            SpigotMasterGAL master=(SpigotMasterGAL)Bukkit.getPluginManager().getPlugin("SpigotMasterGAL");
+            SpigotMaster master=(SpigotMaster)Bukkit.getPluginManager().getPlugin("SpigotMaster");
             master.showMenu(p,new GalMenu(page.title,page.hint,buttons),choose,fallback);
         }
     }

@@ -9,9 +9,9 @@
 ## 接入
 
 1. 在四个子服分别安装 GALHub。移除 ChestCommands 菜单文件中 commands 下的 `cd` 别名，原有 `menu` 和 `lobbymenu` 可保留。
-2. SpigotMasterGAL 提供 Java 客户端菜单和基岩表单。没有客户端支持时自动回落到背包，`/galmenu native` 也可选用背包。GALInput 负责文本输入，缺少它时仍能阅读、清空邮件和按页选择在线玩家。
+2. SpigotMaster 提供 Java 客户端菜单和基岩表单。没有客户端支持时自动回落到背包，`/galmenu native` 也可选用背包。GALInput 负责文本输入，缺少它时仍能阅读、清空邮件和按页选择在线玩家。
 3. `galhub.open`、`galhub.switch` 默认允许。邮箱要求 `essentials.mail`，写信另需 `essentials.mail.send`。本插件不会授予原插件权限，也不会代替用户执行控制台命令。
-4. 开发工作区运行 `./build.ps1` 编译并执行规则测试。编译依赖 Spigot 1.12.2、SpigotMasterGAL 0.4.7 和 EssentialsX 2.22.0，不把这些服务端依赖打包。
+4. 开发工作区运行 `./build.ps1` 编译并执行规则测试。编译依赖 Spigot 1.12.2、SpigotMaster 0.4.9 和 EssentialsX 2.22.0，不把这些服务端依赖打包。
 
 ## 玩家流程
 

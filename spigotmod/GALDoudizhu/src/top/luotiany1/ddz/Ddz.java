@@ -46,14 +46,14 @@ public final class Ddz extends JavaPlugin implements Listener {
   final Map<Player, User> users = new HashMap<>();
   final Set<Player> modern = new HashSet<>();
   final Set<Player> loaded = new HashSet<>();
-  SpigotMasterGAL master;
+  SpigotMaster master;
   int tick;
 
   @Override
   public void onEnable() {
     saveDefaultConfig();
-    master = (SpigotMasterGAL) Bukkit.getPluginManager().getPlugin(
-      "SpigotMasterGAL"
+    master = (SpigotMaster) Bukkit.getPluginManager().getPlugin(
+      "SpigotMaster"
     );
     for (String key : getConfig().getStringList("tables")) {
       String[] v = key.split(",");
@@ -603,7 +603,7 @@ public final class Ddz extends JavaPlugin implements Listener {
       if (
         !p.getInventory().addItem(item(Material.WOOD, ITEM)).isEmpty()
       ) p.sendMessage("背包已满");
-    } else if (op.equals("pack")) p.performCommand("spigotmastergal:galpack");
+    } else if (op.equals("pack")) p.performCommand("spigotmaster:galpack");
     else if (op.equals("join") && u == null) {
       Table t = tables
         .values()

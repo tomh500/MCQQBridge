@@ -1,7 +1,7 @@
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $server='../../../../server/survival'
-$master=(Get-ChildItem "$server/plugins/SpigotMasterGAL-*.jar" | Select-Object -First 1).FullName
+$master=(Resolve-Path '../../crossplay/build/SpigotMaster-0.4.9.jar').Path
 $cp="$server/bundler/libraries/*;$master"
 New-Item -ItemType Directory -Force build/classes | Out-Null
 javac -encoding UTF-8 -proc:none -cp $cp -d build/classes src/top/luotiany1/killfeed/KillFeed.java

@@ -16,7 +16,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import top.luotiany1.mcqq.crossplay.GalApi;
 import top.luotiany1.mcqq.crossplay.GalMenu;
-import top.luotiany1.mcqq.crossplay.SpigotMasterGAL;
+import top.luotiany1.mcqq.crossplay.SpigotMaster;
 
 public final class ExpeditionDemo extends JavaPlugin {
     private static final String NAMESPACE = "galdemo";
@@ -27,13 +27,13 @@ public final class ExpeditionDemo extends JavaPlugin {
     private static final byte[] EMPTY = new byte[0];
 
     private final Map<UUID, Set<UUID>> visits = new HashMap<>();
-    private SpigotMasterGAL master;
+    private SpigotMaster master;
     private GalApi<Player> gal;
 
     @Override
     public void onEnable() {
-        master = (SpigotMasterGAL) Objects.requireNonNull(
-                getServer().getPluginManager().getPlugin("SpigotMasterGAL"));
+        master = (SpigotMaster) Objects.requireNonNull(
+                getServer().getPluginManager().getPlugin("SpigotMaster"));
         gal = master.api();
         getServer().getPluginManager().registerEvents(new ExpeditionInventory(), this);
         gal.onReady(player -> {

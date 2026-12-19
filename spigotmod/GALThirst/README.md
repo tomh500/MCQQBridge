@@ -1,6 +1,6 @@
-# GALThirst 0.1.9
+# GALThirst 0.1.12
 
-面向 Spigot 26.2 和 Java 25 的饮水玩法插件。后端依赖 SpigotMasterGAL 0.4.5。Java 资源包声明兼容 Minecraft 26.2 至 26.3（格式 88.0 至 97.1）。
+面向 Spigot 26.2 和 Java 25 的饮水玩法插件。后端依赖 SpigotMaster 0.4.9。Java 资源包声明兼容 Minecraft 26.2 至 26.3（格式 88.0 至 97.1）。
 
 ## 玩法
 
@@ -47,7 +47,7 @@
 python build-pack.py
 ~~~
 
-输出 build/GALThirst-0.1.9.jar、GALThirst-reference-local-resource-pack.zip、GALThirst-reference-local.json 和 GALThirst-reference-local.mcpack。后两项分别放入 Geyser 的 custom_mappings 和 packs。见[跨端指南](../../crossplay/docs/ClientContent.md)。
+输出 build/GALThirst-0.1.12.jar、GALThirst-reference-local-resource-pack.zip、GALThirst-reference-local.json 和 GALThirst-reference-local.mcpack。后两项分别放入 Geyser 的 custom_mappings 和 packs。见[跨端指南](../../crossplay/docs/ClientContent.md)。
 
 ### 原 MOD 素材的本地构建
 

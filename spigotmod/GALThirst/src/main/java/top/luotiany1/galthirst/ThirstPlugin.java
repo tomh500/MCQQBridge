@@ -36,7 +36,7 @@ import org.bukkit.potion.PotionType;
 import org.bukkit.util.RayTraceResult;
 import top.luotiany1.mcqq.crossplay.GalApi;
 import top.luotiany1.mcqq.crossplay.GalMenu;
-import top.luotiany1.mcqq.crossplay.SpigotMasterGAL;
+import top.luotiany1.mcqq.crossplay.SpigotMaster;
 
 public final class ThirstPlugin extends JavaPlugin implements Listener {
     private static final int FULL = 20;
@@ -59,7 +59,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     private NamespacedKey filterUsesKey;
     private final List<NamespacedKey> recipes = new ArrayList<>();
     private byte[] catalog;
-    private SpigotMasterGAL bridge;
+    private SpigotMaster bridge;
     private GalApi<Player> api;
 
     @Override
@@ -70,7 +70,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         itemKey = new NamespacedKey(this, "item_id");
         servingsKey = new NamespacedKey(this, "servings");
         filterUsesKey = key("filter_uses");
-        bridge = (SpigotMasterGAL) getServer().getPluginManager().getPlugin("SpigotMasterGAL");
+        bridge = (SpigotMaster) getServer().getPluginManager().getPlugin("SpigotMaster");
         api = bridge.api();
         registerRecipes();
         catalog = buildCatalog(false);
