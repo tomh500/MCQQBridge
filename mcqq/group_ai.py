@@ -20,6 +20,7 @@ from . import media
 from .astrbot_chat import AstrBotChat
 from .feature_policy import FeaturePolicy
 from .llm_context import chat_text, complete_json, context_batches
+from . import llm_transport
 
 MAX_IMAGE_BYTES = 200 * 1024 * 1024
 log = logging.getLogger(__name__)
@@ -396,23 +397,20 @@ class GroupAI:
 
     async def complete(self, messages, *, max_tokens=500):
         cfg = self.config
+        if not self.configured():
+            raise ValueError("Group LLM disabled or incomplete")
         if language := cfg.get("output_language"):
             guidance = "输出用语：" + language
             if messages and messages[0]["role"] == "system":
                 messages = [{**messages[0], "content": messages[0]["content"] + "\n" + guidance}, *messages[1:]]
             else:
                 messages = [{"role": "system", "content": guidance}, *messages]
-        body = {"model": cfg["model"], "messages": messages, "stream": False,
-                "max_tokens": max_tokens, "temperature": cfg.get("temperature", 0.7)}
+        protocol, url, headers, body = llm_transport.request(cfg, messages, max_tokens)
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as client:
-            async with client.post(cfg["base_url"].rstrip("/") + "/v1/chat/completions",
-                                   headers={"Authorization": "Bearer " + cfg["api_key"]}, json=body) as response:
+            async with client.post(url, headers=headers, json=body, allow_redirects=False) as response:
                 response.raise_for_status()
                 result = await response.json()
-        content = result["choices"][0]["message"]["content"]
-        if not isinstance(content, str) or not content.strip():
-            raise ValueError("LLM returned no text")
-        return content.strip()
+        return llm_transport.parse(protocol, result)
 
     async def analyze_json(self, instructions, evidence, *, max_tokens):
         async with self.analysis_slots:

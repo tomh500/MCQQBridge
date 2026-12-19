@@ -51,8 +51,9 @@ class GroupAITests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(await ai.reply("group", "你好", "member"), "维护中暂不可用。")
                     self.assertEqual([call.kwargs["consume"] for call in check.call_args_list], [False, True])
                 self.assertEqual(len(requests), 4)
-                self.assertEqual(requests[0], requests[1])
-                self.assertEqual(len({request["session_id"] for request in requests}), 3)
+                self.assertEqual(requests[0]["username"], requests[1]["username"])
+                self.assertEqual(len({request["username"] for request in requests}), 3)
+                self.assertEqual(len({request["session_id"] for request in requests}), 4)
                 self.assertEqual(requests[0]["config_id"], "nina")
                 self.assertEqual(requests[0]["message"], [{"type": "plain", "text": "你好"}])
                 self.assertEqual(ai.history.recent("group")[-1][1], "嗯，知道了。")
@@ -63,7 +64,9 @@ class GroupAITests(unittest.IsolatedAsyncioTestCase):
                 await ai.reply("group", "小樱喜欢什么？", "member")
                 prompt = requests[-1]["message"][0]["text"]
                 self.assertIn("喜欢种花", prompt)
-                self.assertNotIn("喜欢跑步", prompt)
+                quoted = json.loads(prompt.split("\n", 1)[1])
+                self.assertNotIn("喜欢跑步", quoted["旧群聊摘要"])
+                self.assertEqual(quoted["最近群聊"][-1]["内容"], "我喜欢跑步")
                 self.assertNotIn("喜欢唱歌", prompt)
                 ai.complete.assert_not_awaited()
 

@@ -89,6 +89,7 @@ class DailyReports:
         self.cutoff = timedelta(hours=hour, minutes=minute)
         self.font = settings.get("daily_report_font")
         self.cache = {}
+        self.fallback = {}
         self.slots = asyncio.Semaphore(6)
 
     def period_end(self, moment):
@@ -191,8 +192,12 @@ class DailyReports:
             part = 6 if stamp >= split else (stamp - start) // timedelta(hours=4)
             windows[part].append((stamp, labels[member], text))
 
-        available = (self.ai.configured() and time.monotonic() >= self.ai.unavailable_until
-                     and self.ai.feature_policy.check(group, "llm", consume=False)["allowed"])
+        try:
+            available = (self.ai.configured() and time.monotonic() >= self.ai.unavailable_until
+                         and self.ai.feature_policy.check(group, "llm", consume=False)["allowed"])
+        except Exception:
+            log.warning("Report policy unavailable, using statistics only")
+            available = False
         tasks = []
         if available or self.cache or getattr(self.history, "shared_cache", False):
             for part, messages in enumerate(windows):
@@ -243,6 +248,10 @@ class DailyReports:
             blocks.append((label, clean, missing[part]))
 
         leaders = dict(counts.most_common(RANK_LIMIT))
+        if not manual:
+            stats = f"群聊日报 {end:%Y-%m-%d} 截至 {end:%H:%M}\n{len(rows)} 条消息，{len(counts)} 位发言者。"
+            self.fallback[group, end] = stats + ("\n" + "\n".join(archive)[:1300] if archive else
+                "\nLLM 话题暂不可用。" if any(missing) else "\n没有可提炼的话题。")
         urls = {member: [] for member in leaders}
         for _, member, _, _, url in reversed(rows):
             if url and member in urls and url not in urls[member] and len(urls[member]) < 3:
@@ -272,14 +281,31 @@ class DailyReports:
         if not staged:
             if not generate:
                 return
-            images, summary = await self.report(group, start, end)
+            try:
+                images, summary = await self.report(group, start, end)
+            except Exception:
+                if not self.notify or (group, end) not in self.fallback:
+                    raise
+                log.warning("Report rendering failed, using text", exc_info=True)
+                await self.notify(group, self.fallback[group, end], translate=False)
+                await asyncio.to_thread(self.history.stage_day, group, day, end.timestamp(), "", [])
+                return
             await asyncio.to_thread(self.history.stage_day, group, day, end.timestamp(), summary, images)
             pending = list(enumerate(images, 1))
         elif (catchup := getattr(self.history, "catchup_group", None)):
             await asyncio.to_thread(catchup, group, end.timestamp())
         if pending:
-            image = await asyncio.to_thread(combine_pending, [image for _, image in pending])
-            await self.send(group, image)
+            try:
+                image = await asyncio.to_thread(combine_pending, [image for _, image in pending])
+                await self.send(group, image)
+            except Exception as error:
+                if not self.notify:
+                    raise
+                log.warning("Report image failed (%s), delivering text", type(error).__name__)
+                text = self.fallback.get((group, end), f"{day} 群聊日报已生成，图片暂时无法发送。")
+                await self.notify(group, text, translate=False)
+                await asyncio.to_thread(self.delivered, group, day)
+                return
             await asyncio.to_thread(self.delivered, group, day)
             if self.notify:
                 try:
@@ -291,6 +317,7 @@ class DailyReports:
     async def run(self):
         warmed = None
         cleaned = None
+        retry_after = {}
         while True:
             now = datetime.now(BEIJING)
             end = self.period_end(now)
@@ -306,11 +333,15 @@ class DailyReports:
                     await asyncio.to_thread(self.history.prune, end.timestamp(), active if generate else (), start.timestamp())
                     await asyncio.to_thread(self.expire_reports, (end - timedelta(days=7)).date().isoformat())
                     self.cache = {key: result for key, result in self.cache.items() if key[1] >= start.date()}
+                    self.fallback = {key: text for key, text in self.fallback.items() if key[1] >= end}
                     cleaned = retention_window
                 for group in active:
+                    if now >= end + timedelta(hours=1) or now < retry_after.get(group, end):
+                        continue
                     try:
                         await self.scheduled(group, start, end, generate=generate)
                     except Exception:
+                        retry_after[group] = min(next_end, now + timedelta(minutes=3 if generate else 30))
                         log.warning("Scheduled QQ daily report failed for %s", self.aliases.get(group, "configured group"), exc_info=True)
                 if now >= split and warmed != end:
                     warmed = end

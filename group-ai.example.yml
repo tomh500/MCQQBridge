@@ -1,7 +1,10 @@
 # Copy to a private group-ai.yml and restrict it to the Bot service user.
 enabled: false
-provider: openai-compatible
-base_url: https://example.com
+# openai = Responses, chat = Chat Completions, anthropic = Messages
+protocol: chat
+base_url: https://example.com/v1
+# prompt_cache_key: mcqq-v1  # optional for OpenAI
+# cache_control: true        # optional Anthropic ephemeral system prefix
 api_key: ""
 model: example-model
 temperature: 0.7

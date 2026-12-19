@@ -5,7 +5,8 @@ import time
 import re
 import hashlib
 import hmac
-import struct
+import base64
+from botpy.http import Route
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from collections import OrderedDict
@@ -192,19 +193,15 @@ class QQBot(botpy.Client):
         return await self.post_full(message.group_openid, content, msg_id=message.id)
 
     async def send_group_report_image(self, group, image, *, msg_id=None, sequence=1):
-        images = getattr(self, "waifu_images", None)
-        if images is None:
-            self.waifu_images = images = PortraitMaterials(
-                self.api, Path(self.settings["database"]).parent / "waifu-portraits")
-        filename = "mcqq-report-" + hashlib.sha256(image).hexdigest() + ".png"
-        width, height = struct.unpack(">II", image[16:24])
-        display_width = min(width, 640)
-        display_height = round(height * display_width / width)
+        # Generated charts are one-off files, not permanent Markdown assets.
+        route = Route("POST", "/v2/groups/{group_openid}/files", group_openid=group)
         async with asyncio.timeout(40):
-            url = await images.publish(image, filename, "image/png")
+            uploaded = await self.api._http.request(route, json={
+                "file_type": 1, "file_data": base64.b64encode(image).decode("ascii"), "srv_send_msg": False,
+            })
             kwargs = {"msg_id": msg_id, "msg_seq": sequence} if msg_id else {}
-            return await self.api.post_group_message(group_openid=group, msg_type=2,
-                markdown={"content": f"![群聊情报 #{display_width}px #{display_height}px]({url})"}, **kwargs)
+            return await self.api.post_group_message(group_openid=group, msg_type=7,
+                media={"file_info": uploaded["file_info"]}, **kwargs)
 
     async def manual_group_report(self, message, group, member, cutoff):
         try:
