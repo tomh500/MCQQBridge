@@ -5,7 +5,7 @@
 | 项目 | 当前版本 |
 | --- | --- |
 | 资源包文件及显示名 | `BedrockMaster.mcpack`，游戏内为 `BedrockMaster` |
-| 资源包版本 | `0.2.2` |
+| 资源包版本 | `0.2.3` |
 | 清单格式与最低引擎声明 | `format_version: 2`，`min_engine_version: [1, 21, 0]` |
 | 表单桥接组件 | SpigotMaster **0.4.9** 和 BungeeMaster **0.3.6** |
 | 已核对的代理组合 | Geyser-BungeeCord **2.12.1-b1281** 和 Floodgate **2.2.5-SNAPSHOT（b141-81b65cc）** |
