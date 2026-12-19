@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'top.luotiany1'
-version = '0.1.13'
+version = '0.1.14'
 
 def target = providers.gradleProperty('minecraftTarget').orElse('26.3').get()
 def targets = ['26.2': '26.2.0.93', '26.3': '26.3.0.101', '26.4': '26.4.0.34-beta']
