@@ -20,7 +20,19 @@ public final class GalItems implements Listener, TabExecutor {
     private boolean creativeSync;
     void setCreativeSync(boolean enabled) { this.creativeSync = enabled; }
     private final Map<String, ItemStack> items = new TreeMap<>();
-    private final Map<Plugin, Function<ItemStack, String>> readers = new LinkedHashMap<>();
+    private final List<Batch> readers = new ArrayList<>();
+
+    private static final class Batch {
+        final Plugin owner;
+        final Function<ItemStack, String> reader;
+        final Set<String> keys;
+
+        Batch(Plugin owner, Function<ItemStack, String> reader, Set<String> keys) {
+            this.owner = owner;
+            this.reader = reader;
+            this.keys = new HashSet<>(keys);
+        }
+    }
     private final Map<String, Plugin> owners = new HashMap<>();
 
     public void register(Plugin owner, Map<String, ItemStack> prototypes) {
@@ -49,27 +61,42 @@ public final class GalItems implements Listener, TabExecutor {
         Objects.requireNonNull(permitted);
         Objects.requireNonNull(modelId);
         String prefix = owner.getName().toLowerCase(Locale.ROOT) + ":";
+        Map<String, ItemStack> copies = new LinkedHashMap<>();
         for (Map.Entry<String, ItemStack> entry : prototypes.entrySet()) {
             String key = entry.getKey();
             if (!key.startsWith(prefix) || !GalPacket.validAction(key) || items.containsKey(key)
-                    || entry.getValue().getAmount() != 1
-                    || (modelId.apply(entry.getValue()) != null && !key.equals(modelId.apply(entry.getValue())))) {
+                    || entry.getValue().getAmount() != 1) {
                 throw new IllegalArgumentException("Invalid or duplicate item " + key);
             }
+            ItemStack copy = entry.getValue().clone();
+            String model = modelId.apply(copy);
+            if (model != null && !key.equals(model)) {
+                throw new IllegalArgumentException("Mismatched item model " + key);
+            }
+            copies.put(key, copy);
         }
-        prototypes.forEach((key, stack) -> {
-            items.put(key, stack.clone());
+        if (copies.isEmpty()) return;
+        readers.add(new Batch(owner, modelId, copies.keySet()));
+        copies.forEach((key, stack) -> {
+            items.put(key, stack);
             owners.put(key, owner);
             access.put(key, permitted);
             creativeAccess.put(key, creativePermitted);
         });
-        readers.put(owner, modelId);
+    }
+
+    String modelKey(ItemStack cursor) {
+        for (Batch batch : readers) {
+            String key = batch.reader.apply(cursor);
+            if (key != null && batch.keys.contains(key)) return key;
+        }
+        return null;
     }
 
     @EventHandler
     public void onDisable(PluginDisableEvent event) {
         Plugin owner = event.getPlugin();
-        readers.remove(owner);
+        readers.removeIf(batch -> batch.owner == owner);
         creativeAccess.keySet().removeIf(id -> owners.get(id) == owner);
         access.keySet().removeIf(id -> owners.get(id) == owner);
         items.keySet().removeIf(id -> owners.get(id) == owner);
@@ -81,26 +108,23 @@ public final class GalItems implements Listener, TabExecutor {
 
         ItemStack cursor = event.getCursor();
         if (cursor == null || !cursor.hasItemMeta()) return;
-        for (Map.Entry<Plugin, Function<ItemStack, String>> reader : readers.entrySet()) {
-            String key = reader.getValue().apply(cursor);
-            if (key == null || owners.get(key) != reader.getKey()) continue;
-            if (!(event.getWhoClicked() instanceof Player)
-                    || !creativeAccess.get(key).test((Player) event.getWhoClicked(), key)) {
-                event.setCancelled(true);
-                return;
-            }
-            if (!creativeSync) return;
-            ItemStack original = items.get(key);
-            int count = cursor.getAmount();
-            if (cursor.getType() != original.getType() || count < 1 || count > original.getMaxStackSize()) {
-                event.setCancelled(true);
-                return;
-            }
-            ItemStack canonical = original.clone();
-            canonical.setAmount(count);
-            event.setCursor(canonical);
+        String key = modelKey(cursor);
+        if (key == null) return;
+        if (!(event.getWhoClicked() instanceof Player)
+                || !creativeAccess.get(key).test((Player) event.getWhoClicked(), key)) {
+            event.setCancelled(true);
             return;
         }
+        if (!creativeSync) return;
+        ItemStack original = items.get(key);
+        int count = cursor.getAmount();
+        if (cursor.getType() != original.getType() || count < 1 || count > original.getMaxStackSize()) {
+            event.setCancelled(true);
+            return;
+        }
+        ItemStack canonical = original.clone();
+        canonical.setAmount(count);
+        event.setCursor(canonical);
     }
 
     @Override
