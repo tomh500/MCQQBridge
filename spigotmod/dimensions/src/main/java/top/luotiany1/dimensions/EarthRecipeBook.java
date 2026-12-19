@@ -26,7 +26,8 @@ final class EarthRecipeBook {
                             char symbol = x < 0 || y < 0 || x >= columns || y >= rows.length
                                     ? '.' : rows[y].charAt(mirror == 0 ? x : columns - x - 1);
                             String expected = symbol == '.' ? null : inputs.get(symbol - 'A');
-                            if (!java.util.Objects.equals(expected, slots[i])) {
+                            if (!java.util.Objects.equals(expected, slots[i])
+                                    && !("WOOL".equals(expected) && slots[i] != null && slots[i].endsWith("_WOOL"))) {
                                 correct = false;
                                 break;
                             }
@@ -169,7 +170,8 @@ final class EarthRecipeBook {
         add("legacy_canvas", 1, ".AB/AAA/BA.", "STRING", "STICK");
         add("legacy_parachute_white", 1, "AAA/B.B/.B.", "legacy_canvas", "STRING");
         add("legacy_steel_pole", 2, "A/A/A", STEEL);
-        add("legacy_flag_white", 1, "ABB/ABB/A..", "legacy_steel_pole", "legacy_canvas");
+        // The original unqualified flag stack is metadata 0. The white variant is 16.
+        add("legacy_flag_american", 1, "ABB/ABB/A..", "legacy_steel_pole", "legacy_canvas");
         for (String color : COLORS) {
             String variant = switch (color) {
                 case "magenta" -> "pink_meta_9";
@@ -206,6 +208,31 @@ final class EarthRecipeBook {
             add("legacy_dehydrated_" + name, 1, "", CAN, food, food);
         }
         add("legacy_meteor_throwable", 3, "", "core_meteoric_iron_raw");
+        planetComponents();
+    }
+
+    // Planets also registered these workbench recipes before players could leave Earth.
+    private void planetComponents() {
+        add("mars_carbon_fragments", 8, "", "COAL");
+        add("mars_carbon_fragments", 4, "", "CHARCOAL");
+        add("volatile_gas_duct", 6, "AAA/.../AAA", "legacy_ingot_copper");
+        add("legacy_slimeling_cargo", 1, "ABA/ACA/.D.", "LEATHER", "DIAMOND", "SLIME_BALL", "CHEST");
+        add("legacy_fluid_manip", 1, "ABA/CDC/ABA", METEOR, FAN, "SLIME_BALL", ADVANCED);
+        String tank = "legacy_oxygen_tank_heavy_empty", control = "legacy_fluid_manip";
+        add("gas_liquefier", 1, "ABC/DEC/FGH", tank, VENT, "legacy_oxygen_tank_medium_empty",
+                "air_duct", control, "oxygen_decompressor", BRONZE, "oxygen_compressor");
+        add("methane_synthesizer", 1, "ABA/CDC/EFG", tank, VENT, "air_duct", control,
+                "electric_furnace", BRONZE, "oxygen_compressor");
+        add("water_electrolyzer", 1, "ABA/CDC/EFE", tank, VENT, "air_duct", control, COPPER, BRONZE);
+        add("asteroids_grapple", 1, "..A/BA./BB.", "STRING", "IRON_INGOT");
+        add("legacy_beam_core", 1, "ABA/BCB/ABA", "REDSTONE", IRON, "GLASS_PANE");
+        add("legacy_thermal_cloth", 1, ".A./ABA/.A.", "WOOL", "REDSTONE");
+        add("legacy_thermal_helm", 1, "AAA/A.A", "legacy_thermal_cloth");
+        add("legacy_thermal_chestplate", 1, "A.A/AAA/AAA", "legacy_thermal_cloth");
+        add("legacy_thermal_leggings", 1, "AAA/A.A/A.A", "legacy_thermal_cloth");
+        add("legacy_thermal_boots", 1, "A.A/A.A", "legacy_thermal_cloth");
+        add("GREEN_DYE", 2, "", "YELLOW_DYE", "LAPIS_LAZULI");
+        add("SLIME_BALL", 1, "ABA/BCB/ABA", "GREEN_DYE", "SUGAR", "core_cheese_curd");
     }
 
     private void building(String block, String base, String stairs) {

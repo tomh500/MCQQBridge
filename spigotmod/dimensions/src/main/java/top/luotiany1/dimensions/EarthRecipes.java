@@ -85,7 +85,7 @@ final class EarthRecipes implements Listener {
         return new RecipeChoice.ExactChoice(stack(id, 1));
     }
 
-    private static String[] identify(DimensionPlugin plugin, ItemStack[] matrix, boolean anyWool) {
+    private static String[] identify(DimensionPlugin plugin, ItemStack[] matrix) {
         String[] ids = new String[matrix.length];
         for (int i = 0; i < matrix.length; i++) {
             ItemStack stack = matrix[i];
@@ -96,8 +96,7 @@ final class EarthRecipes implements Listener {
                 ids[i] = id;
             } else {
                 if (stack.hasItemMeta()) return null;
-                String type = stack.getType().name();
-                ids[i] = anyWool && type.endsWith("_WOOL") ? "WOOL" : type;
+                ids[i] = stack.getType().name();
             }
         }
         return ids;
@@ -113,7 +112,7 @@ final class EarthRecipes implements Listener {
 
     private static ItemStack process(DimensionPlugin plugin, ItemStack[] slots, boolean circuit) {
         if (slots.length != (circuit ? 5 : 9)) return null;
-        String[] ids = identify(plugin, slots, false);
+        String[] ids = identify(plugin, slots);
         Plan plan = ids == null ? null : EarthRecipeBook.machine(circuit, ids);
         return plan == null ? null : plugin.earthItem(plan.output(), plan.amount());
     }
@@ -134,7 +133,7 @@ final class EarthRecipes implements Listener {
     private Plan resolve(Recipe recipe, ItemStack[] matrix, org.bukkit.entity.HumanEntity player) {
         if (!DimensionPlugin.canPlay(player)) return null;
         Plan plan = recipe instanceof Keyed keyed ? registered.get(keyed.getKey()) : null;
-        String[] ids = identify(plugin, matrix, plan != null && plan.inputs().contains("WOOL"));
+        String[] ids = identify(plugin, matrix);
         if (ids == null) return null;
         if (plan != null) return plan.matches(ids) ? plan : null;
         return EarthRecipeBook.lookup(ids);

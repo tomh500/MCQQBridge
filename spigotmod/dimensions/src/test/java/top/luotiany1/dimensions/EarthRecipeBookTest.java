@@ -35,7 +35,8 @@ public final class EarthRecipeBookTest {
         Set<String> available = new HashSet<>(Set.of("legacy_ingot_copper", "legacy_ingot_tin",
                 "legacy_ingot_aluminum", "legacy_raw_silicon", "WOOL", "IRON_INGOT", "IRON_BLOCK",
                 "FURNACE", "LEVER", "STONE_BUTTON", "REDSTONE_TORCH", "DIAMOND", "REDSTONE",
-                "REPEATER", "ANVIL", "COAL", "FLINT_AND_STEEL", "CRAFTING_TABLE", "GLASS", "STONE"));
+                "REPEATER", "ANVIL", "COAL", "FLINT_AND_STEEL", "CRAFTING_TABLE", "GLASS", "STONE",
+                "STRING", "GLASS_PANE", "STICK", "LEATHER", "CHEST", "SLIME_BALL"));
         int previous;
         do {
             previous = available.size();
@@ -55,7 +56,11 @@ public final class EarthRecipeBookTest {
         } while (available.size() > previous);
         for (String id : List.of("flight_assembly_bench", "flight_platform_parts", "legacy_rocket_engine_tier1",
                 "legacy_rocket_nose_cone", "legacy_rocket_fins", "legacy_heavy_plating_tier1",
-                "liquid_processor", "legacy_liquid_canister_empty", "coal_generator", "electric_compressor")) {
+                "liquid_processor", "legacy_liquid_canister_empty", "coal_generator", "electric_compressor",
+                "asteroids_grapple", "legacy_thermal_helm", "legacy_thermal_chestplate", "legacy_thermal_leggings",
+                "legacy_thermal_boots", "legacy_beam_core", "legacy_slimeling_cargo", "legacy_flag_american",
+                "mars_carbon_fragments", "volatile_gas_duct", "legacy_standard_wrench", "legacy_heavy_duty_axe",
+                "legacy_heavy_duty_pickaxe", "legacy_heavy_duty_sword", "legacy_heavy_duty_shovel", "legacy_heavy_duty_hoe")) {
             check(available.contains(id), "unreachable from Earth ores: " + id);
         }
         for (String id : List.of("flight_assembly_bench", "flight_platform_parts", "liquid_processor",
@@ -102,6 +107,26 @@ public final class EarthRecipeBookTest {
         check(EarthRecipeBook.lookup(slabs).output().equals("tin_trim_slab"), "tagged stone slab");
         slabs[0] = "SMOOTH_STONE";
         check(EarthRecipeBook.lookup(slabs) == null, "mixed carrier and tagged block");
+        String[] cloth = {null, "BLUE_WOOL", null, "WHITE_WOOL", "REDSTONE", "LIME_WOOL", null, "RED_WOOL", null};
+        check(EarthRecipeBook.lookup(cloth).output().equals("legacy_thermal_cloth"), "mixed wool");
+        cloth[1] = "BLUE_CARPET";
+        check(EarthRecipeBook.lookup(cloth) == null, "carpet is not wool");
+        String[] hook = {"STRING", null, null, null, "STRING", "IRON_INGOT", null, "IRON_INGOT", "IRON_INGOT"};
+        check(EarthRecipeBook.lookup(hook).output().equals("asteroids_grapple"), "mirrored grapple");
+        for (String fuel : List.of("COAL", "CHARCOAL")) {
+            Plan carbon = EarthRecipeBook.lookup(new String[]{null, fuel, null, null});
+            check(carbon.output().equals("mars_carbon_fragments") && carbon.amount() == (fuel.equals("COAL") ? 8 : 4), fuel);
+        }
+        for (var plan : EarthRecipeBook.TABLE) {
+            if (!plan.output().startsWith("legacy_heavy_duty_")) continue;
+            String[] mirrored = layout(plan);
+            for (int i = 0; i < 9; i += 3) {
+                String left = mirrored[i];
+                mirrored[i] = mirrored[i + 2];
+                mirrored[i + 2] = left;
+            }
+            check(EarthRecipeBook.lookup(mirrored) == plan, plan);
+        }
         check(EarthRecipeBook.CIRCUITS.stream().map(Plan::amount).toList().equals(List.of(9, 3, 1)), "yield");
         System.out.println("Verified table=" + EarthRecipeBook.TABLE.size() + ", furnace=" + EarthRecipeBook.FURNACE.size()
                 + ", compressor=" + EarthRecipeBook.COMPRESSOR.size() + ", circuits=" + EarthRecipeBook.CIRCUITS.size());
