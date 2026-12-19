@@ -3,6 +3,7 @@ package top.luotiany1.dimensions;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import org.bukkit.Material;
 
 public final class EarthFluidsTest {
     public static void main(String[] args) {
@@ -16,7 +17,14 @@ public final class EarthFluidsTest {
             mb = EarthFluids.nextFill(mb);
             check(mb == extraction * 200);
         }
-        check(EarthFluids.nextFill(mb) == -1 && EarthFluids.nextFill(1) == -1 && EarthFluids.nextFill(-200) == -1);
+        check(EarthFluids.nextFill(mb) == -1 && EarthFluids.nextFill(1001) == -1 && EarthFluids.nextFill(-200) == -1);
+        for (int volume = 1; volume < EarthFluids.UNIT; volume++) {
+            check(EarthFluids.nextFill(volume) == Math.min(volume + 200, EarthFluids.UNIT));
+        }
+        for (var roof : List.of(Material.SAND, Material.RED_SAND, Material.GRAVEL))
+            check(!EarthFluids.allowsOilBelow(roof));
+        for (var roof : List.of(Material.AIR, Material.STONE, Material.WATER))
+            check(EarthFluids.allowsOilBelow(roof));
         int plains = 0, desert = 0;
         for (int i = -500; i < 500; i++) {
             var field = EarthFluids.field(12345, i, 8, 1.8, "plains");
@@ -72,7 +80,9 @@ public final class EarthFluidsTest {
         check(refinery.drainFuel(1000, false) == 1 && refinery.fuel == 0);
         refinery.oil = 23871;
         check(refinery.fillOil(1000, true) == 0 && refinery.oil == 23871);
-        check(refinery.fillOil(1000, false) == 129 && refinery.oil == 24000);
+        int accepted = refinery.fillOil(1000, false);
+        check(accepted == 129 && refinery.oil == 24000);
+        check(EarthFluids.nextFill(1000 - accepted) == 1000);
         check(refinery.fillOil(871, false) == 0 && refinery.oil == 24000);
         refinery.fuel = 1200;
         check(refinery.drainFuel(175, false) == 175 && refinery.fuel == 1025);

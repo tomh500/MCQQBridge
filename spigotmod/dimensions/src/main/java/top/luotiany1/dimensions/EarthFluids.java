@@ -103,9 +103,15 @@ final class EarthFluids implements Listener {
         for (var face : FACES) {
             if (!loaded(block, face)) continue;
             var adjacent = block.getRelative(face);
-            if (adjacent.isLiquid() || face != BlockFace.UP && adjacent.isEmpty()) return false;
+            if (face == BlockFace.UP) {
+                if (!allowsOilBelow(adjacent.getType())) return false;
+            } else if (adjacent.isLiquid() || adjacent.isEmpty()) return false;
         }
         return true;
+    }
+
+    static boolean allowsOilBelow(Material roof) {
+        return roof != Material.SAND && roof != Material.RED_SAND && roof != Material.GRAVEL;
     }
 
     private static boolean loaded(Block block, BlockFace face) {
@@ -311,7 +317,8 @@ final class EarthFluids implements Listener {
     }
 
     static int nextFill(int mb) {
-        return mb >= 0 && mb < UNIT && mb % 200 == 0 ? mb + 200 : -1;
+        // The refinery can return a canister with any remaining volume.
+        return mb >= 0 && mb < UNIT ? Math.min(UNIT, mb + 200) : -1;
     }
 
     private static int partial(DimensionPlugin plugin, ItemStack stack, boolean oil) {
