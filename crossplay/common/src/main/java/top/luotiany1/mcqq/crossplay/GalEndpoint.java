@@ -45,6 +45,7 @@ final class GalEndpoint<P> implements GalApi<P> {
         this.client = client;
         this.transport = transport;
         this.onHandlerError = onHandlerError;
+        if (client) GalRegistrySync.attach(this);
     }
 
     @Override
