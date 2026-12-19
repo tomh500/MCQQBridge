@@ -26,6 +26,7 @@ import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
+import top.luotiany1.mcqq.crossplay.GalCanvas;
 import top.luotiany1.mcqq.crossplay.GalMenu;
 import static top.luotiany1.dimensions.LunarMaterials.Part;
 
@@ -478,11 +479,6 @@ final class RocketPlatform implements Listener {
     }
 
     private static final int IGNITION = 400, ACCELERATION = 150, ORBIT_Y = 1200;
-    static final int ORBIT_LIMIT = 5 * 60 * 20;
-
-    static int orbitSeconds(int orbit) {
-        return Math.max(0, (ORBIT_LIMIT - orbit + 19) / 20);
-    }
 
     static double ascentSpeed(int tick) {
         return Math.min(tick / (double) ACCELERATION, 1.0) + 0.08;
@@ -537,6 +533,39 @@ final class RocketPlatform implements Listener {
         static final List<Target> ALL = List.of(values());
         static final List<GalMenu.Button> BUTTONS = ALL.stream().map(t -> t.button).toList();
         static final List<Material> ICONS = ALL.stream().map(t -> t.icon).toList();
+
+        // GuiCelestialSelection uses 200 ticks per radian for planets and 2 for satellites.
+        // Keep the original phases and relative radii, expanding the satellites for selection.
+        private GalCanvas.Node planet(double distance, double phase, double year, int size) {
+            int x = (int) Math.round(80 * distance * Math.sin(phase));
+            int y = (int) Math.round(-80 * distance * Math.cos(phase));
+            int color = this == MARS ? 0xAAAB4545 : 0x701AE699;
+            return new GalCanvas.Node(ordinal(), 0, x, y, size, (int) Math.round(Math.TAU * 200 * year), color);
+        }
+
+        private GalCanvas.Node satellite(int radius, int period, int size) {
+            return new GalCanvas.Node(ordinal(), 3, radius, 0, size,
+                    (int) Math.round(Math.TAU * 2 * period), 0x999ACDE4);
+        }
+
+        static final GalCanvas MAP = new GalCanvas(480, 260, 0xFF060F21, List.of(
+                new GalCanvas.Node(SUN.ordinal(), -1, 0, 0, 30, 0, 0),
+                MERCURY.planet(.5, 1.45, .24096386, 10),
+                VENUS.planet(.75, 2, .6152793, 14),
+                EARTH.planet(1, 0, 1, 18),
+                MARS.planet(1.25, .1667, 1.881161, 12),
+                ASTEROID.planet(1.375, java.util.concurrent.ThreadLocalRandom.current().nextDouble(Math.TAU), 45, 10),
+                JUPITER.planet(1.5, Math.PI, 11.861994, 22),
+                SATURN.planet(1.75, 5.45, 29.463308, 20),
+                URANUS.planet(2, 1.38, 84.06353, 16),
+                NEPTUNE.planet(2.25, 1, 164.84119, 16),
+                MOON.satellite(-32, 100, 13),
+                SPACE_STATION.satellite(22, 20, 10),
+                // Only artwork is present for these four moons in the 1.7 reference.
+                new GalCanvas.Node(IO.ordinal(), 6, -36, -14, 9, 0, 0),
+                new GalCanvas.Node(EUROPA.ordinal(), 6, -21, 10, 9, 0, 0),
+                new GalCanvas.Node(GANYMEDE.ordinal(), 6, 21, -10, 9, 0, 0),
+                new GalCanvas.Node(CALLISTO.ordinal(), 6, 36, 14, 9, 0, 0)));
     }
 
     // Keep the persistent pad entity as the sole owner of the rocket until landing succeeds.
@@ -547,7 +576,7 @@ final class RocketPlatform implements Listener {
         final org.bukkit.entity.ArmorStand seat;
         final ItemDisplay display;
         int ticks;
-        int orbit;
+        boolean inOrbit;
         Location drop;
         ItemDisplay crate;
         int delay;
@@ -581,10 +610,11 @@ final class RocketPlatform implements Listener {
                 descend();
                 return;
             }
-            if (!valid() || (orbit == 0 && ++ticks > 2600)) {
+            if (!valid() || (!inOrbit && ++ticks > 2600)) {
                 finish(false);
                 return;
             }
+            if (inOrbit) return;
             if (ticks <= IGNITION) {
                 if (ticks % 20 == 1) {
                     int seconds = (IGNITION - ticks + 20) / 20;
@@ -606,20 +636,12 @@ final class RocketPlatform implements Listener {
                 return;
             }
             var position = seat.getLocation();
-            if (position.getY() >= ORBIT_Y || orbit > 0) {
+            if (position.getY() >= ORBIT_Y) {
+                inOrbit = true;
                 seat.setGravity(false);
                 seat.setVelocity(new org.bukkit.util.Vector());
-                if (++orbit >= ORBIT_LIMIT) {
-                    finish(false);
-                    return;
-                }
-                if (orbit % 20 == 1) {
-                    int seconds = orbitSeconds(orbit);
-                    status("已入轨 100% · 高度 " + position.getBlockY() + " m · "
-                            + (seconds <= 30 ? "即将超时！剩余 " : "选择目的地 ") + seconds + " 秒");
-                    if (seconds == 30) pilot.sendMessage("星图选择还剩 30 秒，超时后火箭和货物将保留在平台。");
-                }
-                if (orbit == 1) starMap("地球轨道 · 一级火箭");
+                status("已入轨 100% · 高度 " + position.getBlockY() + " m · 请选择目的地");
+                starMap("地球轨道 · 一级火箭");
                 return;
             }
             int ascent = ticks - IGNITION;
@@ -640,13 +662,18 @@ final class RocketPlatform implements Listener {
         }
 
         private void starMap(String detail) {
-            plugin.openActions(pilot, "星空图 · 太阳系", detail + " · 轨道停留上限 5 分钟",
-                    Target.BUTTONS, Target.ICONS, this::choose, true);
+            plugin.openActions(pilot, new GalMenu("星空图 · 太阳系", detail, Target.BUTTONS, Target.MAP),
+                    Target.ICONS, this::choose, true);
         }
 
         private void choose(int choice) {
-            if (flights.get(pilot.getUniqueId()) != this || orbit <= 0 || orbit >= ORBIT_LIMIT || drop != null
-                    || !valid() || choice < 0 || choice >= Target.ALL.size()) return;
+            if (flights.get(pilot.getUniqueId()) != this || !inOrbit || drop != null || !valid()) return;
+            if (choice == GalMenu.CLOSED || choice == GalMenu.UNAVAILABLE) {
+                finish(false);
+                pilot.sendMessage("星图已关闭，火箭和货物已保留在发射平台。");
+                return;
+            }
+            if (choice < 0 || choice >= Target.ALL.size()) return;
             Target target = Target.ALL.get(choice);
             switch (target) {
                 case MOON -> { finish(true); return; }
@@ -724,7 +751,7 @@ final class RocketPlatform implements Listener {
             if (!flights.remove(pilot.getUniqueId(), this)) return;
             cancel();
             if (crate != null) crate.remove();
-            boolean land = moon && orbit > 0 && valid();
+            boolean land = moon && inOrbit && valid();
             seat.eject();
             seat.remove();
             if (land && plugin.landOnMoon(pilot, pad)) {
@@ -744,9 +771,7 @@ final class RocketPlatform implements Listener {
                 pilot.sendMessage("补给箱未能降落，火箭和货物已保留在平台。");
                 return;
             }
-            if (orbit >= ORBIT_LIMIT) pilot.sendMessage("星图选择超时，火箭和货物已保留在发射平台。");
-            status(orbit >= ORBIT_LIMIT ? "飞行中止 · 轨道停留超时"
-                    : ticks <= IGNITION ? "点火中止" : "飞行中止");
+            status(ticks <= IGNITION ? "点火中止" : "飞行中止");
             if (!pilot.isDead() && pilot.getWorld().equals(pad.getWorld())) {
                 pilot.setFallDistance(0);
                 if (!pilot.teleport(pad)) pilot.addPotionEffect(new org.bukkit.potion.PotionEffect(

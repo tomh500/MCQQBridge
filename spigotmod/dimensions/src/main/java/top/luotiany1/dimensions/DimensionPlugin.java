@@ -541,24 +541,30 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
 
     void openActions(Player player, String title, String description, List<GalMenu.Button> buttons,
                      List<Material> icons, IntConsumer action, boolean useGal) {
+        openActions(player, new GalMenu(title, description, buttons), icons, action, useGal);
+    }
+
+    void openActions(Player player, GalMenu menu, List<Material> icons, IntConsumer action, boolean useGal) {
         UUID world = player.getWorld().getUID();
         IntConsumer choose = index -> {
+            boolean closed = menu.canvas != null && (index == GalMenu.CLOSED || index == GalMenu.UNAVAILABLE);
             if (isEnabled() && player.isOnline() && DimensionPlugin.canPlay(player)
-                    && player.getWorld().getUID().equals(world) && index >= 0 && index < buttons.size()) {
+                    && player.getWorld().getUID().equals(world)
+                    && (closed || (index >= 0 && index < menu.buttons.size()))) {
                 action.accept(index);
             }
         };
         Runnable vanilla = () -> {
             if (isEnabled() && player.isOnline() && DimensionPlugin.canPlay(player)
                     && player.getWorld().getUID().equals(world)) {
-                player.openInventory(new ActionMenu(title, description, buttons, icons, choose).getInventory());
+                player.openInventory(new ActionMenu(menu, icons, choose).getInventory());
             }
         };
         if (!useGal) {
             vanilla.run();
             return;
         }
-        master.sdk().menu(player, new GalMenu(title, description, buttons), choose, vanilla);
+        master.sdk().menu(player, menu, choose, vanilla);
     }
 
     private void perform(Player player, int index) {
@@ -851,10 +857,19 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         menu.used = true;
         Bukkit.getScheduler().runTask(this, () -> {
             if (player.getOpenInventory().getTopInventory().getHolder() == menu) {
+                menu.notifyClose = false;
                 player.closeInventory();
                 menu.choose.accept(slot);
             }
         });
+    }
+
+    @EventHandler
+    public void onActionClose(org.bukkit.event.inventory.InventoryCloseEvent event) {
+        if (event.getInventory().getHolder() instanceof ActionMenu menu && menu.notifyClose && isEnabled()) {
+            menu.notifyClose = false;
+            Bukkit.getScheduler().runTask(this, () -> menu.choose.accept(GalMenu.CLOSED));
+        }
     }
 
     @EventHandler
@@ -905,17 +920,18 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         private final IntConsumer choose;
         private final int options;
         private boolean used;
+        private boolean notifyClose;
 
-        private ActionMenu(String title, String description, List<GalMenu.Button> buttons,
-                           List<Material> icons, IntConsumer choose) {
+        private ActionMenu(GalMenu menu, List<Material> icons, IntConsumer choose) {
             this.choose = choose;
-            this.options = buttons.size();
-            inventory = Bukkit.createInventory(this, ((options + 8) / 9) * 9, title);
+            this.notifyClose = menu.canvas != null;
+            this.options = menu.buttons.size();
+            inventory = Bukkit.createInventory(this, ((options + 8) / 9) * 9, menu.title);
             for (int slot = 0; slot < options; slot++) {
                 var item = new ItemStack(icons.get(slot));
                 var meta = item.getItemMeta();
-                meta.setDisplayName(buttons.get(slot).label);
-                if (!description.isEmpty()) meta.setLore(description.lines().toList());
+                meta.setDisplayName(menu.buttons.get(slot).label);
+                if (!menu.content.isEmpty()) meta.setLore(menu.content.lines().toList());
                 item.setItemMeta(meta);
                 inventory.setItem(slot, item);
             }

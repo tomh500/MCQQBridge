@@ -1,6 +1,7 @@
 package top.luotiany1.dimensions;
 
 import java.lang.reflect.Proxy;
+import top.luotiany1.mcqq.crossplay.GalCanvas;
 import org.bukkit.Material;
 import org.bukkit.block.data.Bisected.Half;
 import org.bukkit.block.data.type.TrapDoor;
@@ -10,7 +11,33 @@ public final class RocketPlatformTest {
         var targets = RocketPlatform.Target.ALL;
         check(targets.size() == 16);
         check(targets.get(0) == RocketPlatform.Target.MOON && targets.get(1) == RocketPlatform.Target.EARTH);
-        var menu = new top.luotiany1.mcqq.crossplay.GalMenu("星空图", "", RocketPlatform.Target.BUTTONS);
+        var menu = new top.luotiany1.mcqq.crossplay.GalMenu("星空图", "", RocketPlatform.Target.BUTTONS,
+                RocketPlatform.Target.MAP);
+        var view = new GalCanvas.View(menu.canvas);
+        var icons = new java.util.HashSet<Integer>();
+        var rows = new java.util.HashMap<Integer, Integer>();
+        var painter = new GalCanvas.Painter() {
+            public void fill(int x, int y, int width, int height, int argb) {}
+            public void label(int button, int x, int y) {
+                if (button >= 0 && x < 100) rows.put(button, y + 4);
+            }
+            public void icon(int button, int x, int y, int size) {
+                check(x >= 100 && y >= 22 && x + size <= 800 && y + size <= 450);
+                icons.add(button);
+            }
+        };
+        view.render(800, 450, 0, 0, painter);
+        check(icons.size() == 16 && rows.size() == 16);
+        for (int i = 0; i < 16; i++) {
+            view.press(50, rows.get(i));
+            check(view.release(50, rows.get(i)) == -1);
+            view.press(750, 10);
+            check(view.release(750, 10) == i);
+        }
+        view.scroll(450, 240, 2);
+        view.press(450, 240);
+        view.drag(510, 260);
+        check(view.release(510, 260) == -1);
         check(menu.buttons.stream().map(button -> button.texture).distinct().count() == targets.size());
         check(menu.buttons.get(2).texture.endsWith("/starmap/space_station.png"));
         for (int i = 0; i < targets.size(); i++) {
@@ -23,12 +50,6 @@ public final class RocketPlatformTest {
         check(RocketPlatform.ascentPercent(64, 1199.99) == 99);
         check(RocketPlatform.ascentPercent(64, 1200) == 100);
         check(RocketPlatform.ascentSeconds(180, 1200) == 0);
-        check(RocketPlatform.ORBIT_LIMIT == 6000);
-        check(RocketPlatform.orbitSeconds(1) == 300);
-        check(RocketPlatform.orbitSeconds(5399) == 31);
-        check(RocketPlatform.orbitSeconds(5400) == 30);
-        check(RocketPlatform.orbitSeconds(5999) == 1);
-        check(RocketPlatform.orbitSeconds(6000) == 0);
         for (int start : new int[]{-64, 64, 319}) {
             double y = start + RocketPlatform.ROCKET_BASE;
             int duration = 0;
