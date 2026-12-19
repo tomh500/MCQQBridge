@@ -71,6 +71,18 @@ public final class CatalogPagesTest {
         String namespace = "shenggaladimensions";
         var creative = CreativeOrder.select(namespace, templates);
         var catalog = CreativeOrder.catalog(registry, templates, creative);
+        var rows = CompatibilityItems.loadCatalog(CatalogPagesTest.class.getResourceAsStream("/compatibility-items.csv"));
+        CompatibilityItems.removeDuplicateBases(namespace, catalog.entries(), creative.keySet(), rows);
+        assert catalog.entries().containsKey(namespace + ":legacy_heavy_plating_tier1");
+        assert !catalog.entries().containsKey(namespace + ":core_heavy_plating_tier1");
+        assert catalog.entries().containsKey(namespace + ":core_oil_extractor");
+        assert catalog.entries().keySet().containsAll(creative.keySet());
+        EarthCatalogRecipes.encode(namespace, id -> {
+            if (!Character.isUpperCase(id.charAt(0))) {
+                assert catalog.entries().containsKey(namespace + ":" + id) : id;
+            }
+            return Map.of("id", namespace + ":" + id, "count", 1);
+        });
         var items = catalog.entries().entrySet().stream().map(e ->
                 LunarMaterials.catalogEntry(e.getKey(), e.getValue(), creative.containsKey(e.getKey()))).toList();
         var pages = LunarMaterials.pages(namespace, items, catalog.blockCount(), List.of());
@@ -87,7 +99,8 @@ public final class CatalogPagesTest {
                 if (!item.has("creative") || item.get("creative").getAsBoolean()) shown.add(id);
             }
         }
-        assert seen.equals(templates.keySet()) && shown.equals(List.copyOf(creative.keySet()));
+        assert seen.equals(catalog.entries().keySet()) && shown.equals(List.copyOf(creative.keySet()));
+        assert templates.size() - seen.size() == 24 : templates.size() - seen.size();
         System.out.println("Searchable " + items.size() + ", blocks " + catalog.blockCount()
                 + ", creative " + shown.size() + ", item-only pages " + pages.size());
     }

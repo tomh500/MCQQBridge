@@ -184,6 +184,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
                 }
             }
             var searchable = CreativeOrder.catalog(manifest, templates, priority);
+            compatibilityItems.removeDuplicateBases(catalogKey.getNamespace(), searchable.entries(), priority.keySet());
             var pages = materials.catalogPages(searchable, priority.keySet());
             master.sdk().content().onReadyPages(pages, catalog, materials.catalog(true, templates),
                     player -> isEnabled() && player.isOnline() && DimensionPlugin.canPlay(player));

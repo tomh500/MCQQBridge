@@ -30,7 +30,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * keeps its vanilla carrier appearance.</p>
  */
 final class CompatibilityItems {
-    private record Entry(String type, String id, String component, String sourceSymbol,
+    record Entry(String type, String id, String component, String sourceSymbol,
                          String objectId, Material carrier, String displayName,
                          String legacyAlias, String metadata) {}
 
@@ -48,7 +48,7 @@ final class CompatibilityItems {
     CompatibilityItems(JavaPlugin plugin, boolean packEnabled) {
         this.plugin = java.util.Objects.requireNonNull(plugin, "plugin");
         this.packEnabled = packEnabled;
-        List<Entry> entries = loadCatalog(plugin);
+        List<Entry> entries = loadCatalog(plugin.getResource("compatibility-items.csv"));
         Map<String, Entry> byId = new LinkedHashMap<>();
         Map<String, Entry> byLegacyAlias = new LinkedHashMap<>();
         Set<String> baseIds = new LinkedHashSet<>();
@@ -185,8 +185,32 @@ final class CompatibilityItems {
         return ids;
     }
 
-    private static List<Entry> loadCatalog(JavaPlugin plugin) {
-        InputStream stream = plugin.getResource("compatibility-items.csv");
+    void removeDuplicateBases(String namespace, Map<String, ?> searchable, Set<String> creative) {
+        removeDuplicateBases(namespace, searchable, creative, entriesById.values());
+    }
+
+    // Preserve registry IDs and old stacks. Only hide a redundant search result
+    // when a unique, metadata-zero creative variant represents the same source item.
+    static void removeDuplicateBases(String namespace, Map<String, ?> searchable, Set<String> creative,
+                                     java.util.Collection<Entry> entries) {
+        var groups = entries.stream().collect(java.util.stream.Collectors.groupingBy(Entry::objectId));
+        for (var group : groups.values()) {
+            if (group.size() != 2) continue;
+            var base = group.get(0).type().equals("BASE") ? group.get(0) : group.get(1);
+            var alias = base == group.get(0) ? group.get(1) : group.get(0);
+            if (!base.type().equals("BASE") || !alias.type().equals("ALIAS")
+                    || !alias.metadata().equals("0") || base.carrier() != alias.carrier()
+                    || !base.sourceSymbol().equals(alias.sourceSymbol())
+                    || !base.displayName().equals(alias.displayName())) continue;
+            String original = namespace + ":" + base.id();
+            String variant = namespace + ":" + alias.id();
+            if (!creative.contains(original) && creative.contains(variant) && searchable.containsKey(variant)) {
+                searchable.remove(original);
+            }
+        }
+    }
+
+    static List<Entry> loadCatalog(InputStream stream) {
         if (stream == null) {
             throw new IllegalStateException("Missing packaged compatibility-items.csv");
         }
