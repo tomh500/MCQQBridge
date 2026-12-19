@@ -305,6 +305,20 @@ public final class ChatImageCore {
     public boolean releaseViewer() { if(viewer==null)return false; viewer.release(); return true; }
     public boolean dismissViewer() { if(viewer==null)return false; viewer=null; enlarged=null; return true; }
     public void closeViewer() { enlarged=null; viewer=null; hits.clear(); }
+    private java.lang.reflect.Method graphicsMouseX, graphicsMouseY;
+    public void renderViewer(GuiGraphicsExtractor graphics) {
+        if(enlarged==null)return;
+        try {
+            if(graphicsMouseX==null) {
+                graphicsMouseX=GuiGraphicsExtractor.class.getMethod("mouseX");
+                graphicsMouseY=GuiGraphicsExtractor.class.getMethod("mouseY");
+            }
+            renderViewer(graphics,(int)graphicsMouseX.invoke(graphics),(int)graphicsMouseY.invoke(graphics));
+        } catch(ReflectiveOperationException error) {
+            closeViewer();
+            System.err.println("[MCQQ Images] Cannot read viewer cursor: "+error);
+        }
+    }
     public void renderViewer(GuiGraphicsExtractor graphics,int mouseX,int mouseY) {
         if(enlarged==null)return;
         Preview image=previews.get(enlarged.toString());

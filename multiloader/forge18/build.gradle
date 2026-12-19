@@ -8,7 +8,7 @@ buildscript {
 apply plugin: 'net.minecraftforge.gradle.forge'
 
 group = 'top.luotiany1'
-version = '1.2.2'
+version = '1.2.3'
 def game = project.hasProperty('minecraftTarget') ? project.property('minecraftTarget') : '1.8.9'
 def targets = [
     '1.8':   [forge: '1.8-11.14.4.1577',          mappings: 'stable_18'],
@@ -57,7 +57,7 @@ task generateLegacy18 {
         legacy112.listFiles().findAll { it.name.endsWith('.java') }.each { source ->
             String body = source.getText('UTF-8').replace('\r\n', '\n').replace('images.forge112', "images.forge${suffix}")
             if (source.name == 'McqqImagesForge.java') {
-                body = body.replace('version = "1.0.0"', "version = \"$project.version\"")
+                body = body.replaceAll(/version = "[^"]+"/, "version = \"$project.version\"")
                            .replace('"[1.8],[1.8.8],[1.8.9],[1.12.2]"', '"[' + game + ']"')
                 def start = body.indexOf('        try {')
                 def end = body.indexOf('    public static void initialize', start)

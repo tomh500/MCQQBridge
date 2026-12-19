@@ -115,7 +115,7 @@ def main():
     for probe in ['DecoderProbe','UniversalProbe','ViewerProbe']:
         subprocess.run([executable('java'),'-Djava.awt.headless=true','-cp',os.pathsep.join(map(str,[classes,tests,loader])),'top.luotiany1.mcqq.images.'+probe],check=True)
     (ROOT/'build/compatibility-report.json').write_text(json.dumps({'versions':report,'status':'API declarations and core tests verified; in-game visual acceptance required'},indent=2)+'\n')
-    output=ROOT/'build/libs/mcqq-images-1.2.2-universal.jar';output.parent.mkdir(exist_ok=True)
+    output=ROOT/'build/libs/mcqq-images-1.2.3-universal.jar';output.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(output,'w',zipfile.ZIP_DEFLATED) as jar:
         for folder in [classes,ROOT/'src/main/resources',ROOT/'build/resources']:
             for path in sorted(folder.rglob('*')):

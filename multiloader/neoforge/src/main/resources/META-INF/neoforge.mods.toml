@@ -3,7 +3,7 @@ loaderVersion="[1,)"
 license="MIT"
 [[mods]]
 modId="mcqq_images"
-version="1.2.2"
+version="1.2.3"
 displayName="MC QQ Images"
 description="Inline QQ chat images"
 [[mixins]]

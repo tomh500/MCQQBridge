@@ -9,10 +9,10 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.2.2"
+VERSION = "1.2.3"
 MODERN_TARGETS = ("26.2", "26.3", "26.4")
 NESTED_FORGE_PATH = "META-INF/jarjar/mcqq-images-forge-26x.jar"
-FORGE1214_ADAPTER = ROOT / "multiloader/forge1214/build/libs/mcqq-images-forge1214-1.2.2+1.21.4-srg.jar"
+FORGE1214_ADAPTER = ROOT / f"multiloader/forge1214/build/libs/mcqq-images-forge1214-{VERSION}+1.21.4-srg.jar"
 
 
 def jar_entries(path):
@@ -116,13 +116,13 @@ def main():
     multiloader = ROOT / "multiloader"
     modern = {
         loader: checked_modern_pair(
-            [multiloader / loader / "build/libs" / f"mcqq-images-{loader}-1.2.2+{version}.jar"
+            [multiloader / loader / "build/libs" / f"mcqq-images-{loader}-{VERSION}+{version}.jar"
              for version in MODERN_TARGETS],
             loader,
         )
         for loader in ("forge", "neoforge")
     }
-    legacy = jar_entries(multiloader / "forge112/build/libs/mcqq-images-forge112-1.2.2.jar")
+    legacy = jar_entries(multiloader / "forge112/build/libs" / f"mcqq-images-forge112-{VERSION}.jar")
     for game in ("1.8", "1.8.8", "1.8.9"):
         adapter = jar_entries(multiloader / f"forge18/build/embedded/{game}/libs" /
                               f"mcqq-images-forge-{game}-adapter-{VERSION}.jar")
