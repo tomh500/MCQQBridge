@@ -129,14 +129,16 @@ def load_upstream(source):
         return content
 
     from PIL import Image
-    from render_inventory import render
+    from render_inventory import block_mesh, render
     art.update({key: checked(entry) for key, entry in manifest["assets"].items()})
     for model in manifest["inventory_models"].values():
         icon = render(model, checked)
+        elements, atlas = block_mesh(model, checked)
         for item_id in model["ids"]:
             if item_id in art:
                 raise ValueError(f"Duplicate texture {item_id}")
             art[item_id] = icon
+            art[item_id + "_mesh"] = (elements, atlas)
     for key, strip in manifest["fluid_strips"].items():
         with Image.open(BytesIO(checked(strip))) as image:
             frame = BytesIO()
@@ -303,9 +305,34 @@ def add_mapping(bedrock, mappings, atlas, item_id, display_name, carrier, textur
     })
 
 
+def add_native_blockstates(java, registry=None):
+    blocks = set(compatibility_blocks()) - {"earth_copper_ore"}
+    blocks.update({"lunar_breccia", "lunar_copper_ore", "lunar_tin_ore",
+                   "lunar_crystal_ore", "survey_lamp", "pressure_hatch_controller"})
+    if registry:
+        with registry.open(encoding="utf-8-sig", newline="") as handle:
+            exported = {row[1].split(":", 1)[1] for row in csv.reader(handle, delimiter="\t")
+                        if row and row[0] == "BLOCK" and row[1].startswith(NAMESPACE + ":")}
+        if exported != blocks:
+            raise ValueError(f"Registry mismatch: pack only {blocks-exported}, server only {exported-blocks}")
+    for name in sorted(blocks):
+        item = json.loads(java[f"assets/{NAMESPACE}/items/{name}.json"])["model"]
+        model = item["model"]
+        if model.startswith(f"{NAMESPACE}:item/"):
+            model = f"{NAMESPACE}:block/{name}"
+        namespace, path = model.split(":", 1)
+        if item["type"] != "minecraft:model" or not (
+                namespace == "minecraft" or
+                namespace == NAMESPACE and f"assets/{namespace}/models/{path}.json" in java):
+            raise ValueError(f"Invalid block model for {name}: {model}")
+        java[f"assets/{NAMESPACE}/blockstates/{name}.json"] = json_bytes({
+            "variants": {"": {"model": model}}})
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--legacy-source", type=Path, help="Local pinned Galacticraft Legacy checkout")
+    parser.add_argument("--registry", type=Path, help="Check native block IDs against SpigotMaster registry.tsv")
     parser.add_argument("--output", type=Path, default=DIST, help="Destination for the generated pack files")
     parser.add_argument("--local-reference-jar", type=Path, help="Local-only 1.7 reference art, never distribute")
     args = parser.parse_args()
@@ -455,6 +482,11 @@ def main():
             continue
         texture = upstream.get(item_id)
         if item_id in {"beam_intake", "beam_relay", "relay_platform", "relay_platform_cell", "extractor_dock"} and texture:
+            elements, atlas_png = upstream[item_id + "_mesh"]
+            surface = f"{NAMESPACE}:block/{item_id}"
+            java[f"assets/{NAMESPACE}/textures/block/{item_id}.png"] = atlas_png
+            java[f"assets/{NAMESPACE}/models/block/{item_id}.json"] = json_bytes({
+                "textures": {"surface": surface, "particle": surface}, "elements": elements})
             model = f"{NAMESPACE}:item/{item_id}"
             java[f"assets/{NAMESPACE}/textures/item/{item_id}.png"] = texture
             java[f"assets/{NAMESPACE}/models/item/{item_id}.json"] = json_bytes({
@@ -503,6 +535,7 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     from building_shapes import add_building_shapes
     add_building_shapes(java, NAMESPACE)
+    add_native_blockstates(java, args.registry)
     java_path = args.output / "shenggala-lunar-java.zip"
     write_pack(java_path, java)
     sha1 = hashlib.sha1(java_path.read_bytes(), usedforsecurity=False).hexdigest()

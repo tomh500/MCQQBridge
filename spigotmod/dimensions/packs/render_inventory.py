@@ -2,7 +2,7 @@
 from io import BytesIO
 
 
-def render(entry, checked):
+def mesh(entry, checked):
     import numpy as np
     from PIL import Image
 
@@ -26,6 +26,14 @@ def render(entry, checked):
             for i in range(1, len(face) - 1):
                 triangles.append((material, (face[0], face[i], face[i + 1])))
 
+    return textures, np.array(vertices), np.array(uv), triangles
+
+
+def render(entry, checked):
+    import numpy as np
+    from PIL import Image
+
+    textures, vertices, uv, triangles = mesh(entry, checked)
     # Orthographic camera. Project into a supersampled depth buffer.
     size = 256
     camera = np.array([0.52, 0.29, 1.])
@@ -74,3 +82,53 @@ def render(entry, checked):
     output = BytesIO()
     Image.fromarray(pixels).resize((64, 64), Image.Resampling.LANCZOS).save(output, "PNG")
     return output.getvalue()
+
+
+def block_mesh(entry, checked):
+    """Sample the textured OBJ surface into a 16-cell grid and merge matching runs."""
+    import numpy as np
+    from PIL import Image
+
+    textures, vertices, uv, triangles = mesh(entry, checked)
+    vertices -= vertices.min(0)
+    vertices *= 15.999 / vertices.max()
+    vertices[:, [0, 2]] += (16 - vertices.max(0)[[0, 2]]) / 2
+    cells = {}
+    for material, face in triangles:
+        vi, ti = zip(*face)
+        points = vertices[list(vi)]
+        steps = max(1, int(np.ceil(np.ptp(points, axis=0).max() * 3)))
+        u, v = np.tril_indices(steps + 1)
+        weights = np.stack((steps-u, u-v, v), axis=1) / steps
+        coords = weights @ uv[list(ti)]
+        tex = textures[material]
+        h, w = tex.shape[:2]
+        pixels = tex[((1-coords[:, 1]) * h).astype(int) % h, (coords[:, 0] * w).astype(int) % w]
+        for point, color in zip((weights @ points).astype(int), pixels):
+            if color[3]:
+                cells[tuple(map(int, point))] = bytes(color)
+    if not cells:
+        raise ValueError("Empty block mesh")
+    palette = {color: i for i, color in enumerate(sorted(set(cells.values())))}
+    side = max(16, 1 << (((len(palette) - 1).bit_length() + 1) // 2))
+    atlas = Image.new("RGBA", (side, side))
+    elements = []
+    for color, index in palette.items():
+        atlas.putpixel((index % side, index // side), tuple(color))
+    for start in sorted(cells):
+        if start not in cells:
+            continue
+        color = cells.pop(start)
+        end = [n+1 for n in start]
+        while cells.get((end[0], start[1], start[2])) == color:
+            del cells[end[0], start[1], start[2]]
+            end[0] += 1
+        index = palette[color]
+        x, y = index % side, index // side
+        region = [16*t/side for t in (x, y, x+1, y+1)]
+        elements.append({"from": start, "to": end, "faces": {
+            face: {"uv": region, "texture": "#surface"}
+            for face in ("north", "south", "east", "west", "up", "down")}})
+    out = BytesIO()
+    atlas.save(out, "PNG")
+    return elements, out.getvalue()
