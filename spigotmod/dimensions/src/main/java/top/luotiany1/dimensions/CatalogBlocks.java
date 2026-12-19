@@ -404,10 +404,8 @@ final class CatalogBlocks implements Listener {
     private ItemStack taggedItem(LunarBlockCatalog.Entry entry, ItemStack item) {
         var meta = item.getItemMeta();
         meta.setDisplayName(entry.displayName());
-        if (entry.source().metadata() >= 0) {
+        if (entry.source().metadata() >= 0 || !entry.decorativePlacement()) {
             meta.setLore(java.util.List.of(entry.scope()));
-        } else if (!entry.decorativePlacement()) {
-            meta.setLore(java.util.List.of("兼容方块 · 基础放置与回收", entry.scope()));
         }
         if (packEnabled) meta.setItemModel(new NamespacedKey(plugin, entry.id()));
         meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, entry.id());

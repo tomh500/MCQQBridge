@@ -183,10 +183,12 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
                     getLogger().warning("Cannot export catalog: " + ex.getMessage());
                 }
             }
-            var pages = materials.catalogPages(priority, CreativeOrder.BLOCKS.size());
+            var searchable = CreativeOrder.catalog(manifest, templates, priority);
+            var pages = materials.catalogPages(searchable, priority.keySet());
             master.sdk().content().onReadyPages(pages, catalog, materials.catalog(true, templates),
                     player -> isEnabled() && player.isOnline() && DimensionPlugin.canPlay(player));
-            getLogger().info("Lunar client catalog: " + priority.size() + " entries, " + pages.size()
+            getLogger().info("Lunar client catalog: " + searchable.entries().size() + " entries, "
+                    + priority.size() + " creative, " + pages.size()
                     + " pages, " + materials.publishedRecipes() + " recipes, legacy bytes=" + catalog.length);
         }
         master.programs().register(this, LunarLifeSupport.TELEMETRY, player -> DimensionPlugin.canPlay(player));
@@ -741,7 +743,16 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
+        compatibilityItems.refreshNames(event.getPlayer().getInventory());
         checkWorld(event.getPlayer());
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onStorageOpen(org.bukkit.event.inventory.InventoryOpenEvent event) {
+        var inventory = event.getInventory();
+        if (inventory.getLocation() != null || inventory.getType() == org.bukkit.event.inventory.InventoryType.ENDER_CHEST) {
+            compatibilityItems.refreshNames(inventory);
+        }
     }
 
     @EventHandler

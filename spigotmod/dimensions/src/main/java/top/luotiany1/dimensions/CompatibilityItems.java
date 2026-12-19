@@ -82,6 +82,23 @@ final class CompatibilityItems {
         if (plugin.getConfig().getBoolean("testing.export-catalog", false)) verifyAttributes();
     }
 
+    void refreshNames(org.bukkit.inventory.Inventory inventory) {
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            var stack = inventory.getItem(slot);
+            if (stack == null || !stack.hasItemMeta()) continue;
+            var meta = stack.getItemMeta();
+            if (!meta.hasDisplayName()) continue;
+            String id = meta.getPersistentDataContainer().get(idKey, PersistentDataType.STRING);
+            if (id == null) continue;
+            var entry = entriesById.get(id);
+            if (entry != null && meta.getDisplayName().equals("兼容物品 · " + entry.displayName())) {
+                meta.setDisplayName(entry.displayName());
+                stack.setItemMeta(meta);
+                inventory.setItem(slot, stack);
+            }
+        }
+    }
+
     private void verifyAttributes() {
         int foods = 0;
         int tools = 0;

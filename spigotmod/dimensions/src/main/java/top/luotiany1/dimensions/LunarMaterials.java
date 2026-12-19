@@ -480,12 +480,23 @@ final class LunarMaterials implements Listener {
 
     int publishedRecipes() { return publishedRecipes; }
 
-    List<byte[]> catalogPages(Map<String, ItemStack> templates, int blocks) {
-        var ordered = templates.values().stream().map(this::describe).toList();
+    List<byte[]> catalogPages(CreativeOrder.Catalog<ItemStack> catalog, java.util.Set<String> creative) {
+        var ordered = catalog.entries().entrySet().stream().map(entry ->
+                catalogEntry(entry.getKey(), describe(entry.getValue()), creative.contains(entry.getKey()))).toList();
         var recipes = new java.util.ArrayList<Object>(catalogRecipes(false));
         recipes.addAll(EarthCatalogRecipes.build(plugin, this::describe));
         publishedRecipes = recipes.size();
-        return pages(itemKey.getNamespace(), ordered, blocks, recipes);
+        return pages(itemKey.getNamespace(), ordered, catalog.blockCount(), recipes);
+    }
+
+    static Map<String, Object> catalogEntry(String key, Map<String, Object> data, boolean creative) {
+        if (!key.equals(data.get("id"))) {
+            throw new IllegalStateException("Catalog model mismatch for " + key + ": " + data.get("id"));
+        }
+        if (creative) return data;
+        var searchable = new java.util.LinkedHashMap<>(data);
+        searchable.put("creative", false);
+        return searchable;
     }
 
     static List<byte[]> pages(String namespace, List<?> items, int blocks, List<?> recipes) {
