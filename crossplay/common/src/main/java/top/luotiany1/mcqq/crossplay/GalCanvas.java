@@ -65,6 +65,14 @@ public final class GalCanvas {
             int n=scene.nodes.size();
             px=new double[n]; py=new double[n]; sizes=new int[n];
         }
+        private boolean visible(int i) {
+            int parent=scene.nodes.get(i).parent;
+            if (parent<0 || scene.nodes.get(parent).parent<0) return true;
+            for (int j=selected;j>=0;j=scene.nodes.get(j).parent) {
+                if (j==parent) return focused || j!=selected;
+            }
+            return false;
+        }
         private int hit(double x,double y) {
             if (x<0 || y<0 || x>=width || y>=height) return -1;
             if (y<22) return x>=width-100 && selected>=0 ? -2 : -1;
@@ -75,6 +83,7 @@ public final class GalCanvas {
             int result=-1;
             double distance=Double.MAX_VALUE;
             for (int i=0;i<px.length;i++) {
+                if (!visible(i)) continue;
                 double d=Math.hypot(px[i]-x,py[i]-y);
                 if (d<distance && d<=Math.max(5,sizes[i]*.65)) { result=i; distance=d; }
             }
@@ -133,11 +142,13 @@ public final class GalCanvas {
             for(int i=0;i<px.length;i++) {
                 Node n=scene.nodes.get(i);
                 px[i]+=ox; py[i]+=oy;
+                if (!visible(i)) continue;
                 ellipse(p,n.parent<0?ox:px[n.parent],n.parent<0?oy:py[n.parent],
                         scale*Math.hypot(n.x,n.y),n.color);
             }
             int hover=hit(mx,my);
             for(int i=0;i<px.length;i++) {
+                if (!visible(i)) continue;
                 Node n=scene.nodes.get(i);
                 int x=(int)px[i],y=(int)py[i],s=sizes[i];
                 if(x+s<side || x-s>w || y+s<22 || y-s>h) continue;
@@ -149,7 +160,8 @@ public final class GalCanvas {
                 }
                 p.icon(n.button,x-s/2,y-s/2,s);
             }
-            p.fill(0,0,w,21,0xff03192b);
+            p.fill(0,22,side,h-22,0xff010912);
+            p.fill(0,0,w,22,0xff03192b);
             p.fill(0,20,w,1,0xff0c78af);
             p.label(-1,side/2,6);
             p.label(-2,(side+w-100)/2,6);

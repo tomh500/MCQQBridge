@@ -23,6 +23,29 @@ public final class GalMenuTest {
         byte[] packet = animated.encodeOpen(71, true);
         GalCanvas decoded = GalMenu.decode(packet).menu.canvas;
         check(decoded.nodes.get(1).period == 207146 && decoded.nodes.get(2).parent == 1);
+        GalCanvas.View view = new GalCanvas.View(decoded);
+        class Probe implements GalCanvas.Painter {
+            int icons;
+            public void fill(int x,int y,int w,int h,int color) {}
+            public void icon(int button,int x,int y,int size) { icons |= 1 << button; }
+            public void label(int button,int x,int y) {}
+            int render() {
+                icons = 0;
+                view.render(580,282,0,0,this);
+                return icons;
+            }
+            int click(int x,int y) {
+                view.press(x,y);
+                return view.release(x,y);
+            }
+        }
+        Probe probe = new Probe();
+        check(probe.render() == 3);
+        check(probe.click(20,44) == -1 && probe.render() == 3);
+        check(probe.click(20,44) == -1 && probe.render() == 7);
+        check(probe.click(20,60) == -1 && probe.render() == 7);
+        check(probe.click(540,10) == 2);
+        check(probe.click(10,10) == -1 && probe.render() == 3);
         for (int i = 0; i < packet.length; i++) check(GalMenu.decode(Arrays.copyOf(packet, i)) == null);
         expectInvalid(() -> new GalCanvas(480, 260, 0, Arrays.asList(child, root)));
         expectInvalid(() -> new GalCanvas(480, 260, 0, Arrays.asList(root, root)));
