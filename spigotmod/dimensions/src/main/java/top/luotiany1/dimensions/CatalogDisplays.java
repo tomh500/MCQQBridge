@@ -71,7 +71,13 @@ final class CatalogDisplays implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onLoad(ChunkLoadEvent event) {
-        if (!event.isNewChunk()) restore(event.getChunk());
+        if (event.isNewChunk()) return;
+        var chunk = event.getChunk();
+        if (chunk.getPersistentDataContainer().isEmpty()) return;
+        // Spawns during ChunkLoadEvent can enter the world before isValid becomes true.
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (chunk.isLoaded()) restore(chunk);
+        });
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -199,6 +205,6 @@ final class CatalogDisplays implements Listener {
             entity.setDisplayWidth(1.1f);
             entity.setDisplayHeight(1.1f);
         });
-        if (display.isValid()) active.computeIfAbsent(chunkId, ignored -> new HashMap<>()).put(key, display);
+        active.computeIfAbsent(chunkId, ignored -> new HashMap<>()).put(key, display);
     }
 }
