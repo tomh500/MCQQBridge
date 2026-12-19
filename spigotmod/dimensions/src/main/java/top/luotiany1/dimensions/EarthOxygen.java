@@ -94,8 +94,11 @@ final class EarthOxygen implements Listener {
     }
 
     static boolean breathable(Player player) {
+        return breathable(player.getEyeLocation());
+    }
+
+    static boolean breathable(org.bukkit.Location eye) {
         if (active == null) return false;
-        var eye = player.getEyeLocation();
         var cell = new OxygenRoom.Cell(eye.getBlockX(), eye.getBlockY(), eye.getBlockZ());
         for (var entry : active.supplying.entrySet()) {
             Block block = entry.getKey();

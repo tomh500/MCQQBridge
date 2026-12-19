@@ -93,6 +93,8 @@ final class LunarBlockCatalog {
         }
 
         Material placedCarrier() {
+            if (EarthLighting.GLOW.equals(id())) return Material.SOUL_TORCH;
+            if (EarthLighting.pressure(id())) return Material.TORCH;
             return decorativePlacement ? carrier : Material.SMOOTH_STONE;
         }
     }

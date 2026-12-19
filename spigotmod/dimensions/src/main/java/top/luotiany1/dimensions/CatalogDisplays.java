@@ -93,7 +93,9 @@ final class CatalogDisplays implements Listener {
             int y = position >> 8;
             if (y < chunk.getWorld().getMinHeight() || y >= chunk.getWorld().getMaxHeight()) continue;
             Block block = chunk.getBlock(position & 15, y, (position >> 4) & 15);
-            if (block.getType() == entry.placedCarrier()) update(block, key, entry);
+            if (block.getType() == entry.placedCarrier() || EarthLighting.matches(entry.id(), block.getType())) {
+                update(block, key, entry);
+            }
         }
     }
 

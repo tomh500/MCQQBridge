@@ -22,7 +22,11 @@ public final class FoundationRegistryTest {
             if (LunarBlockCatalog.findSource(source.module(), source.symbol(), source.metadata()).orElseThrow() != block) {
                 throw new AssertionError("Broken metadata lookup " + block.id());
             }
-            Material expected = block.decorativePlacement() ? block.carrier() : Material.SMOOTH_STONE;
+            Material expected = switch (block.id()) {
+                case "oxygen_independent_torch" -> Material.SOUL_TORCH;
+                case "pressure_torch_cold", "pressure_torch_warm" -> Material.TORCH;
+                default -> block.decorativePlacement() ? block.carrier() : Material.SMOOTH_STONE;
+            };
             if (block.placedCarrier() != expected) throw new AssertionError("Unexpected block carrier " + block.id());
         }
         if (!totals.equals(Map.of(Module.CORE, 130, Module.MARS, 29, Module.ASTEROIDS, 19))) {

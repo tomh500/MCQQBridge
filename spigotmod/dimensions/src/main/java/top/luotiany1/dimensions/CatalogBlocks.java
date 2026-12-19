@@ -40,7 +40,8 @@ final class CatalogBlocks implements Listener {
         displays = packEnabled ? new CatalogDisplays(plugin, itemKey.getNamespace()) : null;
         carriers = LunarBlockCatalog.entries().stream()
                 .map(LunarBlockCatalog.Entry::placedCarrier)
-                .collect(Collectors.toUnmodifiableSet());
+                .collect(Collectors.toCollection(() -> java.util.EnumSet.noneOf(Material.class)));
+        carriers.addAll(EarthLighting.ALTERNATES);
     }
 
     void register() {
@@ -64,6 +65,21 @@ final class CatalogBlocks implements Listener {
     String idAt(Block block) {
         var entry = placedEntry(block, block.getType());
         return entry == null ? null : entry.id();
+    }
+
+    void removeMarked(Block block, String id) {
+        if (!block.getWorld().isChunkLoaded(block.getX() >> 4, block.getZ() >> 4)
+                || id == null || !id.equals(idAt(block))) return;
+        setMarker(block, null);
+        block.setType(Material.AIR, false);
+        if (displays != null) displays.refreshNeighbours(block);
+    }
+
+    void setLighting(Block block, String from, String to, org.bukkit.block.data.BlockData data) {
+        if (!from.equals(idAt(block)) || !EarthLighting.matches(to, data.getMaterial())) return;
+        boolean sensor = EarthLighting.SENSOR.equals(from);
+        if (!from.equals(to)) setMarker(block, LunarBlockCatalog.find(to).orElseThrow());
+        block.setBlockData(data, sensor);
     }
 
     void generateOre(Block block, EarthOres.Ore ore) {
@@ -113,7 +129,13 @@ final class CatalogBlocks implements Listener {
         if (displays != null) displays.refreshNeighbours(block);
         Material type = block.getType();
         if (carriers.contains(type) || carriers.contains(event.getBlockReplacedState().getType())) {
-            setMarker(block, itemEntry(event.getItemInHand(), type));
+            var item = event.getItemInHand();
+            var entry = itemEntry(item, type);
+            if (entry == null && item.getType() == Material.TORCH && !item.hasItemMeta()
+                    && EarthLighting.normal(type) && plugin.isLunar(block.getWorld())) {
+                entry = LunarBlockCatalog.find(EarthLighting.WARM).orElseThrow();
+            }
+            setMarker(block, entry);
         }
     }
 
@@ -185,7 +207,10 @@ final class CatalogBlocks implements Listener {
         }
         for (var entity : event.getItems()) {
             ItemStack drop = entity.getItemStack();
-            if (drop.getType() == formerType && !drop.hasItemMeta()) {
+            if (EarthLighting.matches(entry.id(), formerType)
+                    && drop.getType() == EarthLighting.dropped(formerType) && !drop.hasItemMeta()) {
+                entity.setItemStack(item(entry.id(), drop.getAmount()));
+            } else if (drop.getType() == formerType && !drop.hasItemMeta()) {
                 // Native drops preserve tool requirements and the count of both halves of a double slab.
                 entity.setItemStack(taggedItem(entry, drop.clone()));
             }
@@ -228,7 +253,7 @@ final class CatalogBlocks implements Listener {
     }
 
     private LunarBlockCatalog.Entry itemEntry(ItemStack item, Material type) {
-        if (item == null || item.getType() != type || !carriers.contains(type) || !item.hasItemMeta()) {
+        if (item == null || item.getType() != EarthLighting.dropped(type) || !carriers.contains(type) || !item.hasItemMeta()) {
             return null;
         }
         var data = item.getItemMeta().getPersistentDataContainer();
@@ -278,6 +303,6 @@ final class CatalogBlocks implements Listener {
 
     private static LunarBlockCatalog.Entry entryForCarrier(String id, Material type) {
         var entry = LunarBlockCatalog.find(id).orElse(null);
-        return entry != null && entry.placedCarrier() == type ? entry : null;
+        return entry != null && (entry.placedCarrier() == type || EarthLighting.matches(id, type)) ? entry : null;
     }
 }
