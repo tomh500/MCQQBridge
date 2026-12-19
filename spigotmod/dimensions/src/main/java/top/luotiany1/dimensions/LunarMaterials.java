@@ -78,6 +78,7 @@ final class LunarMaterials implements Listener {
     private final JavaPlugin plugin;
     private final NamespacedKey blockKey;
     private final NamespacedKey itemKey;
+    private final NamespacedKey compatibilityKey;
     private final NamespacedKey lampRecipeKey;
     private final java.util.Map<NamespacedKey, List<ItemStack>> inputs = new java.util.LinkedHashMap<>();
     private final boolean packEnabled;
@@ -87,6 +88,7 @@ final class LunarMaterials implements Listener {
         this.packEnabled = packEnabled;
         blockKey = new NamespacedKey(plugin, "lunar_blocks_v1");
         itemKey = new NamespacedKey(plugin, "lunar_material");
+        compatibilityKey = new NamespacedKey(plugin, "compat_item_id_v1");
         lampRecipeKey = new NamespacedKey(plugin, "survey_lamp");
     }
 
@@ -99,9 +101,11 @@ final class LunarMaterials implements Listener {
             throw new IllegalStateException("Cannot register " + lampRecipeKey);
         }
         inputs.put(lampRecipeKey, Arrays.stream(Mineral.values()).map(this::sampleItem).toList());
-        registerRecipe("flight_platform_parts", padComponents, "IRON_BLOCK IRON_INGOT IRON_INGOT");
-        for (Part part : Part.values()) {
-            registerRecipe(part.id(), partItem(part), part.recipe);
+        if (plugin.getConfig().getBoolean("testing.simplified-recipes", false)) {
+            registerRecipe("flight_platform_parts", padComponents, "IRON_BLOCK IRON_INGOT IRON_INGOT");
+            for (Part part : Part.values()) {
+                registerRecipe(part.id(), partItem(part), part.recipe);
+            }
         }
         Bukkit.getPluginManager().registerEvents(this, plugin);
     }
@@ -200,7 +204,7 @@ final class LunarMaterials implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onRockBreak(BlockBreakEvent event) {
         Block block = event.getBlock();
-        if (isMarked(block) && !event.getPlayer().hasPermission(SpaceAccess.USE)) {
+        if (isMarked(block) && !DimensionPlugin.canPlay(event.getPlayer())) {
             event.setCancelled(true);
             return;
         }
@@ -319,7 +323,7 @@ final class LunarMaterials implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onPrepareCraft(PrepareItemCraftEvent event) {
-        if (isManaged(event.getRecipe()) && (!event.getView().getPlayer().hasPermission(SpaceAccess.USE)
+        if (isManaged(event.getRecipe()) && (!DimensionPlugin.canPlay(event.getView().getPlayer())
                 || !matches(event.getRecipe(), event.getInventory().getMatrix()))) {
             event.getInventory().setResult(null);
         }
@@ -327,7 +331,7 @@ final class LunarMaterials implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onCraft(CraftItemEvent event) {
-        if (isManaged(event.getRecipe()) && (!event.getView().getPlayer().hasPermission(SpaceAccess.USE)
+        if (isManaged(event.getRecipe()) && (!DimensionPlugin.canPlay(event.getView().getPlayer())
                 || !matches(event.getRecipe(), event.getInventory().getMatrix()))) {
             event.setCancelled(true);
         }
@@ -341,7 +345,7 @@ final class LunarMaterials implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onDiscover(PlayerRecipeDiscoverEvent event) {
-        if (inputs.containsKey(event.getRecipe()) && !event.getPlayer().hasPermission(SpaceAccess.USE)) {
+        if (inputs.containsKey(event.getRecipe()) && !DimensionPlugin.canPlay(event.getPlayer())) {
             event.setCancelled(true);
         }
     }
@@ -403,10 +407,22 @@ final class LunarMaterials implements Listener {
 
     Part partOf(ItemStack item) {
         if (item == null || item.getType() != Material.PAPER || !item.hasItemMeta()) return null;
-        int code = item.getItemMeta().getPersistentDataContainer().getOrDefault(itemKey, PersistentDataType.INTEGER, 0);
+        var data = item.getItemMeta().getPersistentDataContainer();
+        String legacy = data.get(compatibilityKey, PersistentDataType.STRING);
+        if (legacy != null) return switch (legacy) {
+            case "legacy_oxygen_mask" -> Part.MASK;
+            case "legacy_oxygen_gear" -> Part.GEAR;
+            case "legacy_oxygen_tank_light_full" -> Part.LIGHT_TANK;
+            case "legacy_oxygen_tank_medium_full" -> Part.MEDIUM_TANK;
+            case "legacy_oxygen_tank_heavy_full" -> Part.HEAVY_TANK;
+            default -> null;
+        };
+        int code = data.getOrDefault(itemKey, PersistentDataType.INTEGER, 0);
         for (Part part : Part.values()) if (part.code == code) return part;
         return null;
     }
+
+    int recipeCount() { return inputs.size(); }
 
     void discover(Player player) {
         player.discoverRecipes(inputs.keySet());
@@ -471,7 +487,7 @@ final class LunarMaterials implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onSamplePickup(EntityPickupItemEvent event) {
-        if (event.getEntity() instanceof Player player && player.hasPermission(SpaceAccess.USE)) {
+        if (event.getEntity() instanceof Player player && DimensionPlugin.canPlay(player)) {
             ItemStack stack = event.getItem().getItemStack();
             int id = -itemId(stack);
             if (id >= 1 && id <= 3 && stack.getType() == mineralById(id).sampleCarrier

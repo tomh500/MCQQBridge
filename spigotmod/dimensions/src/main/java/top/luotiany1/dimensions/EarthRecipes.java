@@ -63,6 +63,10 @@ final class EarthRecipes implements Listener {
         }
     }
 
+    void discover(org.bukkit.entity.Player player) {
+        player.discoverRecipes(registered.keySet());
+    }
+
     private void install(NamespacedKey key, Recipe recipe, Plan plan) {
         if (!Bukkit.addRecipe(recipe)) throw new IllegalStateException("Cannot register " + key);
         registered.put(key, plan);

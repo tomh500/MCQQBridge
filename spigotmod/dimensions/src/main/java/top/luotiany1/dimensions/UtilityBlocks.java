@@ -39,7 +39,6 @@ import org.bukkit.util.BoundingBox;
 final class UtilityBlocks implements Listener {
     static final String FRAME_ID = "pressure_hatch_frame";
     static final String CONTROLLER_ID = "pressure_hatch_controller";
-    private static final String USE_PERMISSION = "shenggala.dimensions.use";
     private static final List<BlockFace> SIDES = List.of(
             BlockFace.NORTH, BlockFace.EAST, BlockFace.SOUTH, BlockFace.WEST);
 
@@ -99,7 +98,7 @@ final class UtilityBlocks implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void checkPlacement(BlockPlaceEvent event) {
-        if (itemId(event.getItemInHand()) != null && !event.getPlayer().hasPermission(USE_PERMISSION)) {
+        if (itemId(event.getItemInHand()) != null && !DimensionPlugin.canPlay(event.getPlayer())) {
             event.setCancelled(true);
             event.getPlayer().sendMessage("你没有放置气闸部件的权限。");
         }
@@ -137,7 +136,7 @@ final class UtilityBlocks implements Listener {
         }
 
         Player player = event.getPlayer();
-        if (!player.hasPermission(USE_PERMISSION)) {
+        if (!DimensionPlugin.canPlay(player)) {
             player.sendMessage("你没有操作气闸的权限。");
             return;
         }
@@ -190,7 +189,7 @@ final class UtilityBlocks implements Listener {
         if (supportsFrame(block)) {
             event.setCancelled(true);
             event.getPlayer().sendMessage("请先拆卸支撑方块上的气闸门框。");
-        } else if (idAt(block) != null && !event.getPlayer().hasPermission(USE_PERMISSION)) {
+        } else if (idAt(block) != null && !DimensionPlugin.canPlay(event.getPlayer())) {
             event.setCancelled(true);
             event.getPlayer().sendMessage("你没有拆卸气闸部件的权限。");
         }

@@ -120,7 +120,7 @@ final class CatalogBlocks implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void protect(BlockBreakEvent event) {
         String id = idAt(event.getBlock());
-        if (id != null && !event.getPlayer().hasPermission(SpaceAccess.USE)) {
+        if (id != null && !DimensionPlugin.canPlay(event.getPlayer())) {
             event.setCancelled(true);
             return;
         }

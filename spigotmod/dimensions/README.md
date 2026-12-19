@@ -4,7 +4,8 @@
 
 ## 入口
 
-- `/space` 打开航行终端。宣告安全渲染能力的 FabricMasterGAL 或 ForgeMaster 优先显示自定义菜单，基岩通过 Floodgate 表单进入相同流程。其他 Java 客户端使用 Bukkit 库存。
+- 普通玩家从 `/cd` 进入模组玩法、星系探索，直接使用航行终端、装备、配方、氧量和返航。默认允许，给需要限制的组赋予 `shenggala.dimensions.deny.play=true` 禁用。使用通配权限时检查是否意外继承了该节点。支持的客户端优先显示自定义菜单，基岩通过 Floodgate 表单进入相同流程。其他 Java 客户端使用 Bukkit 库存。
+- 以下 `/space` 命令及调试按钮均需要 `shenggala.dimensions.admin`，默认仅 OP 可用。`shenggala.dimensions.deny.debug=true` 优先禁止调试和直接指令，保留正常玩法。普通操作不执行管理员指令。
 - `/space gal` 使用支持该能力的 MasterGAL 菜单。Fabric 26.3 客户端修复在正常帧绘制菜单，避免打开终端时强制插入一次渲染。`/space vanilla` 强制打开原版库存。`/space chat` 通过聊天显示当前状态与命令。
 - `/space status` 查询世界是否可进入。 `/space enter` 通过安全着陆点进入月面。
 - `/space return` 优先返回已保存的起点。若起点已被方块阻挡，Multiverse 在附近查找可站立位置，再尝试其他可用世界的安全出生点。
@@ -44,7 +45,7 @@
 
 月面出生点附近 9 × 9 补给区恢复氧气。可选的[动态显示扩展](../../crossplay/docs/ClientContent.md#动态显示扩展)仍由服务端下发。拒绝或撤销授权不影响耗氧及返航。
 
-目录现有 36 件可用物品及 17 条配方。实体火箭目前支持部署、加注和回收。玩家登箭、货舱、旧版各储量及预加注子型号、完整起飞和着陆流程待实现。原有 `/space launch` 铁块平台试验入口和 `/space enter` 保留。
+一级火箭需要完整露天平台和 1000 mB 燃料。登箭后等待 400 tick，抵达轨道后通过星空图菜单选择月球或地球。管理员 `/space launch` 使用同一流程，`/space enter` 直接进入月面供调试。货舱版本保留型号，储物功能待验证。
 
 ## 构建
 

@@ -3,6 +3,7 @@ dimension:
 prospecting:
   world-name: ''
 testing:
+  simplified-recipes: false
   allow-item-claims: false
 resource-pack:
   bundled: false

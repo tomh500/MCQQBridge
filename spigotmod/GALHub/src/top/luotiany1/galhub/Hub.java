@@ -145,7 +145,7 @@ public final class Hub extends JavaPlugin implements Listener {
     void back(Player p) { home(p); }
 
     private boolean spaceAllowed(Player p) {
-        return enabled("ShengGalaDimensions") && p.hasPermission("shenggala.dimensions.use");
+        return enabled("ShengGalaDimensions") && !p.hasPermission("shenggala.dimensions.deny.play");
     }
 
     private void mods(Player p) {
@@ -207,13 +207,38 @@ public final class Hub extends JavaPlugin implements Listener {
     private void space(Player p) {
         if (!spaceAllowed(p)) { mods(p); return; }
         Page page=new Page("星系探索","进入航行终端，检查装备或解锁配方");
-        String plugin="ShengGalaDimensions";
-        page.add("航行终端",NETHER_STAR,()->run(p,plugin,"shenggaladimensions:space"));
-        page.add("穿戴装备",IRON_CHESTPLATE,()->run(p,plugin,"shenggaladimensions:space gear"));
-        page.add("检查氧气",GLASS_BOTTLE,()->action(p,plugin,"shenggaladimensions:space oxygen",()->space(p)));
-        page.add("解锁配方",BOOK,()->action(p,plugin,"shenggaladimensions:space guide",()->space(p)));
+        page.add("航行终端",NETHER_STAR,()->spaceAction(p,"terminal"));
+        page.add("穿戴装备",IRON_CHESTPLATE,()->spaceAction(p,"gear"));
+        page.add("检查氧气",GLASS_BOTTLE,()->spaceAction(p,"oxygen"));
+        page.add("解锁配方",BOOK,()->spaceAction(p,"guide"));
+        page.add("安全返航",COMPASS,()->spaceAction(p,"return"));
+        if (spaceDebugAllowed(p)) {
+            page.add("调试 · 物品目录",CHEST,()->spaceDebug(p,"items"));
+            page.add("调试 · 直达月球",ENDER_PEARL,()->spaceDebug(p,"enter"));
+        }
         page.back(()->mods(p));
         show(p,page);
+    }
+
+    private boolean spaceDebugAllowed(Player p) {
+        return spaceAllowed(p) && p.hasPermission("shenggala.dimensions.admin")
+                && !p.hasPermission("shenggala.dimensions.deny.debug");
+    }
+
+    private void spaceDebug(Player p,String action) {
+        if (spaceDebugAllowed(p))
+            run(p,"ShengGalaDimensions","shenggaladimensions:space "+action);
+    }
+
+    private void spaceAction(Player p,String action) {
+        if (!spaceAllowed(p)) return;
+        Plugin dimensions=Bukkit.getPluginManager().getPlugin("ShengGalaDimensions");
+        try {
+            dimensions.getClass().getMethod("openGameplay",Player.class,String.class).invoke(dimensions,p,action);
+        } catch (ReflectiveOperationException failure) {
+            getLogger().log(java.util.logging.Level.WARNING,"Cannot open space action "+action,failure);
+            p.sendMessage("星系终端暂不可用。");
+        }
     }
 
     private void servers(Player p) {

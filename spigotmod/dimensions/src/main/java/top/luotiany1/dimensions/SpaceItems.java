@@ -26,14 +26,14 @@ final class SpaceItems implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void place(BlockPlaceEvent event) {
-        if (owned(event.getItemInHand()) && !event.getPlayer().hasPermission(SpaceAccess.USE)) {
+        if (owned(event.getItemInHand()) && !DimensionPlugin.canPlay(event.getPlayer())) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void interact(PlayerInteractEvent event) {
-        if (owned(event.getItem()) && !event.getPlayer().hasPermission(SpaceAccess.USE)) {
+        if (owned(event.getItem()) && !DimensionPlugin.canPlay(event.getPlayer())) {
             event.setCancelled(true);
         }
     }
@@ -41,17 +41,17 @@ final class SpaceItems implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void pickup(EntityPickupItemEvent event) {
         if (event.getEntity() instanceof Player player && owned(event.getItem().getItemStack())
-                && !player.hasPermission(SpaceAccess.USE)) event.setCancelled(true);
+                && !DimensionPlugin.canPlay(player)) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void inventory(InventoryClickEvent event) {
         if (event instanceof InventoryCreativeEvent && owned(event.getCursor())
-                && (!event.getWhoClicked().hasPermission(SpaceAccess.USE)
+                && (!DimensionPlugin.canPlay(event.getWhoClicked())
                 || !event.getWhoClicked().hasPermission(SpaceAccess.ADMIN))) {
             event.setCancelled(true);
         } else if (event.getClickedInventory() == event.getView().getTopInventory()
-                && owned(event.getCurrentItem()) && !event.getWhoClicked().hasPermission(SpaceAccess.USE)) {
+                && owned(event.getCurrentItem()) && !DimensionPlugin.canPlay(event.getWhoClicked())) {
             event.setCancelled(true);
         }
     }

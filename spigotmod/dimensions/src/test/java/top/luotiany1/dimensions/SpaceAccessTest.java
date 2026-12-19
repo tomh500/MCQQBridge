@@ -4,12 +4,12 @@ public class SpaceAccessTest {
     public static void main(String[] args) {
         for (boolean use : new boolean[]{true, false}) {
             for (boolean admin : new boolean[]{true, false}) {
-                SpaceAccess access = new SpaceAccess(use, admin);
-                for (String verb : new String[]{"enter", "give", "mine", "ENTER"})
-                    assert access.command(verb, false) == (use && admin);
-                for (String verb : new String[]{"launch", "gear", "items", "status"})
-                    assert access.command(verb, false) == use;
-                assert access.command("return", true);
+                SpaceAccess access = SpaceAccess.fromPermissions(!use, false, admin);
+                SpaceAccess limited = SpaceAccess.fromPermissions(!use, true, admin);
+                assert !limited.privileged();
+                assert !limited.canTravel(true, false, false);
+                assert limited.canTravel(true, false, true) == use;
+                assert access.privileged() == (use && admin);
                 assert access.canTravel(false, false, false);
                 assert access.canTravel(true, false, false) == (use && admin);
                 assert access.canTravel(true, true, false) == use;

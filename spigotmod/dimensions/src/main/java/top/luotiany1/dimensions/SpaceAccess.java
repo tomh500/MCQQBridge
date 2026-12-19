@@ -1,22 +1,17 @@
 package top.luotiany1.dimensions;
 
-import java.util.Locale;
-
 /** Policy shared by the command, menu callbacks and the world boundary. */
 record SpaceAccess(boolean use, boolean admin) {
-    static final String USE = "shenggala.dimensions.use";
+    static final String DENY_PLAY = "shenggala.dimensions.deny.play";
+    static final String DENY_DEBUG = "shenggala.dimensions.deny.debug";
     static final String ADMIN = "shenggala.dimensions.admin";
+
+    static SpaceAccess fromPermissions(boolean denyPlay, boolean denyDebug, boolean admin) {
+        return new SpaceAccess(!denyPlay, admin && !denyDebug);
+    }
 
     boolean privileged() {
         return use && admin;
-    }
-
-    boolean command(String action, boolean inLunarWorld) {
-        return switch (action.toLowerCase(Locale.ROOT)) {
-            case "return" -> use || inLunarWorld;
-            case "give", "enter", "mine" -> privileged();
-            default -> use;
-        };
     }
 
     boolean canTravel(boolean restrictedTarget, boolean sameWorld, boolean authorizedLaunch) {
