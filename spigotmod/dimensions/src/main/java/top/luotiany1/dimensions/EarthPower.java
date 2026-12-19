@@ -32,7 +32,10 @@ final class EarthPower implements Listener {
 
     EarthPower(DimensionPlugin plugin) { this.plugin = plugin; }
 
-    void register() { Bukkit.getPluginManager().registerEvents(this, plugin); }
+    void register() {
+        Bukkit.getPluginManager().registerEvents(this, plugin);
+        new EarthSolar(plugin).register();
+    }
 
     static int tier(String id) {
         if (id == null) return 0;
@@ -44,6 +47,7 @@ final class EarthPower implements Listener {
     }
 
     static int capacity(String id) {
+        if (EarthSolar.panel(id)) return EarthSolar.advanced(id) ? 30000 : 16000;
         if ("energy_storage_module".equals(id)) return 500000;
         if ("energy_storage_cluster".equals(id)) return 2500000;
         return 0;
@@ -123,7 +127,7 @@ final class EarthPower implements Listener {
                     state.energy = remaining;
                     EarthFluids.save(plugin, source, state);
                 }));
-            } else if (!generatorsOnly && capacity(id) > 0) {
+            } else if ((!generatorsOnly || EarthSolar.panel(id)) && capacity(id) > 0) {
                 sources.add(new Source(stored(plugin, source, capacity(id)), remaining -> store(plugin, source, remaining)));
             }
         }
@@ -135,12 +139,35 @@ final class EarthPower implements Listener {
         return new NamespacedKey(plugin, "earth_storage_v1/" + pos);
     }
 
-    private static int stored(DimensionPlugin plugin, Block block, int capacity) {
+    static boolean highPower(DimensionPlugin plugin, Block origin, int amount) {
+        return highPower(plugin, origin, amount, false);
+    }
+
+    static boolean drawHighPower(DimensionPlugin plugin, Block origin, int amount) {
+        return highPower(plugin, origin, amount, true);
+    }
+
+    private static boolean highPower(DimensionPlugin plugin, Block origin, int amount, boolean consume) {
+        var grid = trace(origin, EarthPower::neighbours, plugin.earthBlocks()::idAt);
+        if (grid.tier != 2) return false;
+        for (var source : grid.sources) {
+            String id = plugin.earthBlocks().idAt(source);
+            if (EarthSolar.advanced(id) || "energy_storage_cluster".equals(id)) {
+                int reserve = stored(plugin, source, capacity(id));
+                if (reserve < amount) continue;
+                if (consume) store(plugin, source, reserve - amount);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static int stored(DimensionPlugin plugin, Block block, int capacity) {
         var data = block.getChunk().getPersistentDataContainer();
         return Math.clamp(data.getOrDefault(key(plugin, block), PersistentDataType.INTEGER, 0), 0, capacity);
     }
 
-    private static void store(DimensionPlugin plugin, Block block, int value) {
+    static void store(DimensionPlugin plugin, Block block, int value) {
         var data = block.getChunk().getPersistentDataContainer();
         if (value == 0) data.remove(key(plugin, block));
         else data.set(key(plugin, block), PersistentDataType.INTEGER, value);
@@ -204,12 +231,12 @@ final class EarthPower implements Listener {
             return;
         }
         int energy = stored(plugin, block, capacity);
-        if (charge > 0 && (player.isSneaking() || charge == EarthFluids.BATTERY)) {
+        if (!EarthSolar.panel(id) && charge > 0 && (player.isSneaking() || charge == EarthFluids.BATTERY)) {
             int input = Math.min(charge, capacity - energy);
             if (input > 0) EarthFluids.exchange(player, battery(plugin, charge - input));
             energy += input;
         } else {
-            if (energy < capacity) energy += draw(plugin, block, 1, capacity - energy, true);
+            if (!EarthSolar.panel(id) && energy < capacity) energy += draw(plugin, block, 1, capacity - energy, true);
             if (charge >= 0) {
                 int output = Math.min(energy, EarthFluids.BATTERY - charge);
                 if (output > 0) EarthFluids.exchange(player, battery(plugin, charge + output));

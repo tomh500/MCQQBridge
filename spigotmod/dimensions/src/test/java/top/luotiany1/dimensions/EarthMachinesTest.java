@@ -12,6 +12,7 @@ public final class EarthMachinesTest {
         for (Machine machine : Machine.values()) {
             int length = switch (machine) {
                 case PRESS, ELECTRIC -> 9;
+                case FURNACE, ARC -> 1;
                 case CIRCUIT -> 5;
                 case NASA -> 17;
             };
@@ -22,6 +23,12 @@ public final class EarthMachinesTest {
             check(!machine.editable(-999) && !machine.editable(54));
             check(Arrays.stream(machine.inputs).noneMatch(i -> machine == Machine.PRESS && i == EarthMachines.FUEL));
         }
+        check(EarthMachines.doubles("earth_tin_ore", "legacy_ingot_tin"));
+        check(EarthMachines.doubles("raw_iron", "iron_ingot"));
+        check(!EarthMachines.doubles("legacy_tin_canister", "legacy_ingot_tin"));
+        check(!EarthMachines.doubles("moon_cheese_ore", "core_cheese_curd"));
+        check(Machine.FURNACE.energy == Machine.FURNACE.ticks * 45);
+        check(Machine.ARC.energy == Machine.ARC.ticks * 60);
         String[] parts = new String[17];
         parts[0] = "legacy_rocket_nose_cone";
         Arrays.fill(parts, 1, 9, "legacy_heavy_plating_tier1");

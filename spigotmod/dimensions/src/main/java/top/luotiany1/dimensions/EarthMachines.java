@@ -32,6 +32,8 @@ final class EarthMachines implements Listener {
     enum Machine {
         PRESS("ingot_compressor", "压缩机", 200, 0, 11,12,13,20,21,22,29,30,31),
         ELECTRIC("electric_compressor", "电动压缩机", 200, 15000, 11,12,13,20,21,22,29,30,31),
+        FURNACE("electric_furnace", "电炉", 130, 5850, 21),
+        ARC("electric_arc_furnace", "电弧炉", 100, 6000, 21),
         CIRCUIT("circuit_fabricator", "电路板制造机", 300, 6000, 19,20,21,22,23),
         NASA("flight_assembly_bench", "NASA 工作台", 0, 0, 4,12,14,21,23,30,32,39,41,29,38,49,33,42,18,27,36);
 
@@ -55,6 +57,7 @@ final class EarthMachines implements Listener {
     }
 
     private final DimensionPlugin plugin;
+    private final Map<Material, ItemStack> vanillaSmelting = new java.util.EnumMap<>(Material.class);
     private final Map<Block, Session> sessions = new HashMap<>();
 
     EarthMachines(DimensionPlugin plugin) {
@@ -63,9 +66,16 @@ final class EarthMachines implements Listener {
 
     void register() {
         Bukkit.getPluginManager().registerEvents(this, plugin);
+        Bukkit.recipeIterator().forEachRemaining(recipe -> {
+            if (recipe instanceof org.bukkit.inventory.FurnaceRecipe furnace
+                    && "minecraft".equals(furnace.getKey().getNamespace())
+                    && furnace.getInputChoice() instanceof org.bukkit.inventory.RecipeChoice.MaterialChoice choice) {
+                for (Material input : choice.getChoices()) vanillaSmelting.put(input, furnace.getResult());
+            }
+        });
         Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-            for (Session session : List.copyOf(sessions.values())) session.tick();
-        }, 5, 5);
+            if (!sessions.isEmpty()) for (Session session : List.copyOf(sessions.values())) session.tick();
+        }, 1, 1);
     }
 
     static String rocket(String[] parts) {
@@ -80,6 +90,43 @@ final class EarthMachines implements Listener {
             chests++;
         }
         return "legacy_rocket_tier1" + (chests == 0 ? "" : "_" + (18 * chests) + "cargo");
+    }
+
+    static boolean doubles(String source, String result) {
+        return result.contains("ingot") && (source.endsWith("_ore") || source.startsWith("raw_")
+                || source.endsWith("_raw") || source.startsWith("moon_") || source.startsWith("mars_")
+                || source.contains("shard"));
+    }
+
+    private ItemStack smelt(ItemStack input, boolean arc) {
+        if (input == null || input.getType().isAir()) return null;
+        String source = plugin.earthId(input);
+        ItemStack output;
+        String result;
+        if (source != null) {
+            if (!input.isSimilar(plugin.earthItem(source, 1))) return null;
+            var ore = EarthOres.Ore.find(source);
+            if (ore != null && ore != EarthOres.Ore.SILICON) {
+                result = "legacy_ingot_" + ore.metal;
+                output = plugin.earthItem(result, 1);
+            } else {
+                var plan = EarthRecipeBook.FURNACE.stream().filter(p -> p.inputs().getFirst().equals(source))
+                        .findFirst().orElse(null);
+                if (plan == null) return null;
+                result = plan.output();
+                output = plugin.earthItem(result, plan.amount());
+            }
+        } else {
+            if (input.hasItemMeta()) return null;
+            var vanilla = vanillaSmelting.get(input.getType());
+            if (vanilla == null) return null;
+            output = vanilla.clone();
+            result = output.getType().getKey().getKey();
+        }
+        if (arc && doubles(source == null ? input.getType().getKey().getKey() : source, result)) {
+            output.setAmount(output.getAmount() * 2);
+        }
+        return output;
     }
 
     private ItemStack assemble(ItemStack[] grid) {
@@ -182,6 +229,7 @@ final class EarthMachines implements Listener {
         private final Machine machine;
         private final Inventory inventory;
         private int remaining;
+        private boolean boosted;
 
         Session(Player owner, Block block, Machine machine) {
             this.owner = owner;
@@ -196,6 +244,8 @@ final class EarthMachines implements Listener {
                 case CIRCUIT -> label(Material.BOOK, "从左至右", "钻石、生硅、生硅、红石、催化剂", "电网或下方电池供电，每次消耗 6000 gJ");
                 case PRESS -> label(Material.COAL, "下方燃料格", "每块煤或木炭可压缩 8 次");
                 case ELECTRIC -> label(Material.REDSTONE, "电网或下方电池供电", "每次消耗 15000 gJ");
+                case FURNACE -> label(Material.FURNACE, "电炉", "左侧放原料，下方可放电池", "每次消耗 5850 gJ");
+                case ARC -> label(Material.BLAST_FURNACE, "电弧炉", "矿石冶炼成锭时产量翻倍", "二级电网可加速冶炼");
             });
             button();
         }
@@ -227,6 +277,7 @@ final class EarthMachines implements Listener {
             var items = Arrays.stream(machine.inputs).mapToObj(inventory::getItem).toArray(ItemStack[]::new);
             return switch (machine) {
                 case PRESS, ELECTRIC -> EarthRecipes.compress(plugin, items);
+                case FURNACE, ARC -> smelt(items[0], machine == Machine.ARC);
                 case CIRCUIT -> EarthRecipes.fabricate(plugin, items);
                 case NASA -> assemble(items);
             };
@@ -241,7 +292,8 @@ final class EarthMachines implements Listener {
                 owner.sendMessage("请在下方放入煤或木炭。");
                 return;
             }
-            remaining = Math.max(1, machine.ticks);
+            boosted = machine == Machine.ARC && EarthPower.highPower(plugin, block, 3960);
+            remaining = boosted ? 66 : Math.max(1, machine.ticks);
             button();
         }
 
@@ -264,7 +316,7 @@ final class EarthMachines implements Listener {
                 return;
             }
             if (remaining == 0) return;
-            remaining = Math.max(0, remaining - 5);
+            remaining--;
             if (remaining == 0) complete();
             if (remaining % 20 == 0) button();
         }
@@ -285,7 +337,7 @@ final class EarthMachines implements Listener {
                 }
                 block.getChunk().getPersistentDataContainer().set(fuelKey(block), PersistentDataType.INTEGER, reserve - 1);
             } else if (machine.energy > 0 && !power()) {
-                owner.sendMessage("电网和电池电量不足，需要 " + machine.energy + " gJ。");
+                owner.sendMessage(boosted ? "二级电源供电不足。" : "电网和电池电量不足，需要 " + machine.energy + " gJ。");
                 return;
             }
             for (int slot : machine.inputs) consume(slot);
@@ -293,6 +345,7 @@ final class EarthMachines implements Listener {
         }
 
         boolean power() {
+            if (boosted) return EarthPower.drawHighPower(plugin, block, 3960);
             var battery = inventory.getItem(FUEL);
             int charge = Math.max(0, EarthPower.charge(plugin, battery));
             int used = Math.min(charge, machine.energy);

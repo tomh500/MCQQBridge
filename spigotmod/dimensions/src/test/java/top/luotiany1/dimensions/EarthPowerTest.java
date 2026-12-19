@@ -6,6 +6,13 @@ import java.util.Map;
 
 public final class EarthPowerTest {
     public static void main(String[] args) {
+        check(EarthPower.capacity("basic_solar_panel") == 16000);
+        check(EarthPower.capacity("advanced_solar_panel") == 30000);
+        check(EarthSolar.generation(77.5, 77.5, 9) == 45);
+        check(EarthSolar.generation(77.5, 77.5, 0) == 0);
+        check(EarthSolar.generation(77.5, 77.5, 4) == 20);
+        check(EarthSolar.generation(EarthSolar.angle(6000), 77.5, 9) == 44);
+        check(EarthSolar.generation(EarthSolar.angle(10000), 77.5, 9) < 45);
         Map<Integer, List<Integer>> graph = Map.of(
                 0, List.of(1, 2),
                 1, List.of(0, 2, 3),
