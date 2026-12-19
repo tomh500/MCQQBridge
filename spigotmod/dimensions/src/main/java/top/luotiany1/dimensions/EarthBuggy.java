@@ -1,6 +1,7 @@
 package top.luotiany1.dimensions;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,7 +22,9 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
 import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
@@ -56,6 +59,9 @@ final class EarthBuggy implements Listener {
     void register() {
         Bukkit.getPluginManager().registerEvents(this, plugin);
         Bukkit.getScheduler().runTaskTimer(plugin, () -> drivers.values().removeIf(d -> !d.tick()), 1, 1);
+        Bukkit.getScheduler().runTaskTimer(plugin, () -> holds.values().removeIf(hold ->
+                !hold.vanilla && (!hold.player.isOnline() || !hold.buggy.isValid()
+                        || hold.buggy.getWorld().getGameTime() - hold.lastUse >= 1200)), 20, 20);
     }
 
     static int capacity(String id) {
@@ -197,6 +203,9 @@ final class EarthBuggy implements Listener {
         event.setCancelled(true);
         Player p = event.getPlayer();
         if (event.getHand() != EquipmentSlot.HAND || !owns(p, stand)) return;
+        // StorageMenu has no close callback. A new interaction supersedes that view only.
+        var previous = holds.get(stand.getUniqueId());
+        if (previous != null && !previous.vanilla) holds.remove(stand.getUniqueId(), previous);
         int size = capacity(vehicle(stand));
         plugin.openActions(p,"月球车", "燃料 " + reserve(stand) + " / 1000 mB，货舱 " + size + " 格",
                 List.of(new GalMenu.Button("驾驶"),new GalMenu.Button("加注一罐燃料"),
@@ -310,47 +319,124 @@ final class EarthBuggy implements Listener {
             p.sendMessage("此车没有货舱。");
             return;
         }
-        var hold = new Hold(buggy, size);
-        var bytes = buggy.getPersistentDataContainer().get(cargo,PersistentDataType.BYTE_ARRAY);
-        if (bytes != null) {
-            var saved = new YamlConfiguration();
-            try {
-                saved.loadFromString(new String(bytes,StandardCharsets.UTF_8));
-                for (int i = 0; i < size; i++) hold.inventory.setItem(i,saved.getItemStack(Integer.toString(i)));
-            } catch (InvalidConfigurationException failure) {
-                p.sendMessage("货舱数据无法读取。");
-                return;
+        if (capacity(vehicle(buggy)) != size) return;
+        var hold = new Hold(p, buggy, size);
+        if (holds.putIfAbsent(buggy.getUniqueId(), hold) != null) return;
+        new StorageMenu(plugin, p, "月球车货舱", "容量 " + size + " 格 · 驾驶或回收前需关闭货舱", true,
+                () -> !hold.vanilla && valid(hold), () -> read(hold),
+                (take, slot, expected, limit) -> transfer(hold, take, slot, expected, limit),
+                () -> fallback(hold)).open();
+    }
+
+    private boolean valid(Hold hold) {
+        if (!plugin.isEnabled() || holds.get(hold.buggy.getUniqueId()) != hold
+                || !owns(hold.player, hold.buggy) || !hold.buggy.getPassengers().isEmpty()
+                || capacity(vehicle(hold.buggy)) != hold.inventory.getSize()) return false;
+        hold.lastUse = hold.buggy.getWorld().getGameTime();
+        return true;
+    }
+
+    private ItemStack[] read(Hold hold) {
+        var data = hold.buggy.getPersistentDataContainer();
+        if (!data.has(cargo)) return new ItemStack[hold.inventory.getSize()];
+        if (!data.has(cargo, PersistentDataType.BYTE_ARRAY)) return null;
+        return decode(data.get(cargo, PersistentDataType.BYTE_ARRAY), hold.inventory.getSize());
+    }
+
+    static ItemStack[] decode(byte[] bytes, int size) {
+        var saved = new YamlConfiguration();
+        var items = new ItemStack[size];
+        try {
+            saved.loadFromString(new String(bytes, StandardCharsets.UTF_8));
+            if (saved.getKeys(false).isEmpty()) return null;
+            for (String key : saved.getKeys(false)) {
+                int slot = Integer.parseInt(key);
+                var item = saved.getItemStack(key);
+                if (slot < 0 || slot >= size || !Integer.toString(slot).equals(key) || item == null
+                        || item.getType() == Material.AIR || item.getAmount() < 1) return null;
+                items[slot] = item;
             }
+            return items;
+        } catch (InvalidConfigurationException | RuntimeException failure) {
+            return null;
         }
-        if (p.openInventory(hold.inventory) != null) holds.put(buggy.getUniqueId(),hold);
+    }
+
+    private void fallback(Hold hold) {
+        if (!valid(hold) || hold.vanilla) return;
+        var items = read(hold);
+        if (items == null) {
+            holds.remove(hold.buggy.getUniqueId(), hold);
+            hold.player.sendMessage("货舱数据无法读取，原库存已保留。");
+            return;
+        }
+        hold.inventory.setContents(items);
+        hold.vanilla = true;
+        if (hold.player.openInventory(hold.inventory) == null) holds.remove(hold.buggy.getUniqueId(), hold);
+    }
+
+    static boolean move(ItemStack[] from, int slot, ItemStack expected, ItemStack[] to, int limit) {
+        return slot >= 0 && slot < from.length && from[slot] != null && from[slot].equals(expected)
+                && EarthCargo.move(from, slot, to, limit);
+    }
+
+    private void transfer(Hold hold, boolean take, int slot, ItemStack expected, int limit) {
+        if (hold.vanilla || !valid(hold)) return;
+        var items = read(hold);
+        if (items == null) return;
+        var bag = hold.player.getInventory().getStorageContents();
+        if (!move(take ? items : bag, slot, expected, take ? bag : items, limit)) return;
+        var bytes = encode(items);
+        if (bytes != null && !Arrays.equals(items, decode(bytes, items.length))) {
+            hold.player.sendMessage("无法保存货舱物品，转移已取消。");
+            return;
+        }
+        write(hold, bytes);
+        hold.player.getInventory().setStorageContents(bag);
     }
 
     private static final class Hold implements InventoryHolder {
+        final Player player;
         final ArmorStand buggy;
         final Inventory inventory;
-        Hold(ArmorStand buggy, int size) {
+        boolean vanilla;
+        long lastUse;
+        Hold(Player player, ArmorStand buggy, int size) {
+            this.player = player;
             this.buggy = buggy;
             inventory = Bukkit.createInventory(this,size,"月球车货舱");
         }
         public Inventory getInventory() { return inventory; }
     }
 
-    @EventHandler public void close(InventoryCloseEvent event) {
-        if (!(event.getInventory().getHolder() instanceof Hold hold) || !holds.remove(hold.buggy.getUniqueId(),hold)) return;
-        save(hold);
+    @EventHandler public void click(InventoryClickEvent event) {
+        if (event.getInventory().getHolder() instanceof Hold hold
+                && (event.getWhoClicked() != hold.player || !hold.vanilla || !valid(hold))) event.setCancelled(true);
     }
 
-    private void save(Hold hold) {
-        var data = hold.buggy.getPersistentDataContainer();
-        if (hold.inventory.isEmpty()) {
-            data.remove(cargo);
-            return;
-        }
+    @EventHandler public void drag(InventoryDragEvent event) {
+        if (event.getInventory().getHolder() instanceof Hold hold
+                && (event.getWhoClicked() != hold.player || !hold.vanilla || !valid(hold))) event.setCancelled(true);
+    }
+
+    @EventHandler public void close(InventoryCloseEvent event) {
+        if (!(event.getInventory().getHolder() instanceof Hold hold) || event.getPlayer() != hold.player
+                || !hold.vanilla || !holds.remove(hold.buggy.getUniqueId(),hold)) return;
+        write(hold, encode(hold.inventory.getContents()));
+    }
+
+    static byte[] encode(ItemStack[] items) {
         var saved = new YamlConfiguration();
-        for (int i = 0; i < hold.inventory.getSize(); i++) {
-            saved.set(Integer.toString(i),hold.inventory.getItem(i));
+        for (int i = 0; i < items.length; i++) {
+            if (items[i] != null && items[i].getType() != Material.AIR) saved.set(Integer.toString(i), items[i]);
         }
-        data.set(cargo,PersistentDataType.BYTE_ARRAY,saved.saveToString().getBytes(StandardCharsets.UTF_8));
+        return saved.getKeys(false).isEmpty() ? null : saved.saveToString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private void write(Hold hold, byte[] bytes) {
+        var data = hold.buggy.getPersistentDataContainer();
+        if (bytes == null) data.remove(cargo);
+        else data.set(cargo, PersistentDataType.BYTE_ARRAY, bytes);
     }
 
     @EventHandler public void unload(ChunkUnloadEvent event) {
@@ -362,7 +448,7 @@ final class EarthBuggy implements Listener {
 
     private void closeHold(Hold hold) {
         for (var viewer : List.copyOf(hold.inventory.getViewers())) viewer.closeInventory();
-        if (holds.remove(hold.buggy.getUniqueId(), hold)) save(hold);
+        if (holds.remove(hold.buggy.getUniqueId(), hold) && hold.vanilla) write(hold, encode(hold.inventory.getContents()));
     }
 
     @EventHandler public void disable(PluginDisableEvent event) {
