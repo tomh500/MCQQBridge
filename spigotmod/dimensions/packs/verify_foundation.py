@@ -17,6 +17,23 @@ def source_id(symbol):
     return re.sub(r"[^a-zA-Z0-9]+", "_", separated).strip("_").lower()
 
 
+def verify_model(java, node):
+    if node["type"] == "minecraft:select":
+        verify_model(java, node["fallback"])
+        for case in node["cases"]:
+            verify_model(java, case["model"])
+    elif node["type"] == "minecraft:composite":
+        assert node["models"]
+        for part in node["models"]:
+            verify_model(java, part)
+    else:
+        assert node["type"] in {"minecraft:model", "minecraft:special"}
+        key = "base" if node["type"] == "minecraft:special" else "model"
+        namespace, model = node[key].split(":", 1)
+        if namespace == NAMESPACE:
+            json.loads(java.read(f"assets/{NAMESPACE}/models/{model}.json"))
+
+
 def verify(jar_path, pack_dir):
     items = compatibility_items()
     blocks = compatibility_blocks()
@@ -47,8 +64,11 @@ def verify(jar_path, pack_dir):
     assert Counter(row["source_symbol"] for row in bases) == Counter(
         ["Core:bucketOil", "Core:bucketFuel", "Mars:bucketSludge"]) + Counter(
         f"{row['component']}:{row['source_symbol']}" for row in source if row["registration"] == "component_item_singleton")
+    # GCItems uses tier * 90 for named aliases, ItemOxygenTank uses tier * 900 for empty stacks.
+    empty = {"oxygenTankLightEmpty": "90", "oxygenTankMediumEmpty": "180", "oxygenTankHeavyEmpty": "270"}
+    assert {row["registry_key"]: row["metadata"] for row in source if row["registry_key"] in empty} == empty
     assert Counter((row["legacy_alias"], row["metadata"]) for row in aliases) >= Counter(
-        (row["registry_key"], row["metadata"]) for row in source
+        (row["registry_key"], row["metadata"] + ("0" if row["registry_key"] in empty else "")) for row in source
         if row["kind"] == "ITEM" and row["registration"] == "named_alias")
 
     with ZipFile(jar_path) as jar:
@@ -77,10 +97,8 @@ def verify(jar_path, pack_dir):
         local_pack = f"assets/{NAMESPACE}/textures/item/core_oil_extractor.png" in java.namelist()
         for item_id in item_ids | blocks.keys():
             definition = json.loads(java.read(f"assets/{NAMESPACE}/items/{item_id}.json"))
-            model_namespace, model = definition["model"]["model"].split(":", 1)
-            if model_namespace == NAMESPACE:
-                json.loads(java.read(f"assets/{NAMESPACE}/models/{model}.json"))
-            assert bedrock_counts[f"{NAMESPACE}:{item_id}"] == 1, item_id
+            verify_model(java, definition["model"])
+            assert bedrock_counts[f"{NAMESPACE}:{item_id}"] == int(item_id != "earth_copper_ore"), item_id
             if local_pack and item_id in local:
                 category = "item" if item_id in item_ids else "block"
                 assert java.read(f"assets/{NAMESPACE}/textures/{category}/{item_id}.png") == bedrock.read(

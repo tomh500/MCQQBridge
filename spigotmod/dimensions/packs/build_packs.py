@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent
 DIST = ROOT / "dist"
 NAMESPACE = "shenggaladimensions"
 PACK_NAME = "圣旮旯月面材料"
-BEDROCK_VERSION = [0, 2, 15]
+BEDROCK_VERSION = [0, 2, 16]
 MENU_FOLDER = f"textures/ui/{NAMESPACE}"
 UPSTREAM_NOTICE = "licenses/galacticraft-legacy-mit.txt"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -305,6 +305,36 @@ def add_mapping(bedrock, mappings, atlas, item_id, display_name, carrier, textur
     })
 
 
+def bedrock_mappings(mappings, registry):
+    carriers = {
+        "flight_platform_parts": "minecraft:iron_trapdoor",
+        "buggy_fueling_pad": "minecraft:iron_trapdoor",
+        "cargo_pad": "minecraft:iron_trapdoor",
+        "pressure_torch_cold": "minecraft:torch",
+        "pressure_torch_warm": "minecraft:torch",
+        "oxygen_independent_torch": "minecraft:soul_torch",
+    }
+    result = {}
+    actual = {}
+    for fallback, entries in mappings.items():
+        for entry in entries:
+            model = entry["model"]
+            if model == NAMESPACE + ":earth_copper_ore":
+                continue
+            if model in actual or model != entry["bedrock_identifier"]:
+                raise ValueError(f"Invalid or duplicate mapping: {model}")
+            carrier = carriers.get(model.split(":", 1)[1], fallback)
+            actual[model] = carrier
+            result.setdefault(carrier, []).append(entry)
+    if registry:
+        with registry.open(encoding="utf-8-sig", newline="") as handle:
+            expected = {row[1]: row[2] for row in csv.reader(handle, delimiter="\t")
+                        if row and row[0] in {"BLOCK", "ITEM"} and row[1].startswith(NAMESPACE + ":")}
+        if expected != actual:
+            raise ValueError(f"Bedrock registry mismatch: {expected.items() ^ actual.items()}")
+    return result
+
+
 def add_native_blockstates(java, registry=None):
     blocks = set(compatibility_blocks()) - {"earth_copper_ore"}
     blocks.update({"lunar_breccia", "lunar_copper_ore", "lunar_tin_ore",
@@ -536,6 +566,7 @@ def main():
     from building_shapes import add_building_shapes
     add_building_shapes(java, NAMESPACE)
     add_native_blockstates(java, args.registry)
+    mappings = bedrock_mappings(mappings, args.registry)
     java_path = args.output / "shenggala-lunar-java.zip"
     write_pack(java_path, java)
     sha1 = hashlib.sha1(java_path.read_bytes(), usedforsecurity=False).hexdigest()
