@@ -1,12 +1,12 @@
 name: SpigotMaster
 main: top.luotiany1.mcqq.crossplay.SpigotMaster
 provides: [SpigotMasterGAL]
-version: 0.4.11
+version: 0.4.12
 description: SpigotMaster cross-edition registration, menus and messaging.
 commands:
   masterregistry:
     description: Inspect registry and proxy capabilities
-    usage: /masterregistry [proxy|control|digest|export]
+    usage: /masterregistry [proxy|control|digest|export|client <player>]
     permission: mastergal.status
   galpack:
     description: 重新请求当前客户端的资源包

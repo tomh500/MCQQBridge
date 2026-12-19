@@ -58,6 +58,16 @@ public final class MasterRegistry implements Listener {
 
     /** Diagnostic only. The peer controls its reply. */
     public boolean matches(Player player) { return snapshot.digest().equals(digests.get(player)); }
+
+    public enum ClientRegistration { NO_REPORT, NATIVE_REPORTED, MANIFEST_MISMATCH }
+
+    /** Client-reported only. The Spigot wire format always uses vanilla carriers. */
+    public ClientRegistration clientRegistration(Player player) {
+        String digest = digests.get(player);
+        if (digest == null) return ClientRegistration.NO_REPORT;
+        return snapshot.digest().equals(digest) ? ClientRegistration.NATIVE_REPORTED
+                : ClientRegistration.MANIFEST_MISMATCH;
+    }
     void forget(Player player) {
         digests.remove(player);
         pageBudget.remove(player);
@@ -77,15 +87,22 @@ public final class MasterRegistry implements Listener {
             pageBudget.put(player, 2 + GalRegistry.MAX_BYTES / GalPacket.MAX_PAYLOAD);
             if (!api.canRequest(player, GalRegistry.ACTION)) return;
             api.request(player, GalRegistry.ACTION, new byte[0]).thenAccept(data -> {
-                if (data.length == 64 && player.isOnline()) {
-                    digests.put(player, new String(data, StandardCharsets.US_ASCII));
+                if (data != null && data.length == 64 && player.isOnline()) {
+                    String digest = new String(data, StandardCharsets.US_ASCII);
+                    if (digest.matches("[0-9a-f]{64}")) digests.put(player, digest);
                 }
             });
         });
         plugin.getCommand("masterregistry").setExecutor((sender, cmd, label, args) -> {
             if (args.length == 0) {
-                sender.sendMessage("entries=" + snapshot.entries().size() + " sha256=" + snapshot.digest());
-                if (sender instanceof Player) sender.sendMessage("client=" + digests.getOrDefault(sender, "unavailable"));
+                sender.sendMessage("server=COMPATIBILITY wire=VANILLA entries=" + snapshot.entries().size() + " sha256=" + snapshot.digest());
+                if (sender instanceof Player) report(sender, (Player) sender);
+                return true;
+            }
+            if (args.length == 2 && "client".equalsIgnoreCase(args[0])) {
+                Player target = Bukkit.getPlayerExact(args[1]);
+                if (target == null) sender.sendMessage("Player offline");
+                else report(sender, target);
                 return true;
             }
             if (args.length != 1) return false;
@@ -105,6 +122,11 @@ public final class MasterRegistry implements Listener {
             }
             return true;
         });
+    }
+
+    private void report(CommandSender sender, Player target) {
+        sender.sendMessage("player=" + target.getName() + " registration=" + clientRegistration(target)
+                + " wire=VANILLA client=" + digests.getOrDefault(target, "unavailable"));
     }
 
     private void export(CommandSender sender) {
