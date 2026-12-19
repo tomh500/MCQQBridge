@@ -8,7 +8,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.3.18"
+VERSION = "0.3.19"
 NATIVE_TARGETS = ("26.2", "26.3", "26.4", "26.4.1")
 TARGETS = ("26.1", "26.1.1", "26.1.2") + NATIVE_TARGETS
 PACKAGE = "top/luotiany1/mcqq/crossplay/"
@@ -35,7 +35,7 @@ def main(java, output=None):
     build = ROOT / "build"
     entries = read(build / "libs" / f"ForgeMaster-{VERSION}.jar")
     for component in ("GalRegistry", "GalRegistrySync", "LegacyJei", "LegacyCatalogPages", "LegacyCatalogConsent",
-                      "GalDisplayClass", "GalDisplayBatch"):
+                      "GalDisplayClass", "GalDisplayBatch", "GalCanvas", "GalCanvas$View", "ForgeCanvas"):
         if PACKAGE + component + ".class" not in entries:
             raise ValueError(f"Missing {component} in Forge base")
     for game, suffix in (("1.8", "18"), ("1.8.8", "188"), ("1.8.9", "189")):

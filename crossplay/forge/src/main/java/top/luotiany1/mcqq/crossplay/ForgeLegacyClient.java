@@ -76,12 +76,14 @@ public final class ForgeLegacyClient implements ForgeClient {
         GAL.onRequest("mastergal:client_info", (client, payload) -> "1.12.2".getBytes(StandardCharsets.UTF_8));
         GAL.onEvent("mastergal:notice", (client, payload) ->
                 message(client, "收到 Spigot 事件，当前世界：" + new String(payload, StandardCharsets.UTF_8)));
-        GAL.onEvent("mastergal:menu_open", (client, payload) -> {
+        java.util.function.BiConsumer<Minecraft, byte[]> open = (client, payload) -> {
             GalMenu.Frame frame = GalMenu.decode(payload);
             if (frame != null && frame.menu != null) {
                 client.displayGuiScreen(new ForgeMasterMenu(frame.id, frame.menu));
             }
-        });
+        };
+        GAL.onEvent("mastergal:menu_open", open);
+        GAL.onEvent("mastergal:canvas_open", open);
         ClientCommandHandler.instance.registerCommand(new ClientCommand("crossplayprobe", this::probe));
         ClientCommandHandler.instance.registerCommand(new ClientCommand("crossplayevent", client -> {
             if (!GAL.sendEvent(client, "mastergal:client_event", EMPTY)) {

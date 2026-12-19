@@ -11,7 +11,7 @@ buildscript {
 apply plugin: 'net.minecraftforge.gradle'
 
 group = 'top.luotiany1'
-version = '0.3.18'
+version = '0.3.19'
 archivesBaseName = 'ForgeMaster'
 sourceCompatibility = targetCompatibility = '1.8'
 
@@ -77,4 +77,9 @@ task checkJei112(type: JavaExec, dependsOn: testClasses) {
     main = 'top.luotiany1.mcqq.crossplay.LegacyJeiTest'
 }
 check.dependsOn checkJei112
+task checkCanvas(type: JavaExec, dependsOn: testClasses) {
+    classpath = sourceSets.test.runtimeClasspath
+    main = 'top.luotiany1.mcqq.crossplay.ForgeCanvasTest'
+}
+check.dependsOn checkCanvas
 jar.finalizedBy 'reobfJar'

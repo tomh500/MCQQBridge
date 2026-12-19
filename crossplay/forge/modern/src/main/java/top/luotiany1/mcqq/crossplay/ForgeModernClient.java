@@ -13,6 +13,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
 import java.lang.reflect.Method;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.commands.CommandSourceStack;
@@ -96,13 +97,15 @@ final class ForgeModernClient implements ForgeClient {
         gal.onRequest("mastergal:menu_render_version", (client, payload) -> payload.length == 0 ? new byte[] {2} : null);
         gal.onEvent("mastergal:notice", (client, payload) ->
                 message(client, "收到 Spigot 事件，当前世界：" + new String(payload, StandardCharsets.UTF_8)));
-        gal.onEvent("mastergal:menu_open", (client, payload) -> {
+        java.util.function.BiConsumer<Minecraft, byte[]> open = (client, payload) -> {
             GalMenu.Frame frame = GalMenu.decode(payload);
             if (frame != null && frame.menu != null) {
                 openMenu = new MenuScreen(client, frame.id, frame.menu);
                 showMenuScreen(client, openMenu);
             }
-        });
+        };
+        gal.onEvent("mastergal:menu_open", open);
+        gal.onEvent("mastergal:canvas_open", open);
         TickEvent.RenderTickEvent.Post.BUS.addListener(event -> tick(Minecraft.getInstance()));
         RegisterClientCommandsEvent.BUS.addListener(event -> {
             event.getDispatcher().register(LiteralArgumentBuilder.<CommandSourceStack>literal("crossplayprobe")
@@ -361,6 +364,7 @@ final class ForgeModernClient implements ForgeClient {
         private final Minecraft client;
         private final int id;
         private final GalMenu menu;
+        private final GalCanvas.View view;
         private boolean replied;
 
         MenuScreen(Minecraft client, int id, GalMenu menu) {
@@ -368,6 +372,7 @@ final class ForgeModernClient implements ForgeClient {
             this.client = client;
             this.id = id;
             this.menu = menu;
+            this.view = menu.canvas == null ? null : new GalCanvas.View(menu.canvas);
         }
 
         private final List<Button> controls = new ArrayList<>();
@@ -399,6 +404,11 @@ final class ForgeModernClient implements ForgeClient {
 
         @Override
         protected void init() {
+            if (view != null) {
+                icons.clear();
+                for (GalMenu.Button option : menu.buttons) icons.add(texture(option.texture));
+                return;
+            }
             panel=artwork("panel");
             banner=artwork("banner");
             card=artwork("card");
@@ -422,7 +432,36 @@ final class ForgeModernClient implements ForgeClient {
         }
 
         @Override
+        public boolean mouseClicked(MouseButtonEvent event, boolean twice) {
+            if (view == null) return super.mouseClicked(event, twice);
+            if (event.button() != 0) return false;
+            view.press(event.x(), event.y());
+            return true;
+        }
+
+        @Override
+        public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+            if (view == null) return super.mouseDragged(event, dx, dy);
+            if (event.button() != 0) return false;
+            view.drag(event.x(), event.y());
+            return true;
+        }
+
+        @Override
+        public boolean mouseReleased(MouseButtonEvent event) {
+            if (view == null) return super.mouseReleased(event);
+            if (event.button() != 0) return false;
+            int index = view.release(event.x(), event.y());
+            if (index >= 0 && index < menu.buttons.size()) reply(index);
+            return true;
+        }
+
+        @Override
         public boolean mouseScrolled(double x, double y, double dx, double dy) {
+            if (view != null) {
+                view.scroll(x, y, dy);
+                return true;
+            }
             if (dy == 0 || lines.size() <= grid.lineCount) return super.mouseScrolled(x, y, dx, dy);
             firstLine = Math.max(0, Math.min(lines.size() - grid.lineCount, firstLine + (dy < 0 ? 1 : -1)));
             return true;
@@ -431,6 +470,22 @@ final class ForgeModernClient implements ForgeClient {
         @Override
         public void drawContents(GuiGraphicsExtractor graphics, int x, int y, float delta) {
             super.drawContents(graphics, x, y, delta);
+            if (view != null) {
+                view.render(width, height, x, y, new ForgeCanvas(menu, width) {
+                    public void fill(int left, int top, int w, int h, int color) {
+                        graphics.fill(left, top, left + w, top + h, color);
+                    }
+                    boolean image(int index, int left, int top, int size) {
+                        Identifier icon = icons.get(index);
+                        MenuScreen.this.image(graphics, icon, left, top, size, size);
+                        return icon != null;
+                    }
+                    void text(String value, int cx, int top, int limit, int color) {
+                        graphics.centeredText(font, clip(value, limit), cx, top, color);
+                    }
+                });
+                return;
+            }
             int l = grid.left, t = grid.top, r = l + grid.inner, b = t + grid.height;
             graphics.fill(l - 11, t - 9, r + 11, b + 13, 0x62040B18);
             graphics.fill(l - 9, t - 9, r + 9, b + 9, 0xFF294660);
