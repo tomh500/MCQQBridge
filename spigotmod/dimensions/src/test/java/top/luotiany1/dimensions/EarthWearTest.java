@@ -7,6 +7,10 @@ import org.bukkit.util.Vector;
 
 public final class EarthWearTest {
     public static void main(String[] args) {
+        assert EarthWear.armor("core_sensor_glasses").equals(new EarthWear.Armor(EquipmentSlot.HEAD, 0, 2200));
+        assert EarthWear.detectable("diamond_ore") && EarthWear.detectable("moon_cheese_ore");
+        assert EarthWear.detectable("earth_tin_ore") && !EarthWear.detectable("emerald_ore");
+        assert !EarthWear.detectable(null);
         check("helmet", EquipmentSlot.HEAD, 3, 330);
         check("chestplate", EquipmentSlot.CHEST, 8, 480);
         check("leggings", EquipmentSlot.LEGS, 6, 450);

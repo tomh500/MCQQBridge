@@ -43,6 +43,12 @@ final class EarthWear implements Listener {
     void register() {
         Bukkit.getPluginManager().registerEvents(this, plugin);
         Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            for (Player wearer : Bukkit.getOnlinePlayers()) {
+                if ("core_sensor_glasses".equals(plugin.earthId(wearer.getInventory().getHelmet())) && allowed(wearer))
+                    scan(wearer);
+            }
+        }, 5, 10);
+        Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             if (!open.isEmpty()) open.entrySet().removeIf(entry ->
                     !descend(Bukkit.getPlayer(entry.getKey()), entry.getValue()));
         }, 1, 1);
@@ -50,6 +56,7 @@ final class EarthWear implements Listener {
 
     static Armor armor(String id) {
         return switch (id) {
+            case "core_sensor_glasses" -> new Armor(EquipmentSlot.HEAD, 0, 2200);
             case "core_steel_helmet", "legacy_heavy_duty_helmet" -> new Armor(EquipmentSlot.HEAD, 3, 330);
             case "core_steel_chestplate", "legacy_heavy_duty_chestplate" -> new Armor(EquipmentSlot.CHEST, 8, 480);
             case "core_steel_leggings", "legacy_heavy_duty_leggings" -> new Armor(EquipmentSlot.LEGS, 6, 450);
@@ -79,13 +86,15 @@ final class EarthWear implements Listener {
             return true;
         }
         ((Damageable) meta).setMaxDamage(piece.durability());
-        meta.setEnchantable(12);
+        boolean glasses = "core_sensor_glasses".equals(id);
+        if (!glasses) meta.setEnchantable(12);
         var equip = meta.getEquippable();
         equip.setSlot(piece.slot());
-        equip.setModel(NamespacedKey.minecraft("iron"));
+        if (!glasses) equip.setModel(NamespacedKey.minecraft("iron"));
         equip.setDamageOnHurt(true);
         equip.setSwappable(false);
         meta.setEquippable(equip);
+        if (glasses) return true;
         meta.removeAttributeModifier(Attribute.ARMOR);
         meta.addAttributeModifier(Attribute.ARMOR, new AttributeModifier(
                 new NamespacedKey("shenggaladimensions", "steel_" + piece.slot().name().toLowerCase(Locale.ROOT)),
@@ -97,6 +106,43 @@ final class EarthWear implements Listener {
         return player != null && player.isOnline() && !player.isDead()
                 && (player.getGameMode() == GameMode.SURVIVAL || player.getGameMode() == GameMode.CREATIVE)
                 && DimensionPlugin.canPlay(player);
+    }
+
+    static boolean detectable(String id) {
+        return switch (id) {
+            case "coal_ore", "diamond_ore", "gold_ore", "iron_ore", "lapis_ore", "redstone_ore",
+                    "moon_copper_ore", "moon_tin_ore", "moon_cheese_ore" -> true;
+            case null -> false;
+            default -> EarthOres.Ore.find(id) != null;
+        };
+    }
+
+    private void scan(Player player) {
+        var at = player.getLocation();
+        var world = at.getWorld();
+        var eye = player.getEyeLocation();
+        var direction = eye.getDirection();
+        int low = Math.max(world.getMinHeight(), at.getBlockY() - 4);
+        int high = Math.min(world.getMaxHeight() - 1, at.getBlockY() + 4);
+        for (int x = at.getBlockX() - 4; x <= at.getBlockX() + 4; x++) {
+            for (int z = at.getBlockZ() - 4; z <= at.getBlockZ() + 4; z++) {
+                if (!world.isChunkLoaded(x >> 4, z >> 4)) continue;
+                for (int y = low; y <= high; y++) {
+                    var block = world.getBlockAt(x, y, z);
+                    var type = block.getType();
+                    if (type != org.bukkit.Material.SMOOTH_STONE && !type.name().endsWith("_ORE")) continue;
+                    String id = type == org.bukkit.Material.SMOOTH_STONE ? plugin.earthBlocks().idAt(block)
+                            : type.getKey().getKey().replaceFirst("^deepslate_", "");
+                    if (!detectable(id)) continue;
+                    // Project onto the wearer's view so buried ores remain visible through rock.
+                    var ray = new Vector(x + .5 - eye.getX(), y + .5 - eye.getY(), z + .5 - eye.getZ());
+                    if (direction.dot(ray) <= 0) continue;
+                    var marker = eye.clone().add(ray.normalize().multiply(.45));
+                    player.spawnParticle(Particle.DUST, marker, 1, 0, 0, 0, 0,
+                            new Particle.DustOptions(org.bukkit.Color.AQUA, .15f));
+                }
+            }
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
