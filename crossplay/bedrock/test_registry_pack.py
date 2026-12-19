@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from zipfile import ZipFile
 
-from registry_pack import add_state, build_registry, read_registry
+from registry_pack import add_state, build_registry, inventory_model, read_registry
 
 
 class RegistryPackTest(unittest.TestCase):
@@ -29,7 +29,7 @@ class RegistryPackTest(unittest.TestCase):
         with ZipFile(self.pack) as pack:
             self.assertIn("ui/bedrockmaster.json", pack.namelist())
             probe = pack.read("textures/ui/mastergal/probe.png")
-            self.assertEqual(json.loads(pack.read("manifest.json"))["header"]["version"], [0, 2, 2])
+            self.assertEqual(json.loads(pack.read("manifest.json"))["header"]["version"], [0, 2, 3])
         self.registry.write_text("# sample\n\nBLOCK\tdemo:rock\tminecraft:brown_mushroom_block\n"
                                  "ITEM\tdemo:part\tminecraft:paper\nENTITY\tdemo:robot\tminecraft:armor_stand\n",
                                  encoding="utf-8")
@@ -49,7 +49,7 @@ class RegistryPackTest(unittest.TestCase):
         files = {}
         default = build_registry(self.registry, self.assets, None, files)
         self.assertEqual(default["bedrockmaster-blocks.json"]["blocks"], {})
-        flags = ["--registry", self.registry, "--block-states", self.states, "--version", "0", "2", "3"]
+        flags = ["--registry", self.registry, "--block-states", self.states, "--version", "0", "2", "4"]
         self.build(*flags, "--assets", self.assets)
         expected = self.pack.read_bytes()
         bundle = self.root / "java.zip"
@@ -71,7 +71,7 @@ class RegistryPackTest(unittest.TestCase):
             self.assertIsNone(pack.testzip())
             self.assertNotIn("ignored.class", pack.namelist())
             manifest = json.loads(pack.read("manifest.json"))
-            self.assertEqual(manifest["header"]["version"], [0, 2, 3])
+            self.assertEqual(manifest["header"]["version"], [0, 2, 4])
             self.assertEqual(manifest["header"]["version"], manifest["modules"][0]["version"])
             for group in items.values():
                 icon = group[0]["bedrock_options"]["icon"]
@@ -116,6 +116,43 @@ class RegistryPackTest(unittest.TestCase):
         atlas = json.loads(files["textures/item_texture.json"])["texture_data"]
         self.assertEqual(files[atlas["mastergal.demo.panel"]["textures"] + ".png"], probe)
         self.assertEqual(atlas["mastergal.demo.clear"]["textures"], "textures/blocks/glass")
+
+    def test_display_context_and_composite_inventory_layer(self):
+        self.registry.write_bytes(b"ITEM\tdemo:part\tminecraft:paper\n")
+        static = {"type": "minecraft:model", "model": "demo:item/icon"}
+        overlay = {"type": "minecraft:special", "model": {"type": "minecraft:chest"}}
+        fallback = {"type": "model", "model": "minecraft:block/glass"}
+        node = {"type": "minecraft:select", "property": "minecraft:display_context",
+                "cases": [{"when": "ground", "model": fallback},
+                          {"when": ["gui", "fixed"], "model": {
+                              "type": "minecraft:composite", "models": [static, overlay]}}],
+                "fallback": fallback}
+        self.build()
+        with ZipFile(self.pack) as pack:
+            probe = pack.read("textures/ui/mastergal/probe.png")
+        bundle = self.root / "java.zip"
+        with ZipFile(bundle, "w") as archive:
+            archive.writestr("assets/demo/items/part.json", json.dumps({"model": node}))
+            archive.writestr("assets/demo/models/item/icon.json", json.dumps({"textures": {"layer0": "demo:item/image"}}))
+            archive.writestr("assets/demo/textures/item/image.png", probe)
+        files = {}
+        build_registry(self.registry, bundle, None, files)
+        self.assertEqual(files["textures/items/mastergal/demo/part.png"], probe)
+        node["cases"][1]["when"] = "gui"
+        self.assertEqual(inventory_model(node, "demo:part"), "demo:item/icon")
+        node["cases"][1]["model"] = overlay
+        self.assertEqual(inventory_model(node, "demo:part"), "minecraft:block/glass")
+        node["cases"].pop()
+        self.assertEqual(inventory_model(node, "demo:part"), "minecraft:block/glass")
+
+    def test_malformed_inventory_models(self):
+        deep = {"type": "model", "model": "demo:item/icon"}
+        for _ in range(18):
+            deep = {"type": "composite", "models": [deep]}
+        for node in (deep, {"type": "select", "property": "display_context", "cases": {}},
+                     {"type": "composite", "models": [None]}, {"type": "model", "model": []}):
+            with self.assertRaises(ValueError):
+                inventory_model(node, "demo:part")
 
     def test_bad_texture_references(self):
         self.registry.write_bytes(b"ITEM\tdemo:part\tminecraft:paper\n")

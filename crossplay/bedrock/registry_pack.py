@@ -72,6 +72,42 @@ def optional_json(source, path):
     return value
 
 
+def inventory_model(node, key, depth=0):
+    """Pick one static inventory layer. Dynamic renderers never run during conversion."""
+    if depth > 16 or not isinstance(node, dict) or not isinstance(node.get("type"), str):
+        raise ValueError(f"invalid or deeply nested item model for {key}")
+    kind = node["type"].removeprefix("minecraft:")
+    if kind == "model":
+        reference = node.get("model")
+        if not isinstance(reference, str):
+            raise ValueError(f"missing static model for {key}")
+        return reference
+    if kind == "select" and node.get("property") in ("display_context", "minecraft:display_context"):
+        cases = node.get("cases")
+        if not isinstance(cases, list):
+            raise ValueError(f"invalid display cases for {key}")
+        for case in cases:
+            if not isinstance(case, dict):
+                raise ValueError(f"invalid display case for {key}")
+            when = case.get("when")
+            if when == "gui" or isinstance(when, list) and "gui" in when:
+                selected = inventory_model(case.get("model"), key, depth + 1)
+                if selected is not None:
+                    return selected
+                break
+        if "fallback" in node:
+            return inventory_model(node["fallback"], key, depth + 1)
+    elif kind == "composite":
+        layers = node.get("models")
+        if not isinstance(layers, list):
+            raise ValueError(f"invalid composite layers for {key}")
+        for layer in layers:
+            selected = inventory_model(layer, key, depth + 1)
+            if selected is not None:
+                return selected
+    return None
+
+
 def icon_source(source, key, kind):
     domain, path = key.split(":")
     default = f"{domain}:{kind.lower()}/{path}"
@@ -80,10 +116,9 @@ def icon_source(source, key, kind):
     definition = optional_json(source, resource_path(key, "items", "json"))
     reference = default
     if definition is not None:
-        node = definition.get("model")
-        if not isinstance(node, dict) or node.get("type") not in ("model", "minecraft:model"):
+        reference = inventory_model(definition.get("model"), key)
+        if reference is None:
             raise ValueError(f"expected a static Java item model for {key}")
-        reference = node.get("model")
     model_path = resource_path(reference, "models", "json")
     model = optional_json(source, model_path)
     if model is None:
