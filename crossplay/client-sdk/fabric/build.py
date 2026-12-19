@@ -70,13 +70,15 @@ def main():
                 sources[index] = target
         compat = ROOT.parent / "compat/src/main/java" / package / "GalScreen.java"
         values = ["--release", "25", "-encoding", "UTF-8", "-proc:none", "-classpath", classpath,
-                  "-d", str(classes), *map(str, sources), str(shared / "GalTrust.java"), str(shared / "GalCatalogPages.java"), str(shared / "GalDisplay.java"), str(compat), str(program)]
+                  "-d", str(classes), *map(str, sources), str(shared / "GalTrust.java"), str(shared / "GalCatalogPages.java"), str(shared / "GalDisplay.java"), str(compat), str(program),
+                  str(program.with_name("GalDisplayClass.java")), str(program.with_name("GalDisplayBatch.java"))]
         args.write_text("\n".join(json.dumps(arg.replace("\\", "/"), ensure_ascii=False) for arg in values),
                         encoding="utf-8")
         subprocess.run(["javac", f"@{args}"], check=True)
         # The parent universal JAR supplies GalProgram.
-        for compiled in (classes / package).glob("GalProgram*.class"):
-            compiled.unlink()
+        for prefix in ("GalProgram", "GalDisplayClass", "GalDisplayBatch"):
+            for compiled in (classes / package).glob(prefix + "*.class"):
+                compiled.unlink()
         subprocess.run(["jar", "--create", "--date=2000-01-01T00:00:00Z", "--file", str(output),
                         "-C", str(classes), ".", "-C", str(temporary), "fabric.mod.json"], check=True)
         if options.probe_catalog:

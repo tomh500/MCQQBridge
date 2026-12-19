@@ -15,7 +15,7 @@ BUILD = ROOT / "build"
 COMMON = ROOT.parent / "common/src/main/java"
 PACKAGE = "top/luotiany1/mcqq/crossplay/"
 REPO = ROOT.parent.parent
-VERSION = "0.4.17"
+VERSION = "0.4.18"
 LATEST = "26.4.1"
 LOADER_VERSION = "0.19.5"
 LOADER_SHA256 = "93044e4dd46de5d8136701292f05e868da096d2c9fddb4793e4fdbcc63efc695"
@@ -94,7 +94,8 @@ def sdk_entries(adapters):
             sdk = json.loads(archive.read("fabric.mod.json"))
             required = {"top/luotiany1/mcqq/clientsdk/CatalogConsent.class",
                         "top/luotiany1/mcqq/clientsdk/CatalogConsent$Offer.class",
-                        PACKAGE + "GalCatalogPages$Consent.class"}
+                        PACKAGE + "GalCatalogPages$Consent.class",
+                        PACKAGE + "GalDisplay$Prompt.class"}
             if sdk["version"] != sdk_version or not required.issubset(archive.namelist()):
                 raise ValueError(f"Stale or incomplete client adapter {path}")
         requirement = (">=" if game == LATEST else "=") + game
@@ -111,6 +112,9 @@ def package(targets, gradle, offline, sdk_adapters):
     adapters = {}
     with tempfile.TemporaryDirectory(dir=BUILD) as folder:
         classes = bootstrap(Path(folder))
+        for name in ("GalDisplayClass", "GalDisplayClass$Reader", "GalDisplayBatch"):
+            if PACKAGE + name + ".class" not in classes:
+                raise ValueError(f"Missing display declaration parser {name}")
         for number, (version, _) in enumerate(targets.items()):
             name = f"FabricClientV{number:03d}"
             legacy = version.startswith("1.")
