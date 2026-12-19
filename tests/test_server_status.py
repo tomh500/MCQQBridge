@@ -159,7 +159,8 @@ class StatusContractTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(message.reply.await_args.kwargs["content"],
                                      "【圣旮旯通用式状态】\n系统：Ubuntu\nCPU 占用率：25.0%\n"
                                      "硬碟剩余空间：20.0/50.0 GiB\nSMP 在线人数：12/30 人\n"
-                                     "LLM可用性：是\nSQL可命中缓存量：3\nMongoDB可命中缓存量：24\nRedis可命中缓存量：6")
+                                     "LLM可用性：是\nSQL可命中缓存量：3\nMongoDB可命中缓存量：24\nRedis可命中缓存量：6"
+                                     "\nLLM缓存命中率（今日）：暂无用量数据")
                     host.assert_called_with("123abcd（8）", "4.27.4", "0.3.7")
                     llm_probe.assert_awaited_with(None, 5000)
             ordinary = self.message("#sl extra")
@@ -201,7 +202,7 @@ class StatusContractTests(unittest.IsolatedAsyncioTestCase):
         complete = AsyncMock(return_value="hello")
         ai = SimpleNamespace(configured=lambda: True, complete=complete)
         self.assertTrue(await llm_available(ai, 100))
-        complete.assert_awaited_once_with([{"role": "user", "content": "hi"}], max_tokens=64)
+        complete.assert_awaited_once_with([{"role": "user", "content": "hi"}], max_tokens=64, meter=False)
         complete.side_effect = slow
         self.assertFalse(await llm_available(ai, 20))
         self.assertTrue(cancelled.is_set())

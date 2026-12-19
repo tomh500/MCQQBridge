@@ -3,6 +3,7 @@ import hashlib
 import json
 import logging
 import re
+import sqlite3
 import time
 
 import pymongo
@@ -78,11 +79,29 @@ class ExternalHistory:
     def set_cached(self, namespace, key, value, ttl):
         try:
             if self.cache is not None:
-                self.cache.setex(self.cache_key(namespace, key), ttl, value)
+                name = self.cache_key(namespace, key)
+                self.cache.setex(name, ttl, value)
+                try:
+                    self.redis_keys(name, ttl)
+                except sqlite3.Error as error:
+                    self.report_cache_issue(error)
             elif self.cache_sql is not None:
                 self.cache_sql.cache_set(namespace + ":" + key, value, ttl)
         except (redis.RedisError, pymysql.MySQLError) as error:
             self.report_cache_issue(error)
+
+    def redis_keys(self, name=None, ttl=None):
+        # Persist only hashed key names. The Redis account may not enumerate the database.
+        with self.local.connect() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS mcqq_redis_keys(
+                name TEXT PRIMARY KEY, expires REAL NOT NULL)""")
+            now = time.time()
+            if name is not None:
+                db.execute("INSERT OR REPLACE INTO mcqq_redis_keys VALUES (?,?)", (name, now + ttl))
+                return
+            db.execute("DELETE FROM mcqq_redis_keys WHERE expires<=?", (now,))
+            return {name for name, in db.execute("SELECT name FROM mcqq_redis_keys")
+                    if name.startswith(self.key_prefix + ":")}
 
     def report_cache_issue(self, error):
         if not self.reported_cache_issue:
