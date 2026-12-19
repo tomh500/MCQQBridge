@@ -129,8 +129,27 @@ def icon_source(source, key, kind):
         return resource_path(default, "textures", "png")
 
     # A Bedrock inventory icon uses one representative texture, not Java geometry.
-    textures = model.get("textures")
-    if not isinstance(textures, dict) or not textures:
+    # Merge before resolving aliases so inherited slots see child overrides.
+    textures = {}
+    ancestors = set()
+    while True:
+        if model_path in ancestors or len(ancestors) >= 32:
+            raise ValueError(f"cyclic or deep model inheritance for {key}")
+        ancestors.add(model_path)
+        slots = model.get("textures", {})
+        if not isinstance(slots, dict):
+            raise ValueError(f"invalid model textures for {key}")
+        for slot, value in slots.items():
+            textures.setdefault(slot, value)
+        if "parent" not in model:
+            break
+        model_path = resource_path(model["parent"], "models", "json")
+        model = optional_json(source, model_path)
+        if model is None:
+            if model_path.startswith("assets/minecraft/"):
+                break
+            raise FileNotFoundError(model_path)
+    if not textures:
         raise ValueError(f"missing model textures for {key}")
     priorities = ("layer0", "all", "north", "side", "wall", "texture", "particle")
     slot = next((name for name in priorities if name in textures), next(iter(textures)))

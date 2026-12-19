@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from zipfile import ZipFile
 
-from registry_pack import add_state, build_registry, inventory_model, read_registry
+from registry_pack import add_state, build_registry, icon_source, inventory_model, read_registry
 
 
 class RegistryPackTest(unittest.TestCase):
@@ -24,12 +24,31 @@ class RegistryPackTest(unittest.TestCase):
         subprocess.run([sys.executable, str(Path(__file__).with_name("build-pack.py")),
                         "--output", self.output, *args], check=True, capture_output=True)
 
+    def test_inherited_icons(self):
+        folder = self.assets / "assets/demo/models/item"
+        folder.mkdir(parents=True)
+        child = folder / "part.json"
+        parent = folder / "base.json"
+        child.write_text('{"parent":"demo:item/base"}')
+        parent.write_text('{"parent":"minecraft:item/generated","textures":{"layer0":"#color","color":"demo:item/blue"}}')
+        def icon():
+            return icon_source(self.assets.resolve(), "demo:part", "ITEM")
+        self.assertEqual(icon(), "assets/demo/textures/item/blue.png")
+        child.write_text('{"parent":"demo:item/base","textures":{"color":"demo:item/red"}}')
+        self.assertEqual(icon(), "assets/demo/textures/item/red.png")
+        parent.write_text('{"parent":"demo:item/part"}')
+        with self.assertRaisesRegex(ValueError, "cyclic"):
+            icon()
+        parent.write_text('{"parent":"demo:item/missing"}')
+        with self.assertRaises(FileNotFoundError):
+            icon()
+
     def test_base_and_registry(self):
         self.build()
         with ZipFile(self.pack) as pack:
             self.assertIn("ui/bedrockmaster.json", pack.namelist())
             probe = pack.read("textures/ui/mastergal/probe.png")
-            self.assertEqual(json.loads(pack.read("manifest.json"))["header"]["version"], [0, 2, 4])
+            self.assertEqual(json.loads(pack.read("manifest.json"))["header"]["version"], [0, 2, 5])
         self.registry.write_text("# sample\n\nBLOCK\tdemo:rock\tminecraft:brown_mushroom_block\n"
                                  "ITEM\tdemo:part\tminecraft:paper\nENTITY\tdemo:robot\tminecraft:armor_stand\n",
                                  encoding="utf-8")
