@@ -15,21 +15,24 @@ import aiohttp
 import botpy
 
 from .afterglow import Afterglow
-from .commands import HELP, expand_command_group, parse
+from .commands import HELP, expand_command_group, normalize_status_shortcut, parse
 from .config import load
+from .countdown_check_in import CountdownCheckIn
 from . import command_quota, launcher
 from botpy.message import GroupMessage
 from . import media
 from . import chat_mentions
 from . import qq_reply
 from . import status_bot
+from . import status_dependencies
 from . import system_info
 from . import reply_controls
 from .waifu_images import PortraitMaterials
 from .feature_policy import FeaturePolicy
 from .group_ai import GroupAI
 from .group_reports import BEIJING, CATCHUP, DailyReports, event_time, midnight
-from .plugins import configure_group_command, match_group_command, quota_config
+from .plugin_api import GroupCommandEvent, PluginContext
+from .plugins import configure_group_command, load_group_commands, match_group_command, quota_config
 
 
 class RichGroupMessage(GroupMessage):
@@ -38,8 +41,9 @@ class RichGroupMessage(GroupMessage):
 log = logging.getLogger(__name__)
 log.setLevel(logging.INFO)
 GROUP_MENTION = re.compile(r"<@!?([0-9a-f]{32})>", re.IGNORECASE)
-CROSS_GROUP_COMMAND = re.compile(r"^/跨群信息(?:\s|$)")
+CROSS_GROUP_COMMAND = re.compile(r"^/跨群(?:信息|消息)(?:\s|$)")
 CROSS_GROUP_MODE_SECONDS = 2 * 60 * 60
+CROSS_GROUP_SHARED_SECONDS = 10 * 60
 
 
 def plain_game_output(value):
@@ -105,10 +109,18 @@ class QQBot(botpy.Client):
         self.expanded_store = reply_controls.ExpandedStore(settings["database"],
             settings.get("daily_waifu", {}).get("redis_url"))
         self.group_ai = GroupAI(settings)
+        self.group_commands = load_group_commands(settings)
         self.daily_reports = DailyReports(
             self.group_ai, settings, self.send_group_report_image, notify=self.send_group_text,
         )
         self.report_task = None
+        check_in_groups = settings.get("countdown_check_in_groups", [])
+        if not isinstance(check_in_groups, list) or any(
+            group not in settings.get("allowed_groups", []) for group in check_in_groups
+        ):
+            raise ValueError("countdown_check_in_groups must be a subset of allowed_groups")
+        self.countdown_check_in_groups = check_in_groups
+        self.countdown_task = None
 
     async def bot_connect(self, session):
         # botpy 1.2.1 predates GROUP_MESSAGE_CREATE and drops author nickname/bot fields.
@@ -141,9 +153,14 @@ class QQBot(botpy.Client):
             self.chat_task = asyncio.create_task(self.chat_delivery())
         if self.report_task is None or self.report_task.done():
             self.report_task = asyncio.create_task(self.daily_reports.run())
+        if self.countdown_check_in_groups and (self.countdown_task is None or self.countdown_task.done()):
+            monitor = CountdownCheckIn(
+                self.countdown_check_in_groups, status.with_name("countdown-check-in.json"), self.api.post_group_message,
+            )
+            self.countdown_task = asyncio.create_task(monitor.run())
 
     async def close(self):
-        tasks = [task for task in (self.chat_task, self.report_task) if task]
+        tasks = [task for task in (self.chat_task, self.report_task, self.countdown_task) if task]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -255,7 +272,12 @@ class QQBot(botpy.Client):
             if slots is None:
                 self._group_plugin_slots = slots = asyncio.Semaphore(2)
             async with asyncio.timeout(180), slots:
-                result = await command.handler(self.group_ai, self.settings, group, argument, received, command.config)
+                if command.sdk:
+                    event = GroupCommandEvent(message.id, group, member, command.name, argument, received)
+                    context = PluginContext(event, command.config["settings"], self, command.permissions)
+                    result = await command.handler(context)
+                else:
+                    result = await command.handler(self.group_ai, self.settings, group, argument, received, command.config)
             if isinstance(result, bytes):
                 elapsed = time.monotonic() - started
                 log.info("Group command %s image rendered in %.1fs", command.name, elapsed)
@@ -497,20 +519,34 @@ class QQBot(botpy.Client):
         if group not in self.settings.get("allowed_groups", []):
             return "本群尚未开放绑定，请让服主配置 /本群ID 返回的标识。"
         if action == "system_info":
-            host, metrics, smp = await asyncio.gather(
-                asyncio.to_thread(system_info.read_system_info),
+            group_ai = getattr(self, "group_ai", None)
+            network, metrics, versions, llm, caches = await asyncio.gather(
+                status_bot.master_network_status()
+                if member and getattr(message, "id", None)
+                else asyncio.sleep(0, result=("未知", "缺少 QQ 官方身份凭证。")),
                 asyncio.to_thread(system_info.read_extra_metrics),
-                status_bot.reply(self, message, formatter=status_bot.format_smp_online)
-                if member and getattr(message, "id", None) else asyncio.sleep(0, result="缺少 QQ 官方身份凭证。"),
+                status_dependencies.integration_versions(self.settings, group_ai),
+                status_dependencies.llm_available(
+                    group_ai, self.settings.get("llm_status_timeout_ms", status_dependencies.DEFAULT_LLM_TIMEOUT_MS)),
+                status_dependencies.cache_counts(getattr(group_ai, "history", None)),
                 return_exceptions=True,
             )
-            if isinstance(host, Exception):
-                host = "机器状态暂时无法读取。"
+            master_version, network_online = (("未知", "状态服务暂时不可用。")
+                                              if isinstance(network, Exception) else network)
+            unavailable = status_dependencies.UNAVAILABLE
+            astrbot, afterglow = ((unavailable, unavailable) if isinstance(versions, Exception) else versions)
+            sql, mongo, redis = ((unavailable,) * 3 if isinstance(caches, Exception) else caches)
+            try:
+                host = await asyncio.to_thread(system_info.read_system_info, master_version, astrbot, afterglow)
+            except (OSError, KeyError, ValueError, IndexError):
+                host = (f"【圣旮旯通用式状态】\n机器状态暂时无法读取。"
+                        f"\n框架版本号：{system_info.FRAMEWORK_VERSION}\nMaster版本：{master_version}"
+                        f"\nAstrBot接入：{astrbot}\nAfterglow接入：{afterglow}")
             if isinstance(metrics, Exception):
                 metrics = "CPU 和硬碟状态暂时无法读取。"
-            if isinstance(smp, Exception):
-                smp = "状态服务暂时不可用。"
-            return f"{host}\n{metrics}\nSMP 在线人数：{smp}"
+            return (f"{host}\n{metrics}\nSMP 在线人数：{network_online}"
+                    f"\nLLM可用性：{'是' if llm is True else '否'}"
+                    f"\nSQL可命中缓存量：{sql}\nMongoDB可命中缓存量：{mongo}\nRedis可命中缓存量：{redis}")
         if action in ("admin_add", "admin_remove"):
             if not member or not getattr(message, "id", None):
                 return "缺少 QQ 官方身份凭证。"
@@ -657,6 +693,30 @@ class QQBot(botpy.Client):
         member = getattr(getattr(message, "author", None), "member_openid", None)
         if not member or not getattr(message, "id", None):
             return "缺少 QQ 官方身份凭证，请重新发送命令。"
+        if action == "cross_group_shared_mode":
+            try:
+                role = await self.role_for(group, member)
+            except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, ValueError):
+                return "暂时无法核验 Bot 主人身份，请稍后重试。"
+            if role != "owner":
+                return "只有 Bot 主人可以开关全量跨群转发。"
+            selected = set()
+            for name in target.split(","):
+                matches = await self.match_cross_groups(name.strip())
+                if len(matches) != 1:
+                    return "目标群未找到或名称有歧义。"
+                selected.add(matches[0])
+            if len(selected) < 2:
+                return "请指定至少两个不同的群。"
+            scope = frozenset(selected)
+            now = time.monotonic()
+            active = getattr(self, "cross_group_shared_modes", {})
+            self.cross_group_shared_modes = {key: expiry for key, expiry in active.items() if expiry > now}
+            if content in ("关", "关闭"):
+                self.cross_group_shared_modes.pop(scope, None)
+                return "已关闭指定群的全量跨群转发。"
+            self.cross_group_shared_modes[scope] = now + CROSS_GROUP_SHARED_SECONDS
+            return "已开启指定群的全量跨群转发，十分钟后自动关闭。"
         if action in ("cross_group_mode_start", "cross_group_mode_stop"):
             subject = member
             delegated = content is not None
@@ -970,6 +1030,7 @@ class QQBot(botpy.Client):
         if already_seen and not explicit_at:
             return
         text = re.sub(r"^<@!?[^>]+>\s*", "", raw_text).strip()
+        text = normalize_status_shortcut(text)
         raw = getattr(message, "raw_data", None) or {}
         # Commands remain available when QQ switches @ events to full-message events.
         has_content = text or getattr(message, "attachments", None) or raw.get("attachments") or raw.get("msg_elements")
@@ -998,7 +1059,19 @@ class QQBot(botpy.Client):
                     await group_ai.capture(message, group, member, raw_text, created=min(stamp, received).timestamp())
                 except Exception as error:
                     log.warning("Group message could not be cached (%s)", type(error).__name__)
-        if member and group in authorized and group in allowed and not CROSS_GROUP_COMMAND.match(text):
+        shared_targets = set()
+        if member and group in authorized and not already_seen and not text.startswith("/"):
+            if not getattr(getattr(message, "author", None), "bot", False):
+                now = time.monotonic()
+                for scope, expiry in getattr(self, "cross_group_shared_modes", {}).items():
+                    if group in scope and expiry > now:
+                        shared_targets.update(scope)
+                if self.cross_group_destinations(group, shared_targets):
+                    await self.forward_cross_group(
+                        message, raw_text, shared_targets, quiet=True,
+                        attachments=self.cross_group_attachments(message),
+                    )
+        if member and group in authorized and group in allowed and not shared_targets and not CROSS_GROUP_COMMAND.match(text):
             source = self.cross_group_reply_source(message)
             mode = self.active_cross_group_mode(member)
             targets = [source] if source else (
@@ -1048,7 +1121,7 @@ class QQBot(botpy.Client):
                 if not already_seen and member and group in allowed and group in authorized:
                     await self.reply_group_text(message, str(error), translate=False)
                 return
-        command, argument = match_group_command(text)
+        command, argument = match_group_command(text, getattr(self, "group_commands", None))
         if command:
             command = configure_group_command(command, self.settings)
             if command is None:
@@ -1160,9 +1233,9 @@ class QQBot(botpy.Client):
             if result is not True:
                 await self.send_group_text(group, "没有展开权限，或内容已过期。", msg_id=message.id)
             return
-        if re.match(r"^/(?:服务器|在线|伺服器情报|状态情报|设置头衔|清除头衔|设bot管理|取缔bot管理|取消bot管理|绑定Java|绑定基岩|关联基岩|我的绑定|换绑Java|换绑基岩|解绑|解除关联|帮助|help|本群ID|群服互通|跨群信息|大发命令|发命令|绑定|换绑|引导验证)(?:\s|$)", text, re.I):
+        if CROSS_GROUP_COMMAND.match(text) or re.match(r"^/(?:服务器|在线|机器状态情报|伺服器情报|状态情报|情报|status|设置头衔|清除头衔|设bot管理|取缔bot管理|取消bot管理|绑定Java|绑定基岩|关联基岩|我的绑定|换绑Java|换绑基岩|解绑|解除关联|帮助|help|本群ID|群服互通|大发命令|发命令|绑定|换绑|引导验证)(?:\s|$)", text, re.I):
             answer = await self.group_response(message)
-            preserve_output = re.match(r"^/(?:大发命令|发命令|跨群信息)\s", text)
+            preserve_output = CROSS_GROUP_COMMAND.match(text) or re.match(r"^/(?:大发命令|发命令)\s", text)
             if answer:
                 await self.reply_group_text(message, answer, translate=not bool(preserve_output))
         else:
@@ -1177,7 +1250,7 @@ class QQBot(botpy.Client):
             return
         text = (getattr(message, "content", "") or "").strip()
         if self.afterglow is None: return
-        reply = await self.afterglow.respond(user, text)
+        reply = await self.afterglow.respond(user, text, memory_source=self.group_ai.history)
         if reply:
             await message.reply(content=plain_game_output(reply))
 

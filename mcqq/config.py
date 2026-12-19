@@ -44,6 +44,9 @@ def load():
         cfg[key] = str((path.parent / cfg[key]).resolve())
     if cfg.get("group_ai_config"):
         cfg["group_ai_config"] = str((path.parent / cfg["group_ai_config"]).resolve())
+    for plugin in (cfg.get("plugins") or {}).values():
+        if isinstance(plugin, dict) and plugin.get("path"):
+            plugin["path"] = str((path.parent / plugin["path"]).resolve())
     if cfg.get("group_ai_word_filter"):
         cfg["group_ai_word_filter"] = str(Path(cfg["group_ai_word_filter"]).resolve())
     if cfg.get("daily_report_font"):

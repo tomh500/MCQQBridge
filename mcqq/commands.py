@@ -16,7 +16,7 @@ HELP = """【SMP 入服与账户】
 /SMP头衔 清除 或 /清除头衔 —— 恢复默认身份标签
 设置和清除共用冷却时间，普通群员 1 小时，群主和管理员 30 秒。
 /服状态 在线 或 /在线、/服务器 —— 查看各服在线人数
-/伺服器情报 或 /服状态 系统、/状态情报 —— 查看系统、内存、CPU、硬碟空间及 SMP 在线人数
+/机器状态情报 或 /情报、/status、#sl、/服状态 系统 —— 查看系统、运行时长、框架版本、资源和全服在线人数
 /群服互通 —— 查看 QQ 与游戏的互通方式
 
 【群情报与跨群】
@@ -54,7 +54,7 @@ COMMANDS = (
     ("帮助", "查看完整命令和用法"),
     ("跨群信息", "跨群转发及临时全量模式"),
     ("发命令", "以绑定玩家身份执行游戏指令"),
-    ("伺服器情报", "查看主机资源和SMP在线人数"),
+    ("伺服器情报", "查看主机资源和全服在线人数"),
     ("今日老婆", "每日抽一位，可换一次"),
 )
 
@@ -99,8 +99,13 @@ def expand_command_group(text):
     return f"/{command} {argument}" if argument else f"/{command}"
 
 
+def normalize_status_shortcut(text):
+    return "/伺服器情报" if text == "#sl" else text
+
+
 def parse(text):
-    text = expand_command_group(re.sub(r"^<@!?[^>]+>\s*", "", text or "").strip()).lstrip("/")
+    text = re.sub(r"^<@!?[^>]+>\s*", "", text or "").strip()
+    text = expand_command_group(normalize_status_shortcut(text)).lstrip("/")
     parts = text.split(maxsplit=2)
     if not parts or parts[0] in ("帮助", "help"):
         return "help", None, None
@@ -117,7 +122,7 @@ def parse(text):
         if not argument:
             raise ValueError(f"格式：/{command} @成员")
         return ("admin_add" if command == "设bot管理" else "admin_remove"), None, argument
-    if command in ("伺服器情报", "状态情报"):
+    if command in ("机器状态情报", "情报", "status", "伺服器情报", "状态情报"):
         if text[len(command):].strip():
             raise ValueError(f"格式：/{command}")
         return "system_info", None, None
@@ -130,6 +135,12 @@ def parse(text):
         target = {"总代": "proxy", "all": "ALL"}.get(argument[0].lower(), argument[0].lower())
         content = argument[1] if argument[1].startswith("/") else "/" + argument[1]
         return ("console_command" if command == "大发命令" else "game_command"), target, content
+    if command == "跨群消息":
+        argument = text[len(command):].strip()
+        match = re.fullmatch(r"全量\s+([^!]+?)\s*!\s*(开启|关闭|开|关)", argument)
+        if not match or any(not name.strip() for name in match.group(1).split(",")):
+            raise ValueError("格式：/跨群消息 全量 群别名,群别名 !开（或 !关）")
+        return "cross_group_shared_mode", match.group(1), match.group(2)
     if command == "跨群信息":
         argument = text[len(command):].strip()
         if not argument:
