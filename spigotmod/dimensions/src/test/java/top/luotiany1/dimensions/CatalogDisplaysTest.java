@@ -6,7 +6,7 @@ public final class CatalogDisplaysTest {
         assert "lunar_copper_ore".equals(LunarMaterials.oreModel(1));
         assert "lunar_tin_ore".equals(LunarMaterials.oreModel(2));
         assert "lunar_crystal_ore".equals(LunarMaterials.oreModel(3));
-        assert LunarMaterials.oreModel(4) == null;
+        assert "survey_lamp".equals(LunarMaterials.oreModel(4));
         assert LunarMaterials.oreModel(5) == null;
         assert !CatalogDisplays.hasDisplay(null);
         for (boolean center : new boolean[]{false, true}) {

@@ -117,6 +117,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         earthName = getConfig().getString("earth.world-name", Bukkit.getWorlds().getFirst().getName());
         templates.forEach((key, stack) -> earthCarriers.put(key.substring(key.indexOf(':') + 1), stack.getType()));
         new EarthOres(this).register();
+        new CreativePick(this).register();
         new EarthFluids(this).register();
         earthRecipes = new EarthRecipes(this);
         earthRecipes.register();
@@ -453,6 +454,12 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
     }
 
     LunarMaterials lunarMaterials() { return materials; }
+
+    String pickBlockId(org.bukkit.block.Block block) {
+        String id = utilityBlocks.idAt(block);
+        if (id == null) id = blocks.idAt(block);
+        return id != null ? id : materials.pickBlockId(block);
+    }
 
     String earthId(ItemStack item) {
         if (item == null || item.getType().isAir() || !item.hasItemMeta()) return null;

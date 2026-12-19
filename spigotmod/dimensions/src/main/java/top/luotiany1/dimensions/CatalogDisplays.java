@@ -201,7 +201,7 @@ final class CatalogDisplays implements Listener {
                 var offset = block.getChunk().getPersistentDataContainer().get(link, PersistentDataType.BYTE);
                 entity.setTransformationMatrix(padTransform(offset != null && offset == 4));
             } else entity.setTransformationMatrix(new Matrix4f().scaling(1.003f));
-            entity.setBrightness(new Display.Brightness(8, 15));
+            entity.setBrightness(new Display.Brightness("survey_lamp".equals(id) ? 15 : 8, 15));
             entity.setDisplayWidth(1.1f);
             entity.setDisplayHeight(1.1f);
         });

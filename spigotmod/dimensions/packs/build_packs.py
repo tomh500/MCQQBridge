@@ -393,6 +393,13 @@ def main():
             "parent": "minecraft:item/generated", "textures": {"layer0": item_asset},
         })
         java[f"assets/{NAMESPACE}/textures/item/{item_id}.png"] = textures[item_id]
+        if item_id == "survey_lamp":
+            # The luminous housing must cover the full collision block, including its corners.
+            face = ["oooooooooooooooo", "oabbbbbbbbbbbbao", "obodddddddddodbo",
+                    "obdyyyyyyyyyydbo", "obdywwwwwwwwydbo", "obdywhhhhhhwydbo",
+                    "obdywhcccchwydbo", "obdywhcccchwydbo"]
+            housing = render_sprite(item_id, {"palette": sprite["palette"], "pixels": face + face[::-1]})
+            compatible_block_model(java, item_id, housing, "minecraft:block/glowstone")
 
         icon = f"{NAMESPACE}.{item_id}"
         bedrock_asset = f"textures/items/{NAMESPACE}/{item_id}"

@@ -15,6 +15,9 @@ if (!$MultiverseJar) { $MultiverseJar = Join-Path $output 'multiverse-core-5.8.2
 if (!$GsonJar) { $GsonJar = (Get-ChildItem "$workspace/server/survival/bundler/libraries/gson-*.jar" | Sort-Object Name | Select-Object -Last 1).FullName }
 $joml = (Get-ChildItem "$workspace/server/survival/bundler/libraries/joml-*.jar" | Sort-Object Name | Select-Object -Last 1).FullName
 $classpath = @($SpigotApi, $MasterJar, $MultiverseJar, $GsonJar, $joml) | ForEach-Object { (Resolve-Path -LiteralPath $_).Path }
+foreach ($module in 'transport', 'common') {
+    $classpath += (Get-ChildItem "$workspace/server/survival/bundler/libraries/netty-$module-[0-9]*.jar" | Sort-Object Name | Select-Object -Last 1).FullName
+}
 $classes = (New-Item -ItemType Directory -Path (Join-Path $output ([Guid]::NewGuid().ToString()))).FullName
 try {
     $sources = @(Get-ChildItem -LiteralPath "$PSScriptRoot/src/main/java" -Recurse -Filter '*.java' |

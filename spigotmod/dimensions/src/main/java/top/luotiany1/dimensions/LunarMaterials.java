@@ -91,12 +91,20 @@ final class LunarMaterials implements Listener {
             case 1 -> "lunar_copper_ore";
             case 2 -> "lunar_tin_ore";
             case 3 -> "lunar_crystal_ore";
+            case LAMP_ID -> "survey_lamp";
             default -> null;
         };
     }
 
     String placedOre(Block block) {
         return oreModel(markedId(block, block.getType()));
+    }
+
+    String pickBlockId(Block block) {
+        if (block.getType() == Material.BROWN_MUSHROOM_BLOCK && (isMarked(block)
+                || block.getWorld().getGenerator() instanceof LunarGenerator
+                && block.getBlockData().getAsString().equals(LunarGenerator.ROCK_STATE))) return "lunar_breccia";
+        return placedOre(block);
     }
 
     void restoreOres(Chunk chunk) {
