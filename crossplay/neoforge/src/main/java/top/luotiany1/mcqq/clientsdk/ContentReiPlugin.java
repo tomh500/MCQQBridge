@@ -2,6 +2,7 @@ package top.luotiany1.mcqq.clientsdk;
 
 import java.util.*;
 import me.shedaniel.rei.api.client.plugins.REIClientPlugin;
+import me.shedaniel.rei.api.client.registry.category.CategoryRegistry;
 import me.shedaniel.rei.api.client.registry.display.DisplayRegistry;
 import me.shedaniel.rei.api.client.registry.display.DynamicDisplayGenerator;
 import me.shedaniel.rei.api.client.registry.entry.EntryRegistry;
@@ -13,7 +14,6 @@ import me.shedaniel.rei.plugin.client.displays.ClientsidedCraftingDisplay;
 import me.shedaniel.rei.plugin.common.displays.DefaultCampfireDisplay;
 import me.shedaniel.rei.plugin.common.displays.cooking.DefaultSmeltingDisplay;
 import net.minecraft.client.Minecraft;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
 
 /** Optional integration. Only REI loads this entry point. */
@@ -42,6 +42,10 @@ public final class ContentReiPlugin implements REIClientPlugin {
         if (!registry.isReloading()) registry.refilter();
     }
 
+    @Override public void registerCategories(CategoryRegistry registry) {
+        registry.add(new ServerProcessCategory());
+    }
+
     @Override public void registerDisplays(DisplayRegistry registry) {
         registry.registerGlobalDisplayGenerator(new DynamicDisplayGenerator<Display>() {
             @Override public Optional<List<Display>> getRecipeFor(EntryStack<?> stack) { return lookup(stack, false); }
@@ -49,18 +53,11 @@ public final class ContentReiPlugin implements REIClientPlugin {
         });
     }
 
-    static boolean same(ItemStack a, ItemStack b) {
-        return a.getItem() == b.getItem() && Objects.equals(a.get(DataComponents.ITEM_MODEL), b.get(DataComponents.ITEM_MODEL))
-                && Objects.equals(a.get(DataComponents.POTION_CONTENTS), b.get(DataComponents.POTION_CONTENTS));
-    }
-
     private Optional<List<Display>> lookup(EntryStack<?> stack, boolean usage) {
         if (!(stack.getValue() instanceof ItemStack item)) return Optional.empty();
         List<Display> result = new ArrayList<>();
         for (var catalog : current) for (var recipe : catalog.recipes()) {
-            boolean matches = usage ? recipe.inputs().stream().flatMap(List::stream).anyMatch(i -> same(i, item))
-                    : same(recipe.output(), item);
-            if (!matches) continue;
+            if (!recipe.matches(item, usage)) continue;
             var in = recipe.inputs().stream().map(slot -> EntryIngredient.of(
                     slot.stream().map(ContentReiPlugin::entry).toList())).toList();
             var out = List.of(EntryIngredient.of(entry(recipe.output())));
@@ -68,7 +65,8 @@ public final class ContentReiPlugin implements REIClientPlugin {
                 case "campfire" -> result.add(new DefaultCampfireDisplay(in, out, Optional.of(recipe.id()), recipe.ticks()));
                 case "smelting" -> result.add(new DefaultSmeltingDisplay(in, out, Optional.of(recipe.id()), 0, recipe.ticks()));
                 case "crafting_shapeless" -> result.add(new ClientsidedCraftingDisplay.Shapeless(in, out, Optional.empty()));
-                default -> { }
+                case "crafting_shaped" -> result.add(new ClientsidedCraftingDisplay.Shaped(in, out, Optional.empty(), 3, 3));
+                default -> result.add(new ServerProcessCategory.Process(recipe, in, out));
             }
         }
         return result.isEmpty() ? Optional.empty() : Optional.of(result);

@@ -57,7 +57,7 @@ public final class ContentJeiPlugin implements IModPlugin {
                 if (slot == null || !slot.hasItem()) return Optional.empty();
                 ItemStack stack = slot.getItem();
                 ServerItem match = models.get(stack.get(DataComponents.ITEM_MODEL));
-                if (match == null || match.stack().getItem() != stack.getItem()) return Optional.empty();
+                if (match == null) return Optional.empty();
                 return factory.createBuilder(ITEMS, match).buildWithArea(
                         screen.getLeftPos() + slot.x, screen.getTopPos() + slot.y, 16, 16);
             }
