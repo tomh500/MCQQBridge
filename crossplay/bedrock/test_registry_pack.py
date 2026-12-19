@@ -1,0 +1,144 @@
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from zipfile import ZipFile
+
+from registry_pack import add_state, build_registry, read_registry
+
+
+class RegistryPackTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.output = self.root / "out"
+        self.pack = self.output / "BedrockMaster.mcpack"
+        self.registry = self.root / "registry.tsv"
+        self.assets = self.root / "pack"
+        self.states = self.root / "states.json"
+
+    def build(self, *args):
+        subprocess.run([sys.executable, str(Path(__file__).with_name("build-pack.py")),
+                        "--output", self.output, *args], check=True, capture_output=True)
+
+    def test_base_and_registry(self):
+        self.build()
+        with ZipFile(self.pack) as pack:
+            self.assertIn("ui/bedrockmaster.json", pack.namelist())
+            probe = pack.read("textures/ui/mastergal/probe.png")
+            self.assertEqual(json.loads(pack.read("manifest.json"))["header"]["version"], [0, 2, 2])
+        self.registry.write_text("# sample\n\nBLOCK\tdemo:rock\tminecraft:brown_mushroom_block\n"
+                                 "ITEM\tdemo:part\tminecraft:paper\nENTITY\tdemo:robot\tminecraft:armor_stand\n",
+                                 encoding="utf-8")
+        state = "down=true,east=false,north=true,south=false,up=false,west=true"
+        self.states.write_text(json.dumps({"demo:rock": state}), encoding="utf-8")
+        domain = self.assets / "assets/demo"
+        for key in ("item/part", "block/rock", "entity/robot"):
+            file = domain / f"textures/{key}.png"
+            file.parent.mkdir(parents=True)
+            file.write_bytes(probe)
+        geometry = domain / "bedrock/models/entity/robot.geo.json"
+        geometry.parent.mkdir(parents=True)
+        geometry.write_text(json.dumps({
+            "format_version": "1.12.0",
+            "minecraft:geometry": [{"description": {"identifier": "geometry.test"}, "bones": [{"name": "root"}]}],
+        }), encoding="utf-8")
+        files = {}
+        default = build_registry(self.registry, self.assets, None, files)
+        self.assertEqual(default["bedrockmaster-blocks.json"]["blocks"], {})
+        flags = ["--registry", self.registry, "--block-states", self.states, "--version", "0", "2", "3"]
+        self.build(*flags, "--assets", self.assets)
+        expected = self.pack.read_bytes()
+        bundle = self.root / "java.zip"
+        with ZipFile(bundle, "w") as archive:
+            for file in domain.rglob("*"):
+                if file.is_file():
+                    archive.write(file, file.relative_to(self.assets))
+            archive.writestr("ignored.class", b"never include arbitrary files")
+        self.build(*flags, "--assets", bundle)
+        self.assertEqual(self.pack.read_bytes(), expected)
+        mappings = self.output / "custom_mappings"
+        items = json.loads((mappings / "bedrockmaster-items.json").read_bytes())["items"]
+        blocks = json.loads((mappings / "bedrockmaster-blocks.json").read_bytes())["blocks"]
+        block = blocks["minecraft:brown_mushroom_block"]
+        self.assertTrue(block["only_override_states"])
+        self.assertEqual(list(block["state_overrides"]), [state])
+        self.assertEqual(items["minecraft:paper"][0]["model"], "demo:part")
+        with ZipFile(self.pack) as pack:
+            self.assertIsNone(pack.testzip())
+            self.assertNotIn("ignored.class", pack.namelist())
+            manifest = json.loads(pack.read("manifest.json"))
+            self.assertEqual(manifest["header"]["version"], [0, 2, 3])
+            self.assertEqual(manifest["header"]["version"], manifest["modules"][0]["version"])
+            for group in items.values():
+                icon = group[0]["bedrock_options"]["icon"]
+                atlas = json.loads(pack.read("textures/item_texture.json"))
+                self.assertEqual(pack.read(atlas["texture_data"][icon]["textures"] + ".png"), probe)
+            terrain = json.loads(pack.read("textures/terrain_texture.json"))
+            self.assertIn(block["state_overrides"][state]["material_instances"]["*"]["texture"],
+                          terrain["texture_data"])
+            entity = json.loads(pack.read("entity/mastergal.demo.robot.entity.json"))
+            model = json.loads(pack.read("models/entity/mastergal.demo.robot.geo.json"))
+            description = entity["minecraft:client_entity"]["description"]
+            self.assertEqual(description["identifier"], "demo:robot")
+            self.assertEqual(description["geometry"]["default"],
+                             model["minecraft:geometry"][0]["description"]["identifier"])
+
+    def test_invalid_or_oversize_registry(self):
+        for value in ("ITEM\ta:part\tminecraft:paper\nBLOCK\ta:part\tminecraft:stone",
+                      "ITEM\ta:../foo\tminecraft:paper", "ITEM\tminecraft:foo\tminecraft:paper",
+                      "CLASS\ta:code\tminecraft:paper", "ITEM\ta:foo\tb:bar", "# " + "x" * 524288,
+                      " #bad comment", " ", "ITEM\ta:part\tminecraft:paper\r",
+                      "".join(f"ITEM\ta:item{i}\tminecraft:paper\n" for i in range(4097))):
+            self.registry.write_bytes(value.encode("utf-8"))
+            with self.assertRaises(ValueError):
+                read_registry(self.registry)
+
+    def test_static_model_references(self):
+        self.build()
+        with ZipFile(self.pack) as pack:
+            probe = pack.read("textures/ui/mastergal/probe.png")
+        self.registry.write_bytes(b"BLOCK\tdemo:panel\tminecraft:stone\nITEM\tdemo:clear\tminecraft:paper\n")
+        bundle = self.root / "java.zip"
+        with ZipFile(bundle, "w") as archive:
+            for key, model in (("panel", "shared:block/frame"), ("clear", "minecraft:block/glass")):
+                archive.writestr(f"assets/demo/items/{key}.json", json.dumps({
+                    "model": {"type": "minecraft:model", "model": model}}))
+            archive.writestr("assets/shared/models/block/frame.json", json.dumps({
+                "textures": {"particle": "shared:block/back", "north": "#front",
+                             "front": "shared:block/legacy/front"}}))
+            archive.writestr("assets/shared/textures/block/legacy/front.png", probe)
+        files = {}
+        build_registry(self.registry, bundle, None, files)
+        atlas = json.loads(files["textures/item_texture.json"])["texture_data"]
+        self.assertEqual(files[atlas["mastergal.demo.panel"]["textures"] + ".png"], probe)
+        self.assertEqual(atlas["mastergal.demo.clear"]["textures"], "textures/blocks/glass")
+
+    def test_bad_texture_references(self):
+        self.registry.write_bytes(b"ITEM\tdemo:part\tminecraft:paper\n")
+        model = self.assets / "assets/demo/models/item/part.json"
+        model.parent.mkdir(parents=True)
+        for ref in ("#layer0", "#missing", "demo:../escape", "../outside:tex", "demo:/absolute"):
+            model.write_text(json.dumps({"textures": {"layer0": ref}}), encoding="utf-8")
+            with self.subTest(ref=ref), self.assertRaises(ValueError):
+                build_registry(self.registry, self.assets, None, {})
+
+    def test_missing_asset(self):
+        self.assets.mkdir()
+        self.registry.write_text("ITEM\ta:part\tminecraft:paper", encoding="utf-8")
+        with self.assertRaises(FileNotFoundError):
+            build_registry(self.registry, self.assets, None, {})
+
+    def test_state_collision(self):
+        overrides = {}
+        add_state(overrides, "minecraft:note_block", "instrument=banjo,note=1", "a")
+        for invalid in ("note=1,instrument=banjo", "note=2,note=3", "", "*"):
+            with self.assertRaises(ValueError):
+                add_state(overrides, "minecraft:note_block", invalid, "b")
+
+
+if __name__ == "__main__":
+    unittest.main()
