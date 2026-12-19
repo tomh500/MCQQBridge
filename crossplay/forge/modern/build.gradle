@@ -5,7 +5,7 @@ plugins {
 }
 
 group = 'top.luotiany1'
-version = '0.3.17'
+version = '0.3.18'
 base { archivesName = 'ForgeMasterModernAdapter' }
 def targets = [
     '1.16.5': '36.2.42', '1.20.1': '47.4.29', '1.21.11': '61.2.5',
@@ -43,6 +43,16 @@ sourceSets.main.java {
             '**/ForgeMasterMenu.java', '**/ForgeSwordGuard.java'
 }
 if (!mapped) sourceSets.main.java.srcDir 'src/routing/java'
+if (!mapped) {
+    sourceSets.test.java.srcDir 'src/packTest/java'
+    tasks.register('checkPackMetadata', JavaExec) {
+        dependsOn testClasses
+        classpath = sourceSets.test.output + sourceSets.test.compileClasspath
+        mainClass = 'top.luotiany1.mcqq.crossplay.PackMetadataTest'
+        args file('../src/main/resources/pack.mcmeta')
+    }
+    check.dependsOn checkPackMetadata
+}
 if (!mapped && !(target in ['26.1', '26.1.1', '26.1.2'])) {
     sourceSets.main.java.srcDir 'src/native/java'
     sourceSets.main.java.srcDir 'src/forge26/java'

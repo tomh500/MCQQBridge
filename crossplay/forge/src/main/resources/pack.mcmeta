@@ -1,9 +1,9 @@
 {
   "pack": {
     "description": "ForgeMaster resources",
-    "pack_format": 6,
-    "supported_formats": [6, 97],
-    "min_format": 6,
-    "max_format": [97, 1]
+    "pack_format": 15,
+    "supported_formats": [1, 104],
+    "min_format": 1,
+    "max_format": 104
   }
 }
