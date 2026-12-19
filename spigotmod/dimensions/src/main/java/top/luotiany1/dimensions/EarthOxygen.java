@@ -1,11 +1,13 @@
 package top.luotiany1.dimensions;
 
 import java.util.ArrayDeque;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.UUID;
 import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
 import org.bukkit.GameMode;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
@@ -16,7 +18,9 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
@@ -24,12 +28,24 @@ import org.bukkit.persistence.PersistentDataType;
 final class EarthOxygen implements Listener {
     static final String COMPRESSOR = "oxygen_compressor";
     private static final String COLLECTOR = "air_harvester";
-    private static final BlockFace[] SIDES = {BlockFace.UP, BlockFace.DOWN, BlockFace.EAST,
+    private static final String STORAGE = "oxygen_storage_module", BUBBLE = "air_distributor",
+            SEALER = "air_regulator", DECOMPRESSOR = "oxygen_decompressor";
+    static final BlockFace[] SIDES = {BlockFace.UP, BlockFace.DOWN, BlockFace.EAST,
             BlockFace.WEST, BlockFace.NORTH, BlockFace.SOUTH};
     static final int BREATH_TICKS = 9;
     private static final int PERIOD = 10;
     private final DimensionPlugin plugin;
-    private final Map<Block, UUID> filling = new HashMap<>();
+    private final LinkedHashMap<Block, UUID> filling = new LinkedHashMap<>();
+    private final LinkedHashMap<Block, Station> stations = new LinkedHashMap<>();
+    private final LinkedHashMap<Block, Station> supplying = new LinkedHashMap<>();
+    private final LinkedHashSet<Block> scans = new LinkedHashSet<>();
+    private static EarthOxygen active;
+    private int tick;
+
+    private static final class Station {
+        int radius, next, expires, rescan;
+        Set<OxygenRoom.Cell> room = Set.of();
+    }
 
     enum Tank {
         LIGHT("light", 900), MEDIUM("medium", 1800), HEAVY("heavy", 2700);
@@ -71,41 +87,133 @@ final class EarthOxygen implements Listener {
     EarthOxygen(DimensionPlugin plugin) { this.plugin = plugin; }
 
     void register() {
+        active = this;
         Bukkit.getPluginManager().registerEvents(this, plugin);
-        Bukkit.getScheduler().runTaskTimer(plugin, () -> filling.entrySet().removeIf(entry ->
-                !pump(entry.getKey(), Bukkit.getPlayer(entry.getValue()))), PERIOD, PERIOD);
+        for (var world : Bukkit.getWorlds()) for (var chunk : world.getLoadedChunks()) restore(chunk);
+        Bukkit.getScheduler().runTaskTimer(plugin, this::step, 1, 1);
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    static boolean breathable(Player player) {
+        if (active == null) return false;
+        var eye = player.getEyeLocation();
+        var cell = new OxygenRoom.Cell(eye.getBlockX(), eye.getBlockY(), eye.getBlockZ());
+        for (var entry : active.supplying.entrySet()) {
+            Block block = entry.getKey();
+            var station = entry.getValue();
+            if (block.getWorld() != eye.getWorld() || station.expires <= active.tick || !loaded(block)) continue;
+            if (station.room.contains(cell) || OxygenRoom.inside(station.radius,
+                    eye.getX() - block.getX() - .5, eye.getY() - block.getY() - .5,
+                    eye.getZ() - block.getZ() - .5)) return true;
+        }
+        return false;
+    }
+
+    static int capacity(String id) {
+        if (STORAGE.equals(id)) return 60000;
+        if (BUBBLE.equals(id) || COLLECTOR.equals(id)) return 6000;
+        if (DECOMPRESSOR.equals(id) || COMPRESSOR.equals(id)) return 1200;
+        return SEALER.equals(id) ? 10000 : 0;
+    }
+
+    private static boolean automatic(String id) {
+        return STORAGE.equals(id) || BUBBLE.equals(id) || SEALER.equals(id);
+    }
+
+    private static boolean loaded(Block block) {
+        return block.getWorld().isChunkLoaded(block.getX() >> 4, block.getZ() >> 4);
+    }
+
+    private NamespacedKey index() { return new NamespacedKey(plugin, "oxygen_stations"); }
+
+    private void remember(Block block, boolean add) {
+        var data = block.getChunk().getPersistentDataContainer();
+        int pos = (block.getY() << 8) | ((block.getX() & 15) << 4) | (block.getZ() & 15);
+        int[] old = data.getOrDefault(index(), PersistentDataType.INTEGER_ARRAY, new int[0]);
+        var positions = java.util.Arrays.stream(old).filter(i -> i != pos);
+        if (add) positions = java.util.stream.IntStream.concat(positions, java.util.stream.IntStream.of(pos));
+        int[] updated = positions.toArray();
+        if (updated.length == 0) data.remove(index());
+        else data.set(index(), PersistentDataType.INTEGER_ARRAY, updated);
+    }
+
+    @EventHandler
+    public void load(ChunkLoadEvent event) { restore(event.getChunk()); }
+
+    private void restore(Chunk chunk) {
+        var positions = chunk.getPersistentDataContainer().get(index(), PersistentDataType.INTEGER_ARRAY);
+        if (positions == null) return;
+        for (int pos : positions) {
+            int y = pos >> 8;
+            if (y < chunk.getWorld().getMinHeight() || y >= chunk.getWorld().getMaxHeight()) continue;
+            var block = chunk.getBlock((pos >> 4) & 15, y, pos & 15);
+            stations.putIfAbsent(block, new Station());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void place(BlockPlaceEvent event) {
+        if (!event.canBuild()) return;
+        String id = plugin.earthId(event.getItemInHand());
+        if (capacity(id) == 0) return;
+        Block block = event.getBlock();
+        store(block, 0);
+        if (automatic(id)) {
+            remember(block, true);
+            stations.put(block, new Station());
+        }
+    }
+
+    // Handle full tanks before the general HIGHEST-priority equipment shortcut.
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void use(PlayerInteractEvent event) {
         if (event.getAction() != Action.RIGHT_CLICK_BLOCK || event.getHand() != EquipmentSlot.HAND) return;
         Block block = event.getClickedBlock();
         String id = plugin.earthBlocks().idAt(block);
-        if (!COLLECTOR.equals(id) && !COMPRESSOR.equals(id)) return;
+        if (capacity(id) == 0 && !COMPRESSOR.equals(id)) return;
         Player player = event.getPlayer();
         if (player.isSneaking() && event.hasItem() && event.getItem().getType().isBlock()) return;
         event.setCancelled(true);
         if (!DimensionPlugin.canPlay(player) || player.getGameMode() == GameMode.SPECTATOR) return;
-        if (COLLECTOR.equals(id)) {
-            player.sendMessage("空气收集机 · " + stored(block) + " / 6000。主世界供电后按需采集，可直连压缩机或使用输气管。");
+        var tank = Tank.find(plugin.earthId(event.getItem()));
+        if (automatic(id) && !stations.containsKey(block)) {
+            remember(block, true);
+            stations.put(block, new Station());
+        }
+        if (!COMPRESSOR.equals(id) && !(tank != null && (DECOMPRESSOR.equals(id) || STORAGE.equals(id)))) {
+            var station = stations.get(block);
+            String info = switch (id) {
+                case BUBBLE -> "空气分配机 · 半径 " + station.radius / 100.0 + " 格";
+                case SEALER -> "舱室调压机 · " + (station.room.isEmpty() ? "未密封，请检查顶部通风口及舱壁"
+                        : "已密封 " + station.room.size() + " 格");
+                case STORAGE -> "储氧模块 · 可连接收集机或手持氧气罐注入";
+                case DECOMPRESSOR -> "氧气解压机 · 通电后手持氧气罐注入";
+                default -> "空气收集机 · 主世界通电按需采集";
+            };
+            player.sendMessage(info + " · " + stored(block, id) + " / " + capacity(id)
+                    + (station != null && !STORAGE.equals(id) && station.expires <= tick ? " · 供氧停止" : ""));
             return;
         }
-        if (Tank.find(plugin.earthId(event.getItem())) == null) {
-            player.sendMessage("手持氧气罐右击充氧。收集机和压缩机都需紧邻发电机。");
+        if (tank == null) {
+            player.sendMessage("手持氧气罐右击充氧。连接供电和氧气管网。");
             return;
         }
         if (filling.containsValue(player.getUniqueId()) || filling.putIfAbsent(block, player.getUniqueId()) != null) {
-            player.sendMessage("正在充氧。");
+            player.sendMessage("正在输氧。");
         }
-        else player.sendMessage("开始充氧，保持手持氧气罐。切换物品可暂停。");
+        else player.sendMessage((COMPRESSOR.equals(id) ? "开始充氧" : "开始放氧") + "，保持手持氧气罐。切换物品可暂停。");
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void broken(BlockBreakEvent event) {
         Block block = event.getBlock();
         filling.remove(block);
-        if (COLLECTOR.equals(plugin.earthBlocks().idAt(block))) {
-            block.getChunk().getPersistentDataContainer().remove(key(block));
+        String id = plugin.earthBlocks().idAt(block);
+        if (capacity(id) != 0) store(block, 0);
+        if (automatic(id)) {
+            remember(block, false);
+            stations.remove(block);
+            supplying.remove(block);
+            scans.remove(block);
         }
     }
 
@@ -114,18 +222,32 @@ final class EarthOxygen implements Listener {
                 + block.getY() + "/" + (block.getZ() & 15));
     }
 
-    private int stored(Block block) {
+    private int stored(Block block, String id) {
         return Math.clamp(block.getChunk().getPersistentDataContainer().getOrDefault(key(block),
-                PersistentDataType.INTEGER, 0), 0, 6000);
+                PersistentDataType.INTEGER, 0), 0, capacity(id));
     }
 
-    private Block collector(Block start) {
+    private void store(Block block, int value) {
+        var data = block.getChunk().getPersistentDataContainer();
+        if (value == 0) data.remove(key(block));
+        else data.set(key(block), PersistentDataType.INTEGER, value);
+    }
+
+    static boolean pipe(String id) {
+        return "air_duct".equals(id) || "sealed_oxygen_pipe".equals(id) || "walkway_air_duct".equals(id)
+                || id != null && id.startsWith("oxygen_pipe_");
+    }
+
+    private int draw(Block start, int need, boolean storage) {
+        if (need <= 0) return 0;
         var seen = new HashSet<Block>();
         var queue = new ArrayDeque<Block>();
         seen.add(start);
         queue.add(start);
         var world = start.getWorld();
-        while (!queue.isEmpty()) {
+        int taken = 0;
+        Block collector = null;
+        while (!queue.isEmpty() && seen.size() <= 256) {
             Block block = queue.remove();
             for (var side : SIDES) {
                 int y = block.getY() + side.getModY();
@@ -135,54 +257,150 @@ final class EarthOxygen implements Listener {
                 Block next = block.getRelative(side);
                 if (!seen.add(next)) continue;
                 String id = plugin.earthBlocks().idAt(next);
-                if (COLLECTOR.equals(id)) return next;
-                if ("air_duct".equals(id) && seen.size() <= 256) queue.add(next);
+                if (pipe(id)) queue.add(next);
+                else if (COLLECTOR.equals(id) && plugin.earthWorld(world)) collector = next;
+                else if (DECOMPRESSOR.equals(id) || !storage && STORAGE.equals(id)) {
+                    int amount = stored(next, id);
+                    int used = Math.min(amount, need - taken);
+                    if (used > 0) store(next, amount - used);
+                    taken += used;
+                    if (taken == need) return taken;
+                }
             }
         }
-        return null;
+        if (collector == null) return taken;
+        int available = stored(collector, COLLECTOR);
+        if (available < need - taken && EarthFluids.takeEnergy(plugin, collector, 10 * PERIOD)) available += 93;
+        int used = Math.min(available, need - taken);
+        store(collector, available - used);
+        return taken + used;
     }
 
     static int intake(int remaining, int capacity) {
         return Math.clamp(Math.ceilDiv(capacity - remaining, BREATH_TICKS), 0, PERIOD * 2);
     }
 
+    private void step() {
+        tick++;
+        supplying.values().removeIf(station -> station.expires <= tick);
+        // Limit network searches and seal checks independently, even during chunk restores.
+        for (int i = Math.min(4, stations.size()); i > 0; i--) {
+            var entry = stations.pollFirstEntry();
+            var block = entry.getKey();
+            var station = entry.getValue();
+            if (!loaded(block)) {
+                scans.remove(block);
+                continue;
+            }
+            if (station.next <= tick) {
+                String id = plugin.earthBlocks().idAt(block);
+                if (!automatic(id)) continue;
+                station.next = tick + PERIOD;
+                runStation(block, station, id);
+            }
+            stations.put(block, station);
+        }
+        if (!scans.isEmpty()) {
+            Block block = scans.removeFirst();
+            var station = stations.get(block);
+            if (station != null && loaded(block) && station.expires > tick) {
+                station.room = OxygenRoom.scan(block, plugin.earthBlocks());
+                station.rescan = tick + 40;
+            }
+        }
+        if (tick % PERIOD == 0) {
+            for (int i = Math.min(4, filling.size()); i > 0; i--) {
+                var entry = filling.pollFirstEntry();
+                if (pump(entry.getKey(), Bukkit.getPlayer(entry.getValue()))) {
+                    filling.put(entry.getKey(), entry.getValue());
+                }
+            }
+        }
+    }
+
+    private void runStation(Block block, Station station, String id) {
+        int before = stored(block, id);
+        boolean storage = STORAGE.equals(id);
+        int amount = before + draw(block, Math.min(capacity(id) - before, storage ? 1000 : 200), storage);
+        if (!storage) {
+            boolean bubble = BUBBLE.equals(id);
+            int cost = PERIOD * (bubble ? 8 : station.room.isEmpty() ? 12 : 2);
+            boolean supplied = amount >= cost && EarthFluids.takeEnergy(plugin, block, PERIOD * (bubble ? 10 : 5));
+            if (supplied) {
+                amount -= cost;
+                station.expires = tick + PERIOD + 1;
+                supplying.put(block, station);
+                if (!bubble && station.rescan <= tick) scans.add(block);
+            } else {
+                station.expires = 0;
+                supplying.remove(block);
+                station.room = Set.of();
+                station.rescan = 0;
+            }
+            if (bubble) {
+                station.radius = OxygenRoom.radius(station.radius, supplied, PERIOD);
+                if (station.radius >= 100) {
+                    double radius = station.radius / 100.0;
+                    var center = block.getLocation().add(.5, .5, .5);
+                    for (int i = 0; i < 12; i++) {
+                        double angle = (tick + i * 30) * Math.PI / 180;
+                        block.getWorld().spawnParticle(org.bukkit.Particle.END_ROD,
+                                center.getX() + Math.cos(angle) * radius, center.getY(),
+                                center.getZ() + Math.sin(angle) * radius, 1, 0, 0, 0, 0);
+                    }
+                }
+            }
+        }
+        if (amount != before) store(block, amount);
+    }
+
     private boolean pump(Block block, Player player) {
         if (player == null || player.isDead() || player.getGameMode() == GameMode.SPECTATOR
                 || !DimensionPlugin.canPlay(player) || player.getWorld() != block.getWorld()
                 || player.getLocation().distanceSquared(block.getLocation()) > 64
-                || !block.getWorld().isChunkLoaded(block.getX() >> 4, block.getZ() >> 4)
-                || !COMPRESSOR.equals(plugin.earthBlocks().idAt(block))) return false;
+                || !loaded(block)) return false;
+        String id = plugin.earthBlocks().idAt(block);
+        if (!COMPRESSOR.equals(id) && !DECOMPRESSOR.equals(id) && !STORAGE.equals(id)) return false;
         var inventory = player.getInventory();
         var held = inventory.getItemInMainHand();
         var tank = Tank.find(plugin.earthId(held));
         if (tank == null) return false;
         int ticks = tank.ticks(plugin, held);
-        int amount = intake(ticks, tank.capacity);
-        if (amount == 0) {
-            player.sendMessage("氧气罐已满。");
-            return false;
-        }
-        Block source = collector(block);
-        if (source == null || !plugin.earthWorld(source.getWorld())) {
-            player.sendMessage("请在主世界连接空气收集机。");
-            return false;
-        }
-        int oxygen = stored(source);
-        var data = source.getChunk().getPersistentDataContainer();
-        if (oxygen < amount) {
-            if (!EarthFluids.takeEnergy(plugin, source, 10 * PERIOD)) {
-                player.sendMessage("空气收集机供电不足。");
+        int oxygen = stored(block, id);
+        boolean charge = COMPRESSOR.equals(id);
+        if (charge) {
+            int amount = intake(ticks, tank.capacity);
+            if (amount == 0) {
+                player.sendMessage("氧气罐已满。");
                 return false;
             }
-            oxygen += 93;
-            data.set(key(source), PersistentDataType.INTEGER, oxygen);
+            oxygen += draw(block, amount - oxygen, false);
+            if (oxygen == 0) {
+                player.sendMessage("管网缺氧，请检查收集机供电或储氧模块。");
+                return false;
+            }
+            amount = Math.min(amount, oxygen);
+            if (!EarthFluids.takeEnergy(plugin, block, 15 * ((amount + 1) / 2))) {
+                store(block, oxygen);
+                player.sendMessage("氧气压缩机供电不足。");
+                return false;
+            }
+            store(block, oxygen - amount);
+            ticks = Math.min(tank.capacity, ticks + amount * BREATH_TICKS);
+        } else {
+            int amount = Math.min(Math.min(ticks / BREATH_TICKS, capacity(id) - oxygen),
+                    PERIOD * (STORAGE.equals(id) ? 100 : 1));
+            if (amount == 0) {
+                player.sendMessage(oxygen == capacity(id) ? "储氧空间已满。" : "氧气罐不足一个单位。");
+                return false;
+            }
+            if (DECOMPRESSOR.equals(id) && !EarthFluids.takeEnergy(plugin, block, 10 * amount)) {
+                player.sendMessage("氧气解压机供电不足。");
+                return false;
+            }
+            store(block, oxygen + amount);
+            ticks -= amount * BREATH_TICKS;
         }
-        if (!EarthFluids.takeEnergy(plugin, block, 15 * ((amount + 1) / 2))) {
-            player.sendMessage("氧气压缩机供电不足。");
-            return false;
-        }
-        data.set(key(source), PersistentDataType.INTEGER, oxygen - amount);
-        ticks = Math.min(tank.capacity, ticks + amount * BREATH_TICKS);
         var remainder = held.clone();
         inventory.setItemInMainHand(tank.item(plugin, ticks));
         if (remainder.getAmount() > 1) {
@@ -190,6 +408,7 @@ final class EarthOxygen implements Listener {
             plugin.giveItem(player, remainder);
         }
         if (ticks == tank.capacity) player.sendMessage("充氧完成，可供氧 " + ticks / 20 + " 秒。");
-        return ticks < tank.capacity;
+        if (ticks == 0) player.sendMessage("放氧完成，已返还空罐。");
+        return charge ? ticks < tank.capacity : ticks > 0;
     }
 }
