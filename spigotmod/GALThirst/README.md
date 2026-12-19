@@ -1,4 +1,4 @@
-# GALThirst 0.1.13
+# GALThirst 0.1.14
 
 面向 Spigot 26.2 和 Java 25 的饮水玩法插件。后端需要 SpigotMaster，兼容正式服旧版 SpigotMasterGAL 0.4.8。Java 资源包声明兼容 Minecraft 26.2 至 26.3（格式 88.0 至 97.1）。
 
@@ -35,7 +35,7 @@
 
 `galthirst:hud` 保留给先前的隔离实验。服务端通过 `mastergal:content_catalog_v1` 和 `mastergal:status_row_v1` 主动将目录和水滴状态发给声明了通用能力的客户端。Java 资源包包含从原 MOD 图集裁切的水滴图标和储备标记。
 
-`galthirst:catalog` 接受空正文请求，返回 UTF-8 JSON。顶层包含 `version: 1`、`items` 和 `recipes`。每条配方包含 `id`、`type`、`ticks`、各槽候选 `inputs` 和 `output`。目录包含 23 件物品和 5 条配方。四条有序配方和两条含多种精确水质变体的工作台过滤配方由 Bukkit 注册，可在工作台使用。
+支持压缩目录的客户端收到 23 件物品和全部 11 条配方。有序合成固定九格，空格以空数组保留，普通滤网的制作和修复分别列出。旧版 `galthirst:catalog` 空正文请求与不支持压缩的客户端保留 23 件物品和 5 条配方。
 
 物品记录的 `item` 是原版注册 ID，`id` 是自定义物品模型 ID，`tag` 对应 Bukkit PDC 的 `galthirst:item_id`。`name`、`name_color` 是显示字段。`potion`、`purity`、`servings`、`max_stack` 和 `count` 按需出现。水质整数从 0 到 3，分别代表污水、微浊水、可饮用水和净化水。容器剩余份数变化时保留模型 ID，配方查看器可按模型 ID 匹配同一水质条目。实际堆叠的 PDC 字段为 `galthirst:purity` 和 `galthirst:servings`。普通水瓶只含原版物品和药水 ID。
 
@@ -48,7 +48,7 @@
 python build-pack.py
 ~~~
 
-输出 build/GALThirst-0.1.13.jar、GALThirst-reference-local-resource-pack.zip、GALThirst-reference-local.json 和 GALThirst-reference-local.mcpack。后两项分别放入 Geyser 的 custom_mappings 和 packs。见[跨端指南](../../crossplay/docs/ClientContent.md)。
+输出 build/GALThirst-0.1.14.jar、GALThirst-reference-local-resource-pack.zip、GALThirst-reference-local.json 和 GALThirst-reference-local.mcpack。后两项分别放入 Geyser 的 custom_mappings 和 packs。见[跨端指南](../../crossplay/docs/ClientContent.md)。
 
 ### 堆叠回归
 

@@ -43,6 +43,25 @@ public final class StackProbe {
         String json = new String((byte[]) call(plugin, "buildCatalog", new Class<?>[]{boolean.class}, true),
                 java.nio.charset.StandardCharsets.UTF_8);
         check(!json.contains("\"max_stack\":1"), "client catalog must not force single items");
+        var recipes = com.google.gson.JsonParser.parseString(json).getAsJsonObject().getAsJsonArray("recipes");
+        check(recipes.size() == 11, "incomplete SDK recipes");
+        Set<String> filters = new HashSet<>();
+        for (var row : recipes) {
+            var recipe = row.getAsJsonObject();
+            var output = recipe.getAsJsonObject("output").getAsJsonObject("pdc");
+            if (output == null || !"sand_filter".equals(output.get("galthirst:item_id").getAsString())) continue;
+            filters.add(recipe.get("id").getAsString());
+            if (!"crafting_shaped".equals(recipe.get("type").getAsString())) continue;
+            var grid = recipe.getAsJsonArray("inputs");
+            check(grid.size() == 9, "filter grid");
+            for (int i = 0; i < 9; i++) {
+                var cell = grid.get(i).getAsJsonArray();
+                if (i != 4 && i % 2 == 0) check(cell.size() == 0, "filter corner");
+                else check(cell.get(0).getAsJsonObject().get("item").getAsString()
+                        .equals(i == 4 ? "minecraft:string" : "minecraft:stick"), "filter slot " + i);
+            }
+        }
+        check(filters.equals(Set.of("galthirst:sand_filter", "galthirst:restore_filter")), "filter recipes " + filters);
         for (String id : List.of("clay_bowl", "terracotta_bowl", "cup", "canteen")) {
             check(ceramic(plugin, id, -1, 0).getMaxStackSize() == 64, "empty " + id);
             if (id.equals("clay_bowl")) continue;

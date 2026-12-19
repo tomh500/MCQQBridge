@@ -101,7 +101,8 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         api.onRequest(STATE_ACTION, (player, payload) -> payload.length == 0 ? snapshot(player) : null);
         api.onRequest("galthirst:catalog", (player, payload) -> payload.length == 0 ? catalog.clone() : null);
         if (bridge.sdk().enabled())
-            bridge.sdk().content().onReadyCatalog(clientCatalog, player -> isEnabled() && player.isOnline());
+            bridge.sdk().content().onReadyCatalog(clientCatalog, buildCatalog(true, true),
+                    player -> isEnabled() && player.isOnline());
         api.onReady(player -> { if (isEnabled()) publish(player); });
         getServer().getPluginManager().registerEvents(this, this);
         getServer().getScheduler().runTaskTimer(this, this::tick, 20L, 20L);
@@ -164,11 +165,14 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     }
 
     private byte[] buildCatalog(boolean client) {
+        return buildCatalog(client, !client);
+    }
+
+    private byte[] buildCatalog(boolean client, boolean legacy) {
         List<Map<String, Object>> entries = new ArrayList<>();
         for (NamespacedKey id : recipes) {
             Recipe recipe = Objects.requireNonNull(getServer().getRecipe(id), id.toString());
-            // The current generic client catalog only renders shapeless and cooking recipes.
-            if (recipe instanceof ShapedRecipe || id.getKey().startsWith("filter_water_")) {
+            if (legacy && (recipe instanceof ShapedRecipe || id.getKey().startsWith("filter_water_"))) {
                 continue;
             }
             List<RecipeChoice> choices;
@@ -178,6 +182,17 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
                 choices = List.of(cooking.getInputChoice());
                 type = cooking instanceof CampfireRecipe ? "campfire" : "smelting";
                 ticks = cooking.getCookingTime();
+            } else if (recipe instanceof ShapedRecipe shaped) {
+                type = "crafting_shaped";
+                choices = new ArrayList<>(9);
+                var pattern = shaped.getShape();
+                var keys = shaped.getChoiceMap();
+                for (int row = 0; row < 3; row++) {
+                    for (int column = 0; column < 3; column++) {
+                        choices.add(row < pattern.length && column < pattern[row].length()
+                                ? keys.get(pattern[row].charAt(column)) : null);
+                    }
+                }
             } else if (recipe instanceof ShapelessRecipe shapeless) {
                 choices = shapeless.getChoiceList();
                 type = "crafting_shapeless";
@@ -189,6 +204,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
             entries.add(client ? Map.of("id", id.toString(), "type", type, "ticks", ticks, "label", switch (type) {
                 case "smelting" -> "熔炉 · " + ticks / 20 + " 秒";
                 case "campfire" -> "营火 · " + ticks / 20 + " 秒";
+                case "crafting_shaped" -> "工作台 · 有序";
                 default -> "工作台 · 无序";
             }, "inputs", inputs, "output", output) : Map.of("id", id.toString(), "type", type, "ticks", ticks,
                     "inputs", inputs, "output", output));
@@ -196,10 +212,10 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         var items = catalogItems().stream().map(item -> describe(item, client)).toList();
         byte[] bytes = JSON.toJson(Map.of("version", 1, "namespace", "galthirst", "items", items, "recipes", entries))
                 .getBytes(StandardCharsets.UTF_8);
-        if (bytes.length > 8192) {
-            throw new IllegalStateException("GAL recipe catalog exceeds 8 KiB");
+        if (legacy && bytes.length > 8192) {
+            throw new IllegalStateException("Legacy GAL recipe catalog exceeds 8 KiB");
         }
-        getLogger().info("Verified " + entries.size() + " registered recipes, " + (client ? "client SDK catalog " : "GAL catalog ")
+        getLogger().info("Verified " + entries.size() + " registered recipes, " + (legacy ? "legacy catalog " : "client SDK catalog ")
                 + bytes.length + " bytes");
         return bytes;
     }
@@ -219,6 +235,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     }
 
     private List<Map<String, Object>> describeChoice(RecipeChoice choice, boolean client) {
+        if (choice == null) return List.of();
         if (choice instanceof RecipeChoice.ExactChoice exact) {
             return exact.getChoices().stream().map(item -> describe(item, client)).toList();
         }
