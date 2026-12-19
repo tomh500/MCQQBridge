@@ -472,15 +472,8 @@ final class LunarMaterials implements Listener {
 
     int publishedRecipes() { return publishedRecipes; }
 
-    List<byte[]> catalogPages(Map<String, ItemStack> templates, java.util.Set<String> blockIds) {
-        var ordered = new java.util.ArrayList<Map<String, Object>>();
-        var items = new java.util.ArrayList<Map<String, Object>>();
-        templates.forEach((key, stack) -> {
-            String id = key.substring(key.indexOf(':') + 1);
-            (blockIds.contains(id) ? ordered : items).add(describe(stack));
-        });
-        int blocks = ordered.size();
-        ordered.addAll(items);
+    List<byte[]> catalogPages(Map<String, ItemStack> templates, int blocks) {
+        var ordered = templates.values().stream().map(this::describe).toList();
         var recipes = new java.util.ArrayList<Object>(catalogRecipes(false));
         recipes.addAll(EarthCatalogRecipes.build(plugin, this::describe));
         publishedRecipes = recipes.size();

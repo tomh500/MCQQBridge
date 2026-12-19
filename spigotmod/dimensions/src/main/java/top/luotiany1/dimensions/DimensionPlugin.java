@@ -150,23 +150,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
             return meta != null && meta.hasItemModel() ? meta.getItemModel().toString() : null;
         }, this::canGive);
         if (packEnabled && master.sdk().enabled()) {
-            var playable = new LinkedHashSet<>(CreativeOrder.BLOCKS);
-            playable.addAll(CreativeOrder.ITEMS);
-            playable.addAll(LunarMaterials.itemIds());
-            compatibilityItems.ids().stream().filter(id -> GalacticAttributes.food(id) != null)
-                    .forEach(playable::add);
-            playable.add("legacy_tin_canister");
-            for (var entry : LunarBlockCatalog.entries()) {
-                if (entry.decorativePlacement()) playable.add(entry.id());
-                entry.existingFeatures().forEach(feature -> playable.add(feature.key().getKey()));
-            }
-            var priority = new java.util.LinkedHashMap<String, ItemStack>();
-            playable.stream().map(id -> new NamespacedKey(this, id).toString()).filter(templates::containsKey)
-                    .forEach(id -> priority.put(id, templates.get(id)));
-            compatibilityItems.ids().stream().filter(id -> !id.startsWith("legacy_"))
-                    .map(id -> new NamespacedKey(this, id).toString()).filter(templates::containsKey)
-                    .forEach(id -> priority.putIfAbsent(id, templates.get(id)));
-            templates.forEach(priority::putIfAbsent);
+            var priority = CreativeOrder.select(catalogKey.getNamespace(), templates);
             byte[] catalog = materials.catalog(false, priority);
             if (getConfig().getBoolean("testing.export-catalog", false)) {
                 try {
@@ -175,7 +159,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
                     getLogger().warning("Cannot export catalog: " + ex.getMessage());
                 }
             }
-            var pages = materials.catalogPages(priority, blockIds);
+            var pages = materials.catalogPages(priority, CreativeOrder.BLOCKS.size());
             master.sdk().content().onReadyPages(pages, catalog, materials.catalog(true, templates),
                     player -> isEnabled() && player.isOnline() && DimensionPlugin.canPlay(player));
             getLogger().info("Lunar client catalog: " + priority.size() + " entries, " + pages.size()

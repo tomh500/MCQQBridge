@@ -7,8 +7,15 @@ import com.google.gson.JsonParser;
 
 public final class CatalogPagesTest {
     public static void main(String[] args) {
-        assert CreativeOrder.BLOCKS.stream().distinct().count() == 90;
-        assert CreativeOrder.ITEMS.stream().distinct().count() == 45;
+        var templates = new java.util.HashMap<String, String>();
+        templates.put("test:internal", "internal");
+        for (var section : List.of(CreativeOrder.BLOCKS, CreativeOrder.ITEMS)) {
+            for (String id : section) templates.put("test:" + id, id);
+        }
+        var selected = CreativeOrder.select("test", templates);
+        assert !selected.containsKey("test:internal");
+        assert List.copyOf(selected.values()).equals(java.util.stream.Stream.concat(
+                CreativeOrder.BLOCKS.stream(), CreativeOrder.ITEMS.stream()).toList());
         assert CreativeOrder.BLOCKS.get(2).equals(RocketPlatform.PAD_ID);
         for (String id : CreativeOrder.ITEMS.subList(2, 7)) assert RocketPlatform.tierOne(id);
         for (int size : new int[]{0, 1, 96, 97, 128, 437, 1536}) {
