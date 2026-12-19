@@ -1,6 +1,7 @@
 package top.luotiany1.dimensions;
 
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,8 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import top.luotiany1.mcqq.crossplay.GalMenu;
 import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
@@ -90,15 +93,7 @@ final class EarthMachines implements Listener {
     static String rocket(String[] parts, boolean unlocked) {
         boolean second = parts.length == Machine.NASA_T2.inputs.length;
         if (second ? !unlocked : parts.length != Machine.NASA.inputs.length) return null;
-        if (!"legacy_rocket_nose_cone".equals(parts[0])) return null;
-        String plate = second ? "legacy_reinforced_plate_t2" : "legacy_heavy_plating_tier1";
-        int engines = second ? 11 : 9;
-        for (int i = 1; i < engines; i++) if (!plate.equals(parts[i])) return null;
-        for (int i = engines; i < parts.length - 3; i++) {
-            String expected = i == (second ? 14 : 11) ? "legacy_rocket_engine_tier1"
-                    : second && (i == 11 || i == 15) ? "legacy_rocket_booster_tier1" : "legacy_rocket_fins";
-            if (!expected.equals(parts[i])) return null;
-        }
+        for (int i = 0; i < parts.length - 3; i++) if (!rocketPart(second, i).equals(parts[i])) return null;
         int chests = 0;
         for (int i = parts.length - 3; i < parts.length; i++) {
             if (parts[i] == null) continue;
@@ -107,6 +102,14 @@ final class EarthMachines implements Listener {
         }
         return (second ? "legacy_rocket_tier2" : "legacy_rocket_tier1")
                 + (chests == 0 ? "" : "_" + (18 * chests) + "cargo");
+    }
+
+    static String rocketPart(boolean second, int index) {
+        if (index == 0) return "legacy_rocket_nose_cone";
+        if (index < (second ? 11 : 9)) return second ? "legacy_reinforced_plate_t2" : "legacy_heavy_plating_tier1";
+        if (index >= (second ? 18 : 14)) return "minecraft:chest";
+        if (index == (second ? 14 : 11)) return "legacy_rocket_engine_tier1";
+        return second && (index == 11 || index == 15) ? "legacy_rocket_booster_tier1" : "legacy_rocket_fins";
     }
 
     static boolean doubles(String source, String result) {
@@ -185,6 +188,7 @@ final class EarthMachines implements Listener {
                 }
                 machine = Machine.NASA_T2;
             }
+            if (sessions.values().stream().anyMatch(active -> active.owner == player)) return;
             var session = new Session(player, block, machine);
             if (sessions.putIfAbsent(block, session) != null) {
                 player.sendMessage("机器正在使用中。");
@@ -195,7 +199,7 @@ final class EarthMachines implements Listener {
                 player.getPersistentDataContainer().set(tierTwo, PersistentDataType.BYTE, (byte) 1);
                 player.sendMessage("已解锁二级火箭，空手潜行右键 NASA 工作台可再次打开。");
             }
-            if (player.openInventory(session.inventory) == null) session.release();
+            session.panel();
             return;
         }
     }
@@ -239,6 +243,12 @@ final class EarthMachines implements Listener {
     }
 
     @EventHandler
+    public void quit(PlayerQuitEvent event) {
+        for (var session : List.copyOf(sessions.values()))
+            if (session.owner == event.getPlayer()) session.release();
+    }
+
+    @EventHandler
     public void disable(PluginDisableEvent event) {
         if (event.getPlugin() == plugin) List.copyOf(sessions.values()).forEach(Session::close);
     }
@@ -264,11 +274,17 @@ final class EarthMachines implements Listener {
         private final Inventory inventory;
         private int remaining;
         private boolean boosted;
+        private boolean custom = true;
+        private int page;
+        private int revision;
+        private String message = "";
+        private final List<MachineLayout.Page> pages;
 
         Session(Player owner, Block block, Machine machine) {
             this.owner = owner;
             this.block = block;
             this.machine = machine;
+            pages = MachineLayout.pages(machine);
             inventory = Bukkit.createInventory(this, 54, machine.title);
             var filler = label(Material.GRAY_STAINED_GLASS_PANE, " ");
             for (int i = 0; i < 54; i++) if (!machine.editable(i)) inventory.setItem(i, filler);
@@ -292,10 +308,182 @@ final class EarthMachines implements Listener {
         boolean valid() {
             return sessions.get(block) == this && owner.isOnline() && !owner.isDead()
                     && owner.getGameMode() != GameMode.SPECTATOR && DimensionPlugin.canPlay(owner)
-                    && owner.getOpenInventory().getTopInventory().getHolder() == this
+                    && (custom ? switch (owner.getOpenInventory().getType()) {
+                        case CRAFTING, CREATIVE -> true;
+                        default -> false;
+                    } : owner.getOpenInventory().getTopInventory().getHolder() == this)
                     && owner.getWorld() == block.getWorld() && owner.getLocation().distanceSquared(block.getLocation()) <= 64
                     && block.getWorld().isChunkLoaded(block.getX() >> 4, block.getZ() >> 4)
                     && machine.id.equals(plugin.earthBlocks().idAt(block));
+        }
+
+        private final class Form {
+            private final List<GalMenu.Button> buttons = new ArrayList<>();
+            private final List<Runnable> actions = new ArrayList<>();
+
+            void add(String label, Runnable action) {
+                buttons.add(new GalMenu.Button(label));
+                actions.add(action);
+            }
+
+            void show(String title, String description) {
+                int token = ++revision;
+                try {
+                    plugin.machineMenu(owner, new GalMenu(title, description, buttons), choice -> {
+                        if (revision != token || !custom || sessions.get(block) != Session.this) return;
+                        revision++;
+                        if (!valid() || choice < 0 || choice >= actions.size()) {
+                            release();
+                            return;
+                        }
+                        actions.get(choice).run();
+                    }, Session.this::vanilla);
+                } catch (RuntimeException failure) {
+                    plugin.getLogger().warning("Machine menu fallback: " + failure);
+                    vanilla();
+                }
+            }
+        }
+
+        void vanilla() {
+            if (!custom || !valid()) {
+                if (custom) release();
+                return;
+            }
+            custom = false;
+            if (owner.openInventory(inventory) == null) release();
+        }
+
+        String describe(ItemStack item) {
+            if (item == null || item.getType().isAir()) return "空";
+            String name = item.getType().name();
+            if (item.hasItemMeta() && item.getItemMeta().hasDisplayName())
+                name = org.bukkit.ChatColor.stripColor(item.getItemMeta().getDisplayName());
+            name = name.replaceAll("[\\p{Cntrl}]", "");
+            if (name.length() > 24) name = name.substring(0, name.offsetByCodePoints(0,
+                    Math.min(20, name.codePointCount(0, name.length()))));
+            return item.getAmount() + "×" + name;
+        }
+
+        void panel() {
+            if (!valid()) { release(); return; }
+            var form = new Form();
+            var section = pages.get(page);
+            String title = pages.size() == 1 ? machine.title : machine.title + " · " + section.title();
+            if (remaining > 0) {
+                form.add("刷新进度", this::panel);
+                form.add("原版容器", this::vanilla);
+                form.add("取消并退料", this::release);
+                form.show(title, "加工中 · 剩余 " + ((remaining + 19) / 20) + " 秒\n预计产出 " + describe(result()));
+                return;
+            }
+            for (var slot : section.slots()) {
+                ItemStack item = inventory.getItem(slot.index());
+                form.add(slot.label() + " " + describe(item), () -> choose(slot, 0));
+            }
+            for (int i = 0; i < pages.size(); i++) {
+                int next = i;
+                if (i != page) form.add(pages.get(i).title(), () -> { page = next; panel(); });
+            }
+            form.add(machine.ticks == 0 ? "装配火箭" : "开始加工", () -> { start(); panel(); });
+            form.add("原版容器", this::vanilla);
+            String energy = machine == Machine.PRESS ? "燃料余量 " + fuel() + " 次" : machine.energy > 0
+                    ? "每次 " + machine.energy + " gJ · 电池 " + Math.max(0, EarthPower.charge(plugin, inventory.getItem(FUEL))) + " gJ"
+                    : "已装配 " + Arrays.stream(machine.inputs).filter(i -> inventory.getItem(i) != null).count()
+                    + " / " + machine.inputs.length + " 槽";
+            ItemStack output = result();
+            form.show(title, (message.isEmpty() ? "" : message + "\n") + energy + "\n"
+                    + (output == null ? "配方未完成" : "预计产出 " + describe(output)));
+        }
+
+        boolean accepts(int slot, ItemStack item) {
+            if (item == null || item.getType().isAir() || !machine.editable(slot)) return false;
+            if (slot == FUEL && machine.ticks > 0) return machine == Machine.PRESS
+                    ? !item.hasItemMeta() && (item.getType() == Material.COAL || item.getType() == Material.CHARCOAL)
+                    : EarthPower.charge(plugin, item) > 0;
+            if (machine == Machine.FURNACE || machine == Machine.ARC) return smelt(item, false) != null;
+            String id = plugin.earthId(item);
+            if (id != null) {
+                if (!item.isSimilar(plugin.earthItem(id, 1))) return false;
+            } else {
+                if (item.hasItemMeta()) return false;
+                id = item.getType() == Material.CHEST ? "minecraft:chest" : item.getType().name();
+            }
+            return MachineLayout.accepts(machine, slot, id);
+        }
+
+        void choose(MachineLayout.Slot slot, int offset) {
+            int target = slot.index();
+            var form = new Form();
+            ItemStack current = inventory.getItem(target);
+            List<Integer> sources = new ArrayList<>();
+            for (int i = 0; i < 36; i++) {
+                var candidate = owner.getInventory().getItem(i);
+                if (current != null && (!current.isSimilar(candidate) || current.getAmount() >= current.getMaxStackSize())) continue;
+                if (accepts(target, candidate)) sources.add(i);
+            }
+            for (int index = offset; index < Math.min(offset + 9, sources.size()); index++) {
+                int source = sources.get(index);
+                var saved = owner.getInventory().getItem(source).clone();
+                form.add("#" + (source + 1) + " " + describe(saved), () -> {
+                    if (saved.getAmount() == 1) deposit(target, source, saved, false);
+                    else {
+                        var amount = new Form();
+                        amount.add("放入一个", () -> deposit(target, source, saved, false));
+                        amount.add("尽量放入", () -> deposit(target, source, saved, true));
+                        amount.add("返回", () -> choose(slot, offset));
+                        amount.show(machine.title + " · " + slot.label(), "背包 " + describe(saved));
+                    }
+                });
+            }
+            if (offset > 0) form.add("上一页", () -> choose(slot, offset - 9));
+            if (offset + 9 < sources.size()) form.add("下一页", () -> choose(slot, offset + 9));
+            if (current != null) {
+                if (current.getAmount() > 1) form.add("取回一个", () -> withdraw(target, false));
+                form.add("全部取回", () -> withdraw(target, true));
+            }
+            form.add("返回机器", this::panel);
+            form.show(machine.title + " · " + slot.label(), "槽内 " + describe(current) + "\n"
+                    + (sources.isEmpty() ? "背包中没有可放入的物品" : "背包中可放入的物品"));
+        }
+
+        void deposit(int target, int source, ItemStack expected, boolean all) {
+            var actual = owner.getInventory().getItem(source);
+            var old = inventory.getItem(target);
+            if (remaining != 0 || !expected.equals(actual) || !accepts(target, actual)
+                    || old != null && !old.isSimilar(actual)) {
+                message = "库存已变化，请重新选择。";
+                panel();
+                return;
+            }
+            int prior = old == null ? 0 : old.getAmount();
+            int moved = MachineLayout.transfer(actual.getAmount(), prior,
+                    Math.min(inventory.getMaxStackSize(), actual.getMaxStackSize()), all);
+            if (moved > 0) {
+                var placed = actual.clone();
+                placed.setAmount(prior + moved);
+                var rest = actual.clone();
+                rest.setAmount(actual.getAmount() - moved);
+                owner.getInventory().setItem(source, rest.getAmount() == 0 ? null : rest);
+                inventory.setItem(target, placed);
+            }
+            message = "";
+            panel();
+        }
+
+        void withdraw(int slot, boolean all) {
+            var current = inventory.getItem(slot);
+            if (remaining == 0 && machine.editable(slot) && current != null) {
+                var stack = current.clone();
+                if (!all) stack.setAmount(1);
+                int count = stack.getAmount();
+                var leftovers = owner.getInventory().addItem(stack);
+                int moved = count - leftovers.values().stream().mapToInt(ItemStack::getAmount).sum();
+                if (moved == current.getAmount()) inventory.setItem(slot, null);
+                else current.setAmount(current.getAmount() - moved);
+                message = moved == count ? "" : "背包空间不足。";
+            }
+            panel();
         }
 
         void button() {
@@ -321,13 +509,19 @@ final class EarthMachines implements Listener {
             };
         }
 
+        void report(String text) {
+            message = text;
+            owner.sendMessage(text);
+        }
+
         void start() {
+            message = "";
             if (result() == null) {
-                owner.sendMessage("材料或摆放位置不符合配方。");
+                report("材料或摆放位置不符合配方。");
                 return;
             }
             if (machine == Machine.PRESS && fuel() == 0 && !hasCoal()) {
-                owner.sendMessage("请在下方放入煤或木炭。");
+                report("请在燃料格放入煤或木炭。");
                 return;
             }
             boosted = machine == Machine.ARC && EarthPower.highPower(plugin, block, 3960);
@@ -363,7 +557,7 @@ final class EarthMachines implements Listener {
             ItemStack output = result();
             if (output == null) return;
             if (owner.getInventory().firstEmpty() < 0) {
-                owner.sendMessage("请在背包中留出一个空位。");
+                report("请在背包中留出一个空位。");
                 return;
             }
             if (machine == Machine.PRESS) {
@@ -375,10 +569,11 @@ final class EarthMachines implements Listener {
                 }
                 block.getChunk().getPersistentDataContainer().set(fuelKey(block), PersistentDataType.INTEGER, reserve - 1);
             } else if (machine.energy > 0 && !power()) {
-                owner.sendMessage(boosted ? "二级电源供电不足。" : "电网和电池电量不足，需要 " + machine.energy + " gJ。");
+                report(boosted ? "二级电源供电不足。" : "电网和电池电量不足，需要 " + machine.energy + " gJ。");
                 return;
             }
             for (int slot : machine.inputs) consume(slot);
+            if (custom) report("已产出 " + describe(output));
             give(output);
         }
 
