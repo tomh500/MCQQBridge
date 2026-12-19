@@ -395,7 +395,7 @@ class GroupAI:
     def configured(self):
         return bool(self.config.get("enabled") and self.config.get("api_key") and self.config.get("base_url") and self.config.get("model"))
 
-    async def complete(self, messages, *, max_tokens=500):
+    async def complete(self, messages, *, max_tokens=500, meter=True):
         cfg = self.config
         if not self.configured():
             raise ValueError("Group LLM disabled or incomplete")
@@ -410,6 +410,12 @@ class GroupAI:
             async with client.post(url, headers=headers, json=body, allow_redirects=False) as response:
                 response.raise_for_status()
                 result = await response.json()
+        if meter:
+            local = getattr(self.history, "local", self.history)
+            try:
+                await asyncio.to_thread(llm_transport.daily_cache, local, llm_transport.usage_counts(protocol, result))
+            except sqlite3.Error:
+                log.warning("LLM cache usage could not be saved")
         return llm_transport.parse(protocol, result)
 
     async def analyze_json(self, instructions, evidence, *, max_tokens):

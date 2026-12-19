@@ -13,6 +13,7 @@ import redis
 import yaml
 
 from .config import read_mapping
+from .llm_transport import daily_cache
 
 log = logging.getLogger(__name__)
 UNAVAILABLE = "暂不可用"
@@ -24,7 +25,7 @@ async def llm_available(group_ai, timeout_ms=DEFAULT_LLM_TIMEOUT_MS):
         return False
     if type(timeout_ms) is not int or timeout_ms <= 0:
         timeout_ms = DEFAULT_LLM_TIMEOUT_MS
-    task = asyncio.create_task(group_ai.complete([{"role": "user", "content": "hi"}], max_tokens=64),
+    task = asyncio.create_task(group_ai.complete([{"role": "user", "content": "hi"}], max_tokens=64, meter=False),
                                name="mcqq-status-llm-probe")
     try:
         result = await asyncio.wait_for(task, timeout_ms / 1000)
@@ -32,6 +33,16 @@ async def llm_available(group_ai, timeout_ms=DEFAULT_LLM_TIMEOUT_MS):
     except (aiohttp.ClientError, OSError, TimeoutError, ValueError, KeyError, IndexError, TypeError) as error:
         log.info("Status LLM probe failed (%s)", type(error).__name__)
         return False
+
+
+async def llm_cache_rate(group_ai):
+    history = getattr(group_ai, "history", None)
+    if history is None:
+        return "暂无用量数据"
+    try:
+        return await asyncio.wait_for(asyncio.to_thread(daily_cache, getattr(history, "local", history)), 2)
+    except (sqlite3.Error, TimeoutError):
+        return UNAVAILABLE
 
 
 async def integration_versions(settings, group_ai):

@@ -1,5 +1,6 @@
 """Non-streaming text adapters for group chat, analysis and status probes."""
 import logging
+from datetime import datetime, timedelta, timezone
 
 log = logging.getLogger(__name__)
 log.setLevel(logging.INFO)
@@ -37,14 +38,38 @@ def request(cfg, messages, limit):
     return protocol, root + "/" + paths[protocol], headers, body
 
 
-def parse(protocol, data):
+def usage_counts(protocol, data):
     usage = data.get("usage") or {}
     details = usage.get("prompt_tokens_details") or usage.get("input_tokens_details") or {}
     read = usage.get("cache_read_input_tokens", details.get("cached_tokens", usage.get("prompt_cache_hit_tokens")))
     write = usage.get("cache_creation_input_tokens")
     total = usage.get("prompt_tokens", usage.get("input_tokens"))
     if protocol == "anthropic" and isinstance(total, int):
-        total += (read or 0) + (write or 0)
+        total += sum(x for x in (read, write) if type(x) is int)
+    return total, read, write
+
+
+def daily_cache(local, counts=None):
+    day = datetime.now(timezone(timedelta(hours=8))).date().isoformat()
+    with local.connect() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS mcqq_llm_daily(
+            day TEXT PRIMARY KEY, input_tokens INTEGER, cached INTEGER, requests INTEGER)""")
+        if counts:
+            total, read, _ = counts
+            if type(total) is int and type(read) is int and total > 0 and 0 <= read <= total:
+                db.execute("""INSERT INTO mcqq_llm_daily VALUES(?,?,?,1)
+                    ON CONFLICT(day) DO UPDATE SET input_tokens=input_tokens+excluded.input_tokens,
+                    cached=cached+excluded.cached, requests=requests+1""", (day, total, read))
+        row = db.execute("SELECT input_tokens,cached,requests FROM mcqq_llm_daily WHERE day=?", (day,)).fetchone()
+    if not row:
+        return "暂无用量数据"
+    total, read, requests = row
+    return f"{read / total:.2%}（{read:,}/{total:,} tokens，{requests} 次）"
+
+
+def parse(protocol, data):
+    usage = data.get("usage") or {}
+    total, read, write = usage_counts(protocol, data)
     log.info("LLM usage protocol=%s input=%s cached=%s write=%s output=%s",
              protocol, total, read, write, usage.get("completion_tokens", usage.get("output_tokens")))
     if protocol == "chat":

@@ -517,7 +517,7 @@ class QQBot(botpy.Client):
             return "本群尚未开放绑定，请让服主配置 /本群ID 返回的标识。"
         if action == "system_info":
             group_ai = getattr(self, "group_ai", None)
-            network, metrics, versions, llm, caches = await asyncio.gather(
+            network, metrics, versions, llm, caches, rate = await asyncio.gather(
                 status_bot.master_network_status()
                 if member and getattr(message, "id", None)
                 else asyncio.sleep(0, result=("未知", "缺少 QQ 官方身份凭证。")),
@@ -526,6 +526,7 @@ class QQBot(botpy.Client):
                 status_dependencies.llm_available(
                     group_ai, self.settings.get("llm_status_timeout_ms", status_dependencies.DEFAULT_LLM_TIMEOUT_MS)),
                 status_dependencies.cache_counts(getattr(group_ai, "history", None)),
+                status_dependencies.llm_cache_rate(group_ai),
                 return_exceptions=True,
             )
             master_version, network_online = (("未知", "状态服务暂时不可用。")
@@ -543,7 +544,8 @@ class QQBot(botpy.Client):
                 metrics = "CPU 和硬碟状态暂时无法读取。"
             return (f"{host}\n{metrics}\nSMP 在线人数：{network_online}"
                     f"\nLLM可用性：{'是' if llm is True else '否'}"
-                    f"\nSQL可命中缓存量：{sql}\nMongoDB可命中缓存量：{mongo}\nRedis可命中缓存量：{redis}")
+                    f"\nSQL可命中缓存量：{sql}\nMongoDB可命中缓存量：{mongo}\nRedis可命中缓存量：{redis}"
+                    f"\nLLM缓存命中率（今日）：{rate if isinstance(rate, str) else unavailable}")
         if action in ("admin_add", "admin_remove"):
             if not member or not getattr(message, "id", None):
                 return "缺少 QQ 官方身份凭证。"
