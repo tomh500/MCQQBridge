@@ -15,6 +15,7 @@ public final class EarthMachinesTest {
                 case FURNACE, ARC -> 1;
                 case CIRCUIT -> 5;
                 case NASA -> 17;
+                case NASA_T2 -> 21;
             };
             check(machine.inputs.length == length);
             check(Arrays.stream(machine.inputs).distinct().count() == length);
@@ -54,6 +55,33 @@ public final class EarthMachinesTest {
         }
         parts[16] = "minecraft:trapped_chest";
         check(EarthMachines.rocket(parts) == null);
-        System.out.println("Machine slot layouts, component validation and 8 rocket cargo patterns passed");
+        check(EarthMachines.rocket(new String[20], true) == null);
+        String[] second = new String[21];
+        second[0] = "legacy_rocket_nose_cone";
+        Arrays.fill(second, 1, 11, "legacy_reinforced_plate_t2");
+        Arrays.fill(second, 11, 18, "legacy_rocket_fins");
+        second[11] = second[15] = "legacy_rocket_booster_tier1";
+        second[14] = "legacy_rocket_engine_tier1";
+        for (int i = 0; i < 18; i++) {
+            var invalid = second.clone();
+            invalid[i] = null;
+            check(EarthMachines.rocket(invalid, true) == null);
+            invalid[i] = "legacy_heavy_plating_tier1";
+            check(EarthMachines.rocket(invalid, true) == null);
+        }
+        for (int mask = 0; mask < 8; mask++) {
+            for (int i = 0; i < 3; i++) second[18 + i] = (mask & (1 << i)) == 0 ? null : "minecraft:chest";
+            check(EarthMachines.rocket(second, false) == null);
+            String variant = switch (Integer.bitCount(mask)) {
+                case 0 -> "";
+                case 1 -> "_18cargo";
+                case 2 -> "_36cargo";
+                default -> "_54cargo";
+            };
+            check(("legacy_rocket_tier2" + variant).equals(EarthMachines.rocket(second, true)));
+        }
+        second[20] = "minecraft:trapped_chest";
+        check(EarthMachines.rocket(second, true) == null);
+        System.out.println("Machine layouts, component validation, schematic gating and 16 rocket cargo patterns passed");
     }
 }

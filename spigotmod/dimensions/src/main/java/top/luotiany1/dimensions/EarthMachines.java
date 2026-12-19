@@ -28,6 +28,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
 final class EarthMachines implements Listener {
+    static final String SCHEMATIC_T2 = "legacy_schematic_rocket_tier2";
     static final int START = 25, FUEL = 39, HELP = 8;
     enum Machine {
         PRESS("ingot_compressor", "压缩机", 200, 0, 11,12,13,20,21,22,29,30,31),
@@ -35,7 +36,9 @@ final class EarthMachines implements Listener {
         FURNACE("electric_furnace", "电炉", 130, 5850, 21),
         ARC("electric_arc_furnace", "电弧炉", 100, 6000, 21),
         CIRCUIT("circuit_fabricator", "电路板制造机", 300, 6000, 19,20,21,22,23),
-        NASA("flight_assembly_bench", "NASA 工作台", 0, 0, 4,12,14,21,23,30,32,39,41,29,38,49,33,42,18,27,36);
+        NASA("flight_assembly_bench", "NASA 工作台", 0, 0, 4,12,14,21,23,30,32,39,41,29,38,49,33,42,18,27,36),
+        NASA_T2("flight_assembly_bench", "NASA 工作台 · 二级火箭", 0, 0,
+                4,12,14,21,23,30,32,39,41,48,50,29,38,47,49,33,42,51,18,27,36);
 
         final String id, title;
         final int ticks, energy;
@@ -57,11 +60,13 @@ final class EarthMachines implements Listener {
     }
 
     private final DimensionPlugin plugin;
+    private final NamespacedKey tierTwo;
     private final Map<Material, ItemStack> vanillaSmelting = new java.util.EnumMap<>(Material.class);
     private final Map<Block, Session> sessions = new HashMap<>();
 
     EarthMachines(DimensionPlugin plugin) {
         this.plugin = plugin;
+        tierTwo = new NamespacedKey(plugin, "nasa_schematic_tier2");
     }
 
     void register() {
@@ -79,17 +84,29 @@ final class EarthMachines implements Listener {
     }
 
     static String rocket(String[] parts) {
-        if (parts.length != 17 || !"legacy_rocket_nose_cone".equals(parts[0])
-                || !"legacy_rocket_engine_tier1".equals(parts[11])) return null;
-        for (int i = 1; i <= 8; i++) if (!"legacy_heavy_plating_tier1".equals(parts[i])) return null;
-        for (int i = 9; i <= 13; i++) if (i != 11 && !"legacy_rocket_fins".equals(parts[i])) return null;
+        return rocket(parts, false);
+    }
+
+    static String rocket(String[] parts, boolean unlocked) {
+        boolean second = parts.length == Machine.NASA_T2.inputs.length;
+        if (second ? !unlocked : parts.length != Machine.NASA.inputs.length) return null;
+        if (!"legacy_rocket_nose_cone".equals(parts[0])) return null;
+        String plate = second ? "legacy_reinforced_plate_t2" : "legacy_heavy_plating_tier1";
+        int engines = second ? 11 : 9;
+        for (int i = 1; i < engines; i++) if (!plate.equals(parts[i])) return null;
+        for (int i = engines; i < parts.length - 3; i++) {
+            String expected = i == (second ? 14 : 11) ? "legacy_rocket_engine_tier1"
+                    : second && (i == 11 || i == 15) ? "legacy_rocket_booster_tier1" : "legacy_rocket_fins";
+            if (!expected.equals(parts[i])) return null;
+        }
         int chests = 0;
-        for (int i = 14; i < parts.length; i++) {
+        for (int i = parts.length - 3; i < parts.length; i++) {
             if (parts[i] == null) continue;
             if (!"minecraft:chest".equals(parts[i])) return null;
             chests++;
         }
-        return "legacy_rocket_tier1" + (chests == 0 ? "" : "_" + (18 * chests) + "cargo");
+        return (second ? "legacy_rocket_tier2" : "legacy_rocket_tier1")
+                + (chests == 0 ? "" : "_" + (18 * chests) + "cargo");
     }
 
     static boolean doubles(String source, String result) {
@@ -129,7 +146,7 @@ final class EarthMachines implements Listener {
         return output;
     }
 
-    private ItemStack assemble(ItemStack[] grid) {
+    private ItemStack assemble(ItemStack[] grid, boolean unlocked) {
         String[] parts = new String[grid.length];
         for (int i = 0; i < grid.length; i++) {
             ItemStack item = grid[i];
@@ -140,7 +157,7 @@ final class EarthMachines implements Listener {
                 if (parts[i] == null || !item.isSimilar(plugin.earthItem(parts[i], 1))) return null;
             }
         }
-        String id = rocket(parts);
+        String id = rocket(parts, unlocked);
         return id == null ? null : plugin.earthItem(id, 1);
     }
 
@@ -149,17 +166,34 @@ final class EarthMachines implements Listener {
         Block block = event.getClickedBlock();
         Player player = event.getPlayer();
         if (event.getAction() != Action.RIGHT_CLICK_BLOCK || block == null
-                || event.useInteractedBlock() == Event.Result.DENY || (player.isSneaking() && event.hasItem())) return;
+                || event.useInteractedBlock() == Event.Result.DENY) return;
         String id = plugin.earthBlocks().idAt(block);
         for (Machine machine : Machine.values()) {
-            if (!machine.id.equals(id)) continue;
+            if (machine == Machine.NASA_T2 || !machine.id.equals(id)) continue;
+            ItemStack held = player.getInventory().getItemInMainHand();
+            boolean schematic = machine == Machine.NASA && SCHEMATIC_T2.equals(plugin.earthId(held))
+                    && held.isSimilar(plugin.earthItem(SCHEMATIC_T2, 1));
+            if (player.isSneaking() && event.hasItem() && !schematic) return;
             event.setCancelled(true);
             if (event.getHand() != EquipmentSlot.HAND || player.getGameMode() == GameMode.SPECTATOR
                     || !DimensionPlugin.canPlay(player)) return;
+            boolean unlocked = player.getPersistentDataContainer().has(tierTwo, PersistentDataType.BYTE);
+            if (machine == Machine.NASA && (schematic || player.isSneaking())) {
+                if (!unlocked && !schematic) {
+                    player.sendMessage("请手持二级火箭图纸右键 NASA 工作台解锁。");
+                    return;
+                }
+                machine = Machine.NASA_T2;
+            }
             var session = new Session(player, block, machine);
             if (sessions.putIfAbsent(block, session) != null) {
                 player.sendMessage("机器正在使用中。");
                 return;
+            }
+            if (schematic && !unlocked) {
+                if (player.getGameMode() != GameMode.CREATIVE) EarthFluids.exchange(player, null);
+                player.getPersistentDataContainer().set(tierTwo, PersistentDataType.BYTE, (byte) 1);
+                player.sendMessage("已解锁二级火箭，空手潜行右键 NASA 工作台可再次打开。");
             }
             if (player.openInventory(session.inventory) == null) session.release();
             return;
@@ -240,7 +274,10 @@ final class EarthMachines implements Listener {
             for (int i = 0; i < 54; i++) if (!machine.editable(i)) inventory.setItem(i, filler);
             inventory.setItem(HELP, switch (machine) {
                 case NASA -> label(Material.BOOK, "一阶火箭", "顶端放鼻锥，中间两列放 8 块重型板",
-                        "下方外侧放 4 片尾翼，底部中央放引擎", "最左列可放 0 至 3 个普通箱子");
+                        "下方外侧放 4 片尾翼，底部中央放引擎", "最左列可放 0 至 3 个普通箱子",
+                        "手持二级火箭图纸解锁，空手潜行右键进入二级装配");
+                case NASA_T2 -> label(Material.BOOK, "二级火箭", "顶端放鼻锥，中间两列放 10 块二级强化板",
+                        "左右外列各放 1 个助推器，下接 2 片尾翼", "底部中央放一级引擎，最左列可放 0 至 3 个普通箱子");
                 case CIRCUIT -> label(Material.BOOK, "从左至右", "钻石、生硅、生硅、红石、催化剂", "电网或下方电池供电，每次消耗 6000 gJ");
                 case PRESS -> label(Material.COAL, "下方燃料格", "每块煤或木炭可压缩 8 次");
                 case ELECTRIC -> label(Material.REDSTONE, "电网或下方电池供电", "每次消耗 15000 gJ");
@@ -266,7 +303,8 @@ final class EarthMachines implements Listener {
                 inventory.setItem(START, label(Material.CLOCK, "加工中 · 剩余 " + ((remaining + 19) / 20) + " 秒"));
             } else if (machine == Machine.PRESS) {
                 inventory.setItem(START, label(Material.ANVIL, "开始压缩", "剩余燃料可用 " + fuel() + " 次"));
-            } else inventory.setItem(START, label(Material.LIME_DYE, machine == Machine.NASA ? "装配火箭" : "开始加工"));
+            } else inventory.setItem(START, label(Material.LIME_DYE,
+                    machine == Machine.NASA || machine == Machine.NASA_T2 ? "装配火箭" : "开始加工"));
         }
 
         int fuel() {
@@ -279,7 +317,7 @@ final class EarthMachines implements Listener {
                 case PRESS, ELECTRIC -> EarthRecipes.compress(plugin, items);
                 case FURNACE, ARC -> smelt(items[0], machine == Machine.ARC);
                 case CIRCUIT -> EarthRecipes.fabricate(plugin, items);
-                case NASA -> assemble(items);
+                case NASA, NASA_T2 -> assemble(items, owner.getPersistentDataContainer().has(tierTwo, PersistentDataType.BYTE));
             };
         }
 
