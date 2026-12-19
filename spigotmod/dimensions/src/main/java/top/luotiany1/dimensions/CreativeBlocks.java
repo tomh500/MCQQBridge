@@ -9,7 +9,7 @@ final class CreativeBlocks {
     static final List<String> IDS = List.of("""
         unrefined_feedstock liquid_propellant flight_platform_parts buggy_fueling_pad air_harvester oxygen_compressor oxygen_decompressor air_distributor air_regulator
         air_sensor air_duct liquid_processor propellant_transfer cargo_loader cargo_unloader flight_assembly_bench tin_decoration_1 tin_decoration_2
-        earth_copper_ore earth_tin_ore earth_aluminum_ore earth_silicon_ore copper_storage_block tin_storage_block aluminum_storage_block meteor_iron_block pressure_hatch_frame
+        earth_tin_ore earth_aluminum_ore earth_silicon_ore copper_storage_block tin_storage_block aluminum_storage_block meteor_iron_block pressure_hatch_frame
         pressure_hatch_controller sealed_aluminum_wire sealed_heavy_aluminum_wire sealed_oxygen_pipe descent_supply_case basic_solar_panel advanced_solar_panel radio_array coal_generator
         ingot_compressor electric_compressor circuit_fabricator oxygen_storage_module energy_storage_module electric_furnace energy_storage_cluster electric_arc_furnace aluminum_wire
         heavy_aluminum_wire oxygen_independent_torch impact_fragment moon_copper_ore moon_tin_ore moon_cheese_ore moon_dirt moon_stone moon_grass

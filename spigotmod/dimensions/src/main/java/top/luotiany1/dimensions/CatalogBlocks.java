@@ -24,6 +24,8 @@ import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.block.BlockRedstoneEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
@@ -31,6 +33,7 @@ import org.bukkit.persistence.PersistentDataType;
 /** Preserves the identity of catalog blocks carried by vanilla building materials. */
 final class CatalogBlocks implements Listener {
     static final String MARKER_PREFIX = "catalog_block_v1/";
+    private static final String OLD_COPPER = "earth_copper_ore";
     private final CatalogDisplays displays;
     private final DimensionPlugin plugin;
     private final java.util.Map<Block, EarthOres.Drop> pendingDrops = new java.util.HashMap<>();
@@ -79,22 +82,47 @@ final class CatalogBlocks implements Listener {
 
     void register() {
         Bukkit.getPluginManager().registerEvents(this, plugin);
-        for (var world : Bukkit.getWorlds()) for (var chunk : world.getLoadedChunks()) restorePads(chunk);
+        for (var world : Bukkit.getWorlds()) for (var chunk : world.getLoadedChunks()) restoreMarkers(chunk);
         if (displays != null) displays.register();
     }
 
     @EventHandler
-    public void loadPlatforms(ChunkLoadEvent event) {
-        if (!event.isNewChunk()) restorePads(event.getChunk());
+    public void loadMarkers(ChunkLoadEvent event) {
+        if (!event.isNewChunk()) restoreMarkers(event.getChunk());
     }
 
-    private void restorePads(Chunk chunk) {
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        migrateCopper(event.getPlayer().getInventory());
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onOpen(InventoryOpenEvent event) {
+        if (event.getInventory().getLocation() != null
+                || event.getInventory().getType() == org.bukkit.event.inventory.InventoryType.ENDER_CHEST) {
+            migrateCopper(event.getInventory());
+        }
+    }
+
+    private void migrateCopper(org.bukkit.inventory.Inventory inventory) {
+        for (var slot : inventory.all(Material.SMOOTH_STONE).entrySet()) {
+            var item = slot.getValue();
+            if (item.hasItemMeta() && OLD_COPPER.equals(item.getItemMeta().getPersistentDataContainer()
+                    .get(itemKey, PersistentDataType.STRING))) {
+                inventory.setItem(slot.getKey(), new ItemStack(Material.COPPER_ORE, item.getAmount()));
+            }
+        }
+    }
+
+    private void restoreMarkers(Chunk chunk) {
         var data = chunk.getPersistentDataContainer();
         if (data.isEmpty()) return;
         for (var key : data.getKeys()) {
             if (!key.getNamespace().equals(itemKey.getNamespace()) || !key.getKey().startsWith(MARKER_PREFIX)
-                    || !data.has(key, PersistentDataType.STRING)
-                    || !RocketPlatform.PAD_ID.equals(data.get(key, PersistentDataType.STRING))) continue;
+                    || !data.has(key, PersistentDataType.STRING)) continue;
+            String id = data.get(key, PersistentDataType.STRING);
+            boolean oldCopper = OLD_COPPER.equals(id);
+            if (!oldCopper && !RocketPlatform.PAD_ID.equals(id)) continue;
             int pos;
             try {
                 pos = Integer.parseInt(key.getKey().substring(MARKER_PREFIX.length()));
@@ -104,7 +132,11 @@ final class CatalogBlocks implements Listener {
             int y = pos >> 8;
             if (y < chunk.getWorld().getMinHeight() || y >= chunk.getWorld().getMaxHeight()) continue;
             var block = chunk.getBlock(pos & 15, y, (pos >> 4) & 15);
-            if (key.equals(markerKey(plugin, block)) && RocketPlatform.padCarrier(block.getType())) {
+            if (!key.equals(markerKey(plugin, block))) continue;
+            if (oldCopper) {
+                if (block.getType() == Material.SMOOTH_STONE) block.setType(Material.COPPER_ORE, false);
+                data.remove(key);
+            } else if (RocketPlatform.padCarrier(block.getType())) {
                 normalizePad(block);
                 if (restoring.isEmpty()) Bukkit.getScheduler().runTask(plugin, this::assembleRestored);
                 restoring.add(block);

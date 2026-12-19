@@ -78,6 +78,9 @@ final class EarthRecipes implements Listener {
     }
 
     private RecipeChoice choice(String id) {
+        if (id.equals("COPPER_INGOT")) {
+            return new RecipeChoice.ExactChoice(stack(id, 1), stack("legacy_ingot_copper", 1));
+        }
         if (id.equals("WOOL")) {
             return new RecipeChoice.ExactChoice(EarthRecipeBook.COLORS.stream()
                     .map(color -> stack(color.toUpperCase(Locale.ROOT) + "_WOOL", 1)).toList());

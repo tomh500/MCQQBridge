@@ -106,6 +106,7 @@ final class EarthCatalogRecipes {
     }
 
     private List<Map<String, Object>> choices(String id) {
+        if ("COPPER_INGOT".equals(id)) return List.of(stack(id, 1), stack("legacy_ingot_copper", 1));
         if (!"WOOL".equals(id)) return List.of(stack(id, 1));
         return EarthRecipeBook.COLORS.stream().map(c -> stack(c.toUpperCase(Locale.ROOT) + "_WOOL", 1)).toList();
     }

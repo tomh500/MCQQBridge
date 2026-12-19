@@ -21,7 +21,7 @@ public final class EarthCatalogRecipesTest {
             return Map.of("id", "example:" + id, "name", id, "item", "minecraft:paper", "pdc", Map.of("tag", 1));
         });
         check(entries.size() == EarthRecipeBook.TABLE.size() + EarthRecipeBook.FURNACE.size()
-                + EarthRecipeBook.COMPRESSOR.size() + EarthRecipeBook.CIRCUITS.size() + 3 + 12);
+                + EarthRecipeBook.COMPRESSOR.size() + EarthRecipeBook.CIRCUITS.size() + 2 + 12);
         var recipes = new HashMap<String, JsonObject>();
         var json = new Gson().toJson(entries);
         check(!json.contains("\"pdc\""));
@@ -40,7 +40,8 @@ public final class EarthCatalogRecipesTest {
         check(wire.getAsJsonArray("inputs").get(0).getAsJsonArray().size() == 16);
         var heavy = recipes.get("example:earth/heavy_aluminum_wire_2").getAsJsonArray("inputs");
         check(heavy.get(1).getAsJsonArray().size() == 0 && heavy.get(6).getAsJsonArray().size() == 16);
-        var ore = recipes.get("example:smelt_earth_copper_ore");
+        check(!recipes.containsKey("example:smelt_earth_copper_ore"));
+        var ore = recipes.get("example:smelt_earth_tin_ore");
         check(ore.get("type").getAsString().equals("smelting") && ore.get("ticks").getAsInt() == 200);
         var rocket = recipes.get("example:earth/nasa/legacy_rocket_tier2_54cargo").getAsJsonArray("inputs");
         check(rocket.get(1).getAsJsonArray().get(0).getAsJsonObject().get("count").getAsInt() == 10);

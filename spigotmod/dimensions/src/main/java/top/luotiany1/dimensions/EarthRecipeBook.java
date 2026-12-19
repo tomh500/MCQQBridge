@@ -10,7 +10,10 @@ final class EarthRecipeBook {
         boolean matches(String[] slots) {
             if (shape.isEmpty()) {
                 var remaining = new ArrayList<>(inputs);
-                for (String id : slots) if (id != null && !remaining.remove(id)) return false;
+                for (String id : slots) {
+                    if (id != null && !remaining.remove(id)
+                            && !("legacy_ingot_copper".equals(id) && remaining.remove("COPPER_INGOT"))) return false;
+                }
                 return remaining.isEmpty();
             }
             int width = slots.length == 9 ? 3 : 2;
@@ -27,6 +30,7 @@ final class EarthRecipeBook {
                                     ? '.' : rows[y].charAt(mirror == 0 ? x : columns - x - 1);
                             String expected = symbol == '.' ? null : inputs.get(symbol - 'A');
                             if (!java.util.Objects.equals(expected, slots[i])
+                                    && !("COPPER_INGOT".equals(expected) && "legacy_ingot_copper".equals(slots[i]))
                                     && !("WOOL".equals(expected) && slots[i] != null && slots[i].endsWith("_WOOL"))) {
                                 correct = false;
                                 break;
@@ -55,7 +59,7 @@ final class EarthRecipeBook {
     }
 
     static final List<Plan> COMPRESSOR = List.of(
-            pair(COPPER, "legacy_ingot_copper"), pair(TIN, "legacy_ingot_tin"), pair(AL, ALUMINUM),
+            pair(COPPER, "COPPER_INGOT"), pair(TIN, "legacy_ingot_tin"), pair(AL, ALUMINUM),
             pair(IRON, "IRON_INGOT"), new Plan(BRONZE, 1, "", List.of(COPPER, TIN)),
             new Plan(STEEL, 1, "", List.of("COAL", IRON, "COAL")),
             new Plan(METEOR_PLATE, 1, "", List.of(METEOR)),
@@ -109,12 +113,12 @@ final class EarthRecipeBook {
         add(WIRE, 6, "AAA/BBB/AAA", "WOOL", ALUMINUM);
         add("heavy_aluminum_wire", 1, "A/B/C", "WOOL", WIRE, ALUMINUM);
         add("heavy_aluminum_wire", 1, "C/B/A", "WOOL", WIRE, ALUMINUM);
-        add("coal_generator", 1, "AAA/BCB/BDB", "legacy_ingot_copper", "IRON_INGOT", "FURNACE", WIRE);
+        add("coal_generator", 1, "AAA/BCB/BDB", "COPPER_INGOT", "IRON_INGOT", "FURNACE", WIRE);
         add("energy_storage_module", 1, "AAA/BBB/AAA", STEEL, "legacy_battery_empty");
         add("electric_furnace", 1, "AAA/ABA/CDC", STEEL, "FURNACE", AL, BASIC);
         add("energy_storage_cluster", 1, "ABA/BCB/ABA", "energy_storage_module", STEEL, ADVANCED);
         add("electric_arc_furnace", 1, "AAA/ABA/CDC", PLATE, "electric_furnace", METEOR, ADVANCED);
-        add("ingot_compressor", 1, "ABA/ACA/ADA", ALUMINUM, "ANVIL", "legacy_ingot_copper", BASIC);
+        add("ingot_compressor", 1, "ABA/ACA/ADA", ALUMINUM, "ANVIL", "COPPER_INGOT", BASIC);
         add("electric_compressor", 1, "ABA/ACA/DED", STEEL, "ANVIL", BRONZE, WIRE, ADVANCED);
         add("circuit_fabricator", 1, "ABA/CDC/EFE", ALUMINUM, "LEVER", "STONE_BUTTON", "FURNACE", WIRE, "REDSTONE_TORCH");
         add("oxygen_storage_module", 1, "AAA/BBB/AAA", STEEL, "legacy_oxygen_tank_heavy_empty");
@@ -132,7 +136,7 @@ final class EarthRecipeBook {
         add("legacy_sensor_lens", 1, "ABA/BCB/ABA", "REDSTONE", "GLASS_PANE", METEOR_PLATE);
         add("core_sensor_glasses", 1, "ABA/A.A/CDC", "STRING", "DIAMOND", "legacy_sensor_lens", METEOR);
         add(CAN, 2, "A.A/A.A/AAA", "legacy_ingot_tin");
-        add("legacy_copper_canister", 2, "A.A/A.A/AAA", "legacy_ingot_copper");
+        add("legacy_copper_canister", 2, "A.A/A.A/AAA", "COPPER_INGOT");
         add("legacy_liquid_canister_empty", 1, "ABA/ACA/ADA", TIN, STEEL, "GLASS", CAN);
         add("liquid_processor", 1, ".A./BAB/CDC", "legacy_copper_canister", "STONE", STEEL, "FURNACE");
         add("propellant_transfer", 1, "AAA/ABA/CDC", STEEL, CAN, AL, BASIC);
@@ -216,7 +220,7 @@ final class EarthRecipeBook {
     private void planetComponents() {
         add("mars_carbon_fragments", 8, "", "COAL");
         add("mars_carbon_fragments", 4, "", "CHARCOAL");
-        add("volatile_gas_duct", 6, "AAA/.../AAA", "legacy_ingot_copper");
+        add("volatile_gas_duct", 6, "AAA/.../AAA", "COPPER_INGOT");
         add("legacy_slimeling_cargo", 1, "ABA/ACA/.D.", "LEATHER", "DIAMOND", "SLIME_BALL", "CHEST");
         add("legacy_fluid_manip", 1, "ABA/CDC/ABA", METEOR, FAN, "SLIME_BALL", ADVANCED);
         String tank = "legacy_oxygen_tank_heavy_empty", control = "legacy_fluid_manip";

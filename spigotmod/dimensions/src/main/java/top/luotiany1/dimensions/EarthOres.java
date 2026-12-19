@@ -20,7 +20,7 @@ import org.bukkit.persistence.PersistentDataType;
 
 final class EarthOres implements Listener {
     enum Ore {
-        COPPER("copper", 24, 75), TIN("tin", 22, 60),
+        TIN("tin", 22, 60),
         ALUMINUM("aluminum", 18, 45), SILICON("silicon", 3, 25);
 
         final String metal;
@@ -120,7 +120,8 @@ final class EarthOres implements Listener {
             for (int dx = -1; dx <= 0; dx++) {
                 for (int dz = -1; dz <= 0; dz++) {
                     var random = new Random(seed ^ ((chunkX + dx) * 341873128712L)
-                            ^ ((chunkZ + dz) * 132897987541L) ^ (ore.ordinal() * 0x9e3779b97f4a7c15L));
+                            // Preserve the old vein seeds after removing copper (formerly ordinal zero).
+                            ^ ((chunkZ + dz) * 132897987541L) ^ ((ore.ordinal() + 1L) * 0x9e3779b97f4a7c15L));
                     for (int i = 0; i < ore.attempts; i++) {
                         int x = dx * 16 + 8 + random.nextInt(16);
                         int z = dz * 16 + 8 + random.nextInt(16);

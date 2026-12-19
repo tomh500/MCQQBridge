@@ -23,8 +23,12 @@ public final class EarthOresTest {
     }
 
     public static void main(String[] args) {
-        int[] attempts = {24, 22, 18, 3};
-        int[] heights = {75, 60, 45, 25};
+        check(Ore.find("earth_copper_ore") == null);
+        check(LunarBlockCatalog.find("earth_copper_ore").isEmpty());
+        check(!CreativeOrder.BLOCKS.contains("earth_copper_ore"));
+        check(EarthWear.detectable("copper_ore"));
+        int[] attempts = {22, 18, 3};
+        int[] heights = {60, 45, 25};
         var all = EnumSet.allOf(Ore.class);
         check(positions(0, 0, Set.of()).isEmpty());
         for (int chunk = -32; chunk <= 32; chunk++) {

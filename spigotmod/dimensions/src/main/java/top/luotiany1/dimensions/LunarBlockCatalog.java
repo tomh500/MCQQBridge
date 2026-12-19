@@ -196,7 +196,6 @@ final class LunarBlockCatalog {
     private static final List<Entry> VARIANTS = List.of(
             variant(CORE, "basicBlock", 3, "tin_decoration_1", "装饰锡块Ⅰ"),
             variant(CORE, "basicBlock", 4, "tin_decoration_2", "装饰锡块Ⅱ"),
-            variant(CORE, "basicBlock", 5, "earth_copper_ore", "铜矿石"),
             variant(CORE, "basicBlock", 6, "earth_tin_ore", "锡矿石"),
             variant(CORE, "basicBlock", 7, "earth_aluminum_ore", "铝矿石"),
             variant(CORE, "basicBlock", 8, "earth_silicon_ore", "硅矿石"),

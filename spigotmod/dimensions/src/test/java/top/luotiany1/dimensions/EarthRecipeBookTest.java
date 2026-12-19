@@ -31,8 +31,7 @@ public final class EarthRecipeBookTest {
     }
 
     private static void survivalChain() {
-        // Vanilla survival materials plus the four products of EarthOres mining and smelting.
-        Set<String> available = new HashSet<>(Set.of("legacy_ingot_copper", "legacy_ingot_tin",
+        Set<String> available = new HashSet<>(Set.of("COPPER_INGOT", "legacy_ingot_tin",
                 "legacy_ingot_aluminum", "legacy_raw_silicon", "WOOL", "IRON_INGOT", "IRON_BLOCK",
                 "FURNACE", "LEVER", "STONE_BUTTON", "REDSTONE_TORCH", "DIAMOND", "REDSTONE",
                 "REPEATER", "ANVIL", "COAL", "FLINT_AND_STEEL", "CRAFTING_TABLE", "GLASS", "STONE",
@@ -72,6 +71,12 @@ public final class EarthRecipeBookTest {
 
     public static void main(String[] args) throws Exception {
         survivalChain();
+        String[] copper = new String[9];
+        copper[0] = "COPPER_INGOT";
+        copper[1] = "legacy_ingot_copper";
+        check(EarthRecipeBook.machine(false, copper).output().equals("legacy_compressed_copper"), "mixed copper");
+        java.util.Arrays.fill(copper, "COPPER_INGOT");
+        check(EarthRecipeBook.lookup(copper) == null, "vanilla copper block must stay vanilla");
         Set<String> catalog = new HashSet<>(Set.of("WOOL", "pressure_hatch_controller"));
         for (String line : Files.readAllLines(Path.of("src/main/resources/compatibility-items.csv"))) {
             catalog.add(line.split(",")[1]);

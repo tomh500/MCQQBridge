@@ -15,7 +15,7 @@ public final class CatalogDisplaysTest {
             assert Math.abs(bottom + .5f) < .0001;
             assert Math.abs(bottom + .5f + matrix.m11() * RocketPlatform.PAD_HEIGHT - (center ? .39 : .2)) < .0001;
         }
-        for (String id : new String[]{"flight_platform_parts", "earth_copper_ore", "dense_ice",
+        for (String id : new String[]{"flight_platform_parts", "earth_tin_ore", "dense_ice",
                 "coal_generator", "flight_assembly_bench", "liquid_processor"}) {
             assert CatalogDisplays.hasDisplay(LunarBlockCatalog.find(id).orElseThrow()) : id;
         }

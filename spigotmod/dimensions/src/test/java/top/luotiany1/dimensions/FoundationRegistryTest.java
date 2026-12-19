@@ -29,7 +29,7 @@ public final class FoundationRegistryTest {
             };
             if (block.placedCarrier() != expected) throw new AssertionError("Unexpected block carrier " + block.id());
         }
-        if (!totals.equals(Map.of(Module.CORE, 130, Module.MARS, 29, Module.ASTEROIDS, 19))) {
+        if (!totals.equals(Map.of(Module.CORE, 129, Module.MARS, 29, Module.ASTEROIDS, 19))) {
             throw new AssertionError("Unexpected block totals " + totals);
         }
         if (LunarBlockCatalog.find(RocketPlatform.PAD_ID).orElseThrow().placedCarrier() != Material.IRON_TRAPDOOR

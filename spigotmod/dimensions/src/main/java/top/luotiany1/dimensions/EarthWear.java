@@ -111,7 +111,7 @@ final class EarthWear implements Listener {
     static boolean detectable(String id) {
         return switch (id) {
             case "coal_ore", "diamond_ore", "gold_ore", "iron_ore", "lapis_ore", "redstone_ore",
-                    "moon_copper_ore", "moon_tin_ore", "moon_cheese_ore" -> true;
+                    "copper_ore", "moon_copper_ore", "moon_tin_ore", "moon_cheese_ore" -> true;
             case null -> false;
             default -> EarthOres.Ore.find(id) != null;
         };
