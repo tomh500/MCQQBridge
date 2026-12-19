@@ -29,7 +29,7 @@ final class GalNative {
     private final Map<Identifier, Block> blocks = new LinkedHashMap<>();
     private final Map<Identifier, Item> items = new LinkedHashMap<>();
     private final Map<Identifier, EntityType<Display.ItemDisplay>> entities = new LinkedHashMap<>();
-    private volatile byte[] digest;
+    private final GalNativeStatus status;
 
     static GalNative load(Path config, GalEndpoint<Minecraft> endpoint) {
         try {
@@ -37,7 +37,7 @@ final class GalNative {
             if (definitions.entries().isEmpty()) return null;
             GalNative state = new GalNative(definitions);
             endpoint.onRequest(GalRegistry.ACTION, (client, payload) ->
-                    payload.length == 0 && state.digest != null ? state.digest.clone() : null);
+                    payload.length == 0 && state.ready() ? definitions.digest().getBytes(StandardCharsets.US_ASCII) : null);
             return state;
         } catch (IOException | IllegalArgumentException invalid) {
             LoggerFactory.getLogger("MasterGAL").warn("Cannot load local native registry", invalid);
@@ -47,9 +47,36 @@ final class GalNative {
 
     private GalNative(GalRegistry manifest) {
         this.manifest = manifest;
+        this.status = new GalNativeStatus(manifest);
+    }
+
+    boolean needsRenderer() {
+        return status.entities > 0;
+    }
+
+    void disable(Throwable cause) {
+        status.failed = true;
+        LoggerFactory.getLogger("MasterGAL").warn("Native registration unavailable, using carrier fallback", cause);
+    }
+
+    private boolean available() {
+        if (status.failed) return false;
+        if (status.checked) return true;
+        for (GalRegistry.Entry entry : manifest.entries()) {
+            Identifier id = Identifier.parse(entry.id());
+            if (entry.kind() == GalRegistry.Kind.ENTITY ? BuiltInRegistries.ENTITY_TYPE.containsKey(id)
+                    : BuiltInRegistries.ITEM.containsKey(id)
+                    || entry.kind() == GalRegistry.Kind.BLOCK && BuiltInRegistries.BLOCK.containsKey(id)) {
+                disable(new IllegalArgumentException("Registry ID already in use: " + id));
+                return false;
+            }
+        }
+        status.checked = true;
+        return true;
     }
 
     void registerBlocks(BiConsumer<Identifier, Block> register) {
+        if (!available()) return;
         for (GalRegistry.Entry entry : manifest.entries()) {
             if (entry.kind() != GalRegistry.Kind.BLOCK) continue;
             Identifier id = Identifier.parse(entry.id());
@@ -60,6 +87,11 @@ final class GalNative {
     }
 
     void registerItems(BiConsumer<Identifier, Item> register) {
+        if (!available()) return;
+        if (blocks.size() != status.blocks) {
+            disable(new IllegalStateException("Missing block registrations before item phase"));
+            return;
+        }
         for (GalRegistry.Entry entry : manifest.entries()) {
             if (entry.kind() == GalRegistry.Kind.ENTITY) continue;
             Identifier id = Identifier.parse(entry.id());
@@ -73,6 +105,7 @@ final class GalNative {
     }
 
     void registerEntities(BiConsumer<Identifier, EntityType<?>> register) {
+        if (!needsRenderer() || !available()) return;
         for (GalRegistry.Entry entry : manifest.entries()) {
             if (entry.kind() != GalRegistry.Kind.ENTITY) continue;
             Identifier id = Identifier.parse(entry.id());
@@ -85,14 +118,25 @@ final class GalNative {
     }
 
     void finish(Consumer<EntityType<Display.ItemDisplay>> renderer) {
-        if (items.size() + entities.size() != manifest.entries().size()
-                || !blocks.entrySet().stream().allMatch(e -> BuiltInRegistries.BLOCK.getValue(e.getKey()) == e.getValue())
-                || !items.entrySet().stream().allMatch(e -> BuiltInRegistries.ITEM.getValue(e.getKey()) == e.getValue())
-                || !entities.entrySet().stream().allMatch(e -> BuiltInRegistries.ENTITY_TYPE.getValue(e.getKey()) == e.getValue())) {
-            throw new IllegalStateException("Native registry contents do not match local MasterGAL definitions");
+        if (status.failed) return;
+        if (entities.size() != status.entities) {
+            disable(new IllegalStateException("Missing native entities before renderer phase"));
+            return;
         }
-        entities.values().forEach(renderer);
-        digest = manifest.digest().getBytes(StandardCharsets.US_ASCII);
+        try {
+            entities.values().forEach(renderer);
+            status.rendered = true;
+        } catch (RuntimeException | LinkageError error) {
+            disable(error);
+        }
+    }
+
+    private boolean ready() {
+        if (!status.complete(blocks.size(), items.size(), entities.size())) return false;
+        return blocks.entrySet().stream().allMatch(e -> BuiltInRegistries.BLOCK.getValue(e.getKey()) == e.getValue()
+                        && e.getValue().asItem() == items.get(e.getKey()))
+                && items.entrySet().stream().allMatch(e -> BuiltInRegistries.ITEM.getValue(e.getKey()) == e.getValue())
+                && entities.entrySet().stream().allMatch(e -> BuiltInRegistries.ENTITY_TYPE.getValue(e.getKey()) == e.getValue());
     }
 
     static final class RendererFactory implements EntityRendererProvider<Display.ItemDisplay> {
