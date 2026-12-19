@@ -11,7 +11,7 @@ buildscript {
 apply plugin: 'net.minecraftforge.gradle'
 
 group = 'top.luotiany1'
-version = '0.3.19'
+version = '0.3.20'
 archivesBaseName = 'ForgeMaster'
 sourceCompatibility = targetCompatibility = '1.8'
 
