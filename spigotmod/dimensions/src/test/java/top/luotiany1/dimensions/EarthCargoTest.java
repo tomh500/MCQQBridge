@@ -19,6 +19,9 @@ public final class EarthCargoTest {
     }
 
     public static void main(String[] args) {
+        check(EarthCargo.landedSize(null) == 54);
+        check(EarthCargo.landedSize(Integer.MAX_VALUE) == 54);
+        for (int slots : new int[]{18, 36, 54}) check(EarthCargo.landedSize(slots) == slots);
         for (var suffix : new String[]{"", "_prefueled", "_72cargo"}) {
             check(EarthCargo.slots("legacy_rocket_tier1" + suffix) == 0);
         }

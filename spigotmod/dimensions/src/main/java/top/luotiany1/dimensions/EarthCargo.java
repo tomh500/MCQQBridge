@@ -108,7 +108,7 @@ final class EarthCargo implements Listener {
         }
         @Override public Inventory getInventory() { return inventory; }
         Store store() {
-            if (machine != null) return size == 54 ? landed(machine) : buffer(machine);
+            if (machine != null) return size >= 18 ? landed(machine) : buffer(machine);
             if (rocket != null) return new Store(rocket.getPersistentDataContainer(), cargo, size);
             return new Store(player.getPersistentDataContainer(), pending, size);
         }
@@ -147,7 +147,13 @@ final class EarthCargo implements Listener {
     }
 
     private Store landed(Block block) {
-        return new Store(block.getChunk().getPersistentDataContainer(), key(block, "landed"), 54);
+        var data = block.getChunk().getPersistentDataContainer();
+        return new Store(data, key(block, "landed"), landedSize(data.get(key(block, "hold_size"), PersistentDataType.INTEGER)));
+    }
+
+    static int landedSize(Integer saved) {
+        // Older cases have no capacity marker and may contain items in slot 53.
+        return saved != null && (saved == 18 || saved == 36) ? saved : 54;
     }
 
     boolean land(Player pilot, Block block, Interaction rocket, ItemStack model, int remaining) {
@@ -161,6 +167,7 @@ final class EarthCargo implements Listener {
         if (payload == null || vehicle == null || !plugin.earthBlocks().landCase(block, pilot)) return false;
         state.set(key(block, "owner"), PersistentDataType.STRING, pilot.getUniqueId().toString());
         buffer(block).write(vehicle);
+        if (contents.length > 0) state.set(key(block, "hold_size"), PersistentDataType.INTEGER, contents.length);
         landed(block).write(payload);
         setFuel(block, remaining);
         return true;
@@ -181,7 +188,7 @@ final class EarthCargo implements Listener {
 
     private void show(Hold hold) {
         String info = hold.machine == null ? (hold.rocket == null ? "着陆货物 · 仅可取出" : "火箭货舱 · 随火箭运输")
-                : hold.size == 54 ? "降落补给箱 · 随箭货物"
+                : hold.size >= 18 ? "降落补给箱 · 随箭货物 " + hold.size + " 格"
                 : hold.size == 2 ? "补给箱 · 两格货物 · 返回主面板领取燃料"
                 : LOADER.equals(plugin.earthBlocks().idAt(hold.machine))
                 ? "输入货物 → 供电装入火箭" : "火箭 → 供电卸货至此";
@@ -306,6 +313,7 @@ final class EarthCargo implements Listener {
         String id = plugin.earthBlocks().idAt(block);
         if (!freight(id) && !FUEL.equals(id) && !CASE.equals(id)) return;
         jobs.remove(block);
+        if (CASE.equals(id)) block.getChunk().getPersistentDataContainer().remove(key(block, "hold_size"));
         block.getChunk().getPersistentDataContainer().remove(key(block, "owner"));
     }
 
@@ -365,9 +373,10 @@ final class EarthCargo implements Listener {
         panel.add("存取货物", Material.CHEST, () -> {
             if (hold.valid()) show(hold);
         });
-        if (block.getChunk().getPersistentDataContainer().has(key(block, "landed"))) {
+        var chest = block.getChunk().getPersistentDataContainer();
+        if (chest.has(key(block, "hold_size")) || chest.has(key(block, "landed"))) {
             panel.add("随箭货物", Material.BARREL, () -> {
-                if (hold.valid()) show(new Hold(player, null, block, 54, "随箭货物"));
+                if (hold.valid()) show(new Hold(player, null, block, landed(block).size(), "随箭货物"));
             });
         }
         panel.add("向手中容器装填燃料", Material.BUCKET, () -> {
