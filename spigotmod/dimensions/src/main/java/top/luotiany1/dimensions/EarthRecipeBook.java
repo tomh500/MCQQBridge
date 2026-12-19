@@ -224,6 +224,7 @@ final class EarthRecipeBook {
         add("methane_synthesizer", 1, "ABA/CDC/EFG", tank, VENT, "air_duct", control,
                 "electric_furnace", BRONZE, "oxygen_compressor");
         add("water_electrolyzer", 1, "ABA/CDC/EFE", tank, VENT, "air_duct", control, COPPER, BRONZE);
+        add("cryogenic_chamber", 1, "ABA/ACA/ABA", "legacy_compressed_desh", "legacy_reinforced_plate_t2", "WHITE_BED");
         add("asteroids_grapple", 1, "..A/BA./BB.", "STRING", "IRON_INGOT");
         add("legacy_beam_core", 1, "ABA/BCB/ABA", "REDSTONE", IRON, "GLASS_PANE");
         add("legacy_thermal_cloth", 1, ".A./ABA/.A.", "WOOL", "REDSTONE");

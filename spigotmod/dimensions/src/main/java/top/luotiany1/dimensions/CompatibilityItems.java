@@ -131,6 +131,7 @@ final class CompatibilityItems {
         GalacticAttributes.apply(requested.id(), requested.objectId(), requested.carrier(), meta,
                 () -> item("legacy_tin_canister", 1));
         if (!EarthWear.apply(requested.id(), amount, meta)) return null;
+        if (!EarthGrapple.apply(requested.id(), amount, meta)) return null;
         meta.setDisplayName(requested.displayName());
         var pdc = meta.getPersistentDataContainer();
         pdc.set(idKey, PersistentDataType.STRING, requested.id());

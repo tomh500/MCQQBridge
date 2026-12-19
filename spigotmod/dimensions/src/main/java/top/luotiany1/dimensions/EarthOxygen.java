@@ -262,7 +262,10 @@ final class EarthOxygen implements Listener {
                 String id = plugin.earthBlocks().idAt(next);
                 if (pipe(id)) queue.add(next);
                 else if (COLLECTOR.equals(id) && plugin.earthWorld(world)) collector = next;
-                else if (DECOMPRESSOR.equals(id) || !storage && STORAGE.equals(id)) {
+                else if (EarthElectrolyzer.ID.equals(id)) {
+                    taken += EarthElectrolyzer.drawOxygen(plugin, next, need - taken);
+                    if (taken == need) return taken;
+                } else if (DECOMPRESSOR.equals(id) || !storage && STORAGE.equals(id)) {
                     int amount = stored(next, id);
                     int used = Math.min(amount, need - taken);
                     if (used > 0) store(next, amount - used);
