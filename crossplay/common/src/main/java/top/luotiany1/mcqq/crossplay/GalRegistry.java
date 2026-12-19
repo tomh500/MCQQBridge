@@ -21,6 +21,7 @@ public final class GalRegistry {
     public static final int MAX_BYTES = 512 * 1024;
     public static final int MAX_ENTRIES = 4096;
     public static final String ACTION = "mastergal:registry_v1";
+    public static final String COMPATIBILITY = "compatibility";
     private static final Pattern ID = Pattern.compile("[a-z0-9_]{1,64}:[a-z0-9_]{1,64}");
     public enum Kind { BLOCK, ITEM, ENTITY }
 

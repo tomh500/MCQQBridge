@@ -55,6 +55,9 @@ public final class GalEndpointTest {
         serverEvents.listenForFunction("test", "Client", "Describe", (peer, data) -> data);
         client.get().begin(PEER);
         check(event.equals(clientEvents.callFunction(PEER, "test", "Client", "Describe", event).join()));
+        check(Arrays.equals(server.request(PEER, GalRegistry.ACTION, new byte[0]).join(),
+                GalRegistry.COMPATIBILITY.getBytes(StandardCharsets.US_ASCII)));
+        check(server.request(PEER, GalRegistry.ACTION, DATA).isCompletedExceptionally());
         check(server.canRequest(PEER, CLIENT_ACTION) && client.get().canRequest(PEER, SERVER_ACTION));
         check(clientEvents.notifyPeer(PEER, "test", "Client", "Select", event));
         check(event.equals(reply.get()));

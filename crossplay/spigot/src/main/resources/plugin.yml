@@ -1,7 +1,7 @@
 name: SpigotMaster
 main: top.luotiany1.mcqq.crossplay.SpigotMaster
 provides: [SpigotMasterGAL]
-version: 0.4.13
+version: 0.4.14
 description: SpigotMaster cross-edition registration, menus and messaging.
 commands:
   masterregistry:

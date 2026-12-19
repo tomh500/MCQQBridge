@@ -59,12 +59,13 @@ public final class MasterRegistry implements Listener {
     /** Diagnostic only. The peer controls its reply. */
     public boolean matches(Player player) { return snapshot.digest().equals(digests.get(player)); }
 
-    public enum ClientRegistration { NO_REPORT, NATIVE_REPORTED, MANIFEST_MISMATCH }
+    public enum ClientRegistration { NO_REPORT, NATIVE_REPORTED, MANIFEST_MISMATCH, COMPATIBILITY_REPORTED }
 
     /** Client-reported only. The Spigot wire format always uses vanilla carriers. */
     public ClientRegistration clientRegistration(Player player) {
         String digest = digests.get(player);
         if (digest == null) return ClientRegistration.NO_REPORT;
+        if (GalRegistry.COMPATIBILITY.equals(digest)) return ClientRegistration.COMPATIBILITY_REPORTED;
         return snapshot.digest().equals(digest) ? ClientRegistration.NATIVE_REPORTED
                 : ClientRegistration.MANIFEST_MISMATCH;
     }
@@ -87,9 +88,10 @@ public final class MasterRegistry implements Listener {
             pageBudget.put(player, 2 + GalRegistry.MAX_BYTES / GalPacket.MAX_PAYLOAD);
             if (!api.canRequest(player, GalRegistry.ACTION)) return;
             api.request(player, GalRegistry.ACTION, new byte[0]).thenAccept(data -> {
-                if (data != null && data.length == 64 && player.isOnline()) {
+                if (data != null && data.length <= 64 && player.isOnline()) {
                     String digest = new String(data, StandardCharsets.US_ASCII);
-                    if (digest.matches("[0-9a-f]{64}")) digests.put(player, digest);
+                    if (GalRegistry.COMPATIBILITY.equals(digest) || digest.matches("[0-9a-f]{64}"))
+                        digests.put(player, digest);
                 }
             });
         });

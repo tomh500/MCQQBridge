@@ -44,7 +44,7 @@ master.registry().register(this, new GalRegistry(List.of(
 
 1. 启用玩法插件后执行 [`/masterregistry export`](SpigotMaster-GAL.md#注册表命令)，检查导出条目、载体和摘要。多个后端共用入口时先协调所有 ID，见[代理清单](BungeeMaster-GAL.md#代理清单)。
 2. 在独立游戏配置中，将经审核的清单放到客户端 `config/mastergal/registry.tsv`。安装对应加载器的 Master 和所需依赖，完整重启游戏。清单对整个游戏进程生效，换服不会卸载条目。缺少文件时保持普通通信模式。
-3. 登录后用 `/masterregistry` 对照摘要。客户端的 `mastergal:registry_v1` 只回报本地摘要。更改清单后需重启游戏，资源包重载无法更新注册表。摘要只用于诊断，不能作为授权依据。
+3. 登录后用 `/masterregistry` 对照摘要。客户端通过 `mastergal:registry_v1` 回报本地原生清单摘要或明确的 `compatibility`。摘要匹配显示 `NATIVE_REPORTED`，不一致显示 `MANIFEST_MISMATCH`。客户端明确回退显示 `COMPATIBILITY_REPORTED`。缺少有效回报时显示 `NO_REPORT`。更改清单后需重启游戏，资源包重载无法更新注册表。回报只用于诊断，不作为授权依据。
 
 Spigot 维护声明和原版载体。客户端注册不会改写服务端原版注册表、世界存档或协议数字 ID。未实现双向 ID 转换时，网络传输和实际放置仍使用兼容载体，原版邻接更新仍可能影响载体。模型、贴图和语言文件由资源包提供。实体展示不包含自定义 AI，食用、工具、掉落与合成规则由玩法插件负责。客户端不下载执行服务器提供的 Java 类。
 
