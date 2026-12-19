@@ -10,6 +10,7 @@ from .config import load
 from .profiles import resolve
 from .store import BindingError, Store
 from . import launcher
+from . import chat_alerts
 from . import server_status
 
 log = logging.getLogger(__name__)
@@ -26,7 +27,7 @@ def create_app(cfg, resolver=resolve, *, status_clock=None, status_monotonic=Non
         if request.path == "/healthz":
             return await handler(request)
         if request.path not in launcher.PUBLIC_PATHS:
-            key = "proxy_token" if request.path in ("/v1/authorize", "/v1/link", "/v1/verify", "/v1/status", "/v1/chat/from-game", "/v1/chat/to-game", "/v1/chat/ack-game", "/v1/command/poll", "/v1/command/complete") else "bot_token"
+            key = "proxy_token" if request.path in ("/v1/authorize", "/v1/link", "/v1/verify", "/v1/status", "/v1/chat/from-game", "/v1/chat/to-game", "/v1/chat/ack-game", "/v1/chat/check", "/v1/command/poll", "/v1/command/complete") else "bot_token"
             if not hmac.compare_digest(request.headers.get("Authorization", ""), "Bearer " + cfg[key]):
                 raise web.HTTPUnauthorized()
         try:
@@ -39,6 +40,21 @@ def create_app(cfg, resolver=resolve, *, status_clock=None, status_monotonic=Non
             return web.json_response({"error": "游戏账号服务连接失败，请稍后重试。"}, status=503)
 
     app = web.Application(middlewares=[auth], client_max_size=65536)
+    alerts = chat_alerts.configured(cfg)
+
+    async def check_chat(request):
+        text = (await request.json())["text"]
+        if not isinstance(text, str) or len(text) > 2000:
+            raise ValueError("text")
+        if alerts and await asyncio.to_thread(alerts.matches, text):
+            with store.connect() as db:
+                rows = db.execute("SELECT DISTINCT game_uuid FROM bindings WHERE upper(member_openid)=upper(?)",
+                                  (cfg["bot_roles"]["owners"][0],)).fetchall()
+            if len(rows) == 1:
+                return web.json_response({"owner": str(uuid.UUID(rows[0][0]))})
+        return web.json_response({})
+
+    app.router.add_post("/v1/chat/check", check_chat)
 
     async def session_context(app):
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=12)) as session:
