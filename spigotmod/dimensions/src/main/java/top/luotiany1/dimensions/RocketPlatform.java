@@ -139,8 +139,19 @@ final class RocketPlatform implements Listener {
 
     private Part rocketPart(ItemStack item) {
         String id = plugin.earthId(item);
-        return id != null && id.matches("legacy_rocket_tier1(_(18|36|54)cargo|_prefueled)?")
+        return tierOne(id)
                 ? Part.ROCKET : materials.partOf(item);
+    }
+
+    static boolean tierOne(String id) {
+        return "core_rocket_tier1".equals(id) || "legacy_rocket_tier1".equals(id)
+                || "legacy_rocket_tier1_prefueled".equals(id) || id != null && EarthCargo.slots(id) > 0;
+    }
+
+    static String tierOneName(String id) {
+        if ("legacy_rocket_tier1_prefueled".equals(id)) return "一级火箭 · 已加满燃料";
+        int slots = EarthCargo.slots(id);
+        return slots == 0 ? "一级火箭" : "一级火箭 · " + slots + " 格货舱";
     }
 
     private ItemStack model(Interaction rocket, Part part) {

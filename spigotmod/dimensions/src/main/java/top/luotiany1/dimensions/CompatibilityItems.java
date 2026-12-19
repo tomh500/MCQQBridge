@@ -137,7 +137,8 @@ final class CompatibilityItems {
         }
         if (amount > requested.carrier().getMaxStackSize()) return null;
         var tank = EarthOxygen.Tank.find(requested.id());
-        if (tank != null && amount != 1) return null;
+        boolean rocket = RocketPlatform.tierOne(requested.id());
+        if ((tank != null || rocket) && amount != 1) return null;
         ItemStack stack = new ItemStack(requested.carrier(), amount);
         ItemMeta meta = stack.getItemMeta();
         GalacticAttributes.apply(requested.id(), requested.objectId(), requested.carrier(), meta,
@@ -145,7 +146,8 @@ final class CompatibilityItems {
         if (!EarthWear.apply(requested.id(), amount, meta)) return null;
         if (!EarthGrapple.apply(requested.id(), amount, meta)) return null;
         if (tank != null) tank.display(meta, tank.empty.equals(requested.id()) ? 0 : tank.capacity);
-        meta.setDisplayName(requested.displayName());
+        if (rocket) meta.setMaxStackSize(1);
+        meta.setDisplayName(rocket ? RocketPlatform.tierOneName(requested.id()) : requested.displayName());
         var pdc = meta.getPersistentDataContainer();
         pdc.set(idKey, PersistentDataType.STRING, requested.id());
         pdc.set(sourceKey, PersistentDataType.STRING, requested.sourceSymbol());

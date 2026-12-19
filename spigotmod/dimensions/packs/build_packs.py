@@ -474,8 +474,18 @@ def main():
             java[f"assets/{NAMESPACE}/models/item/{item_id}.json"] = json_bytes({
                 "parent": "minecraft:item/handheld" if carrier.startswith("diamond_") else "minecraft:item/generated",
                 "textures": {"layer0": model}})
-        java[f"assets/{NAMESPACE}/items/{item_id}.json"] = json_bytes({
-            "model": {"type": "minecraft:model", "model": model}})
+        definition = {"type": "minecraft:model", "model": model}
+        if item_id in {"legacy_rocket_tier1_18cargo", "legacy_rocket_tier1_36cargo", "legacy_rocket_tier1_54cargo"}:
+            badge = f"{NAMESPACE}:item/rocket_cargo_badge"
+            java[f"assets/{NAMESPACE}/models/item/rocket_cargo_badge.json"] = json_bytes({
+                "parent": "minecraft:item/chest",
+                "display": {"gui": {"rotation": [30, 225, 0], "translation": [4.5, -4.5, 4], "scale": [.27, .27, .27]}}})
+            chest = {"type": "minecraft:special", "base": badge,
+                     "model": {"type": "minecraft:chest", "texture": "minecraft:normal"}}
+            definition = {"type": "minecraft:select", "property": "minecraft:display_context",
+                          "cases": [{"when": "gui", "model": {"type": "minecraft:composite",
+                                    "models": [definition, chest]}}], "fallback": definition}
+        java[f"assets/{NAMESPACE}/items/{item_id}.json"] = json_bytes({"model": definition})
         add_mapping(bedrock, mappings, atlas, item_id, entry["display_name"], "minecraft:" + carrier, texture, carrier)
     bedrock["textures/item_texture.json"] = json_bytes({
         "resource_pack_name": NAMESPACE,

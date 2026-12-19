@@ -8,6 +8,16 @@ import org.bukkit.block.data.type.TrapDoor;
 public final class RocketPlatformTest {
     public static void main(String[] args) {
         check(RocketPlatform.PAD_HEIGHT == .1875);
+        check(RocketPlatform.tierOne("core_rocket_tier1"));
+        check(RocketPlatform.tierOne("legacy_rocket_tier1"));
+        check(RocketPlatform.tierOne("legacy_rocket_tier1_prefueled"));
+        check(!RocketPlatform.tierOne(null));
+        check(!RocketPlatform.tierOne("legacy_rocket_tier2"));
+        for (int capacity : new int[]{18, 36, 54}) {
+            String id = "legacy_rocket_tier1_" + capacity + "cargo";
+            check(RocketPlatform.tierOne(id));
+            check(RocketPlatform.tierOneName(id).contains(String.valueOf(capacity)));
+        }
         check(RocketPlatform.restoredFuel(true, 0, 1000) == 1000);
         check(RocketPlatform.restoredFuel(false, -1, 1000) == 0);
         check(RocketPlatform.restoredFuel(false, 2000, 1000) == 1000);
