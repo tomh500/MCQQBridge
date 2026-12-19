@@ -23,12 +23,17 @@ final class MenuButton extends Button {
     private final List<FormattedCharSequence> lines;
     private final boolean stacked;
 
+    static Identifier icon(Minecraft client, String texture) {
+        if (texture.isEmpty()) return null;
+        Identifier path = Identifier.tryParse("minecraft:" + (texture.endsWith(".png") ? texture : texture + ".png"));
+        return path != null && client.getResourceManager().getResource(path).isPresent() ? path : null;
+    }
+
     MenuButton(Minecraft client, GalMenu.Button entry, MenuLayout layout, int index, OnPress pressed) {
         super(layout.x(index), layout.y(index), layout.buttonWidth(), layout.buttonHeight(),
                 Component.literal(entry.label), pressed, DEFAULT_NARRATION);
         font = client.font;
-        Identifier path = entry.texture.isEmpty() ? null : Identifier.tryParse("minecraft:" + entry.texture);
-        icon = path != null && client.getResourceManager().getResource(path).isPresent() ? path : null;
+        icon = icon(client, entry.texture);
         card=sibling(client,entry.texture,"card");
         hover=sibling(client,entry.texture,"hover");
         stacked = icon != null && getWidth() < 101 && getHeight() >= 38;

@@ -4,7 +4,7 @@ from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 BUILD = Path(__file__).resolve().parent / "build"
-VERSION = "0.1.14"
+VERSION = "0.1.15"
 TARGETS = ("26.2", "26.3", "26.4")
 
 
@@ -22,10 +22,13 @@ def main():
         data = entries(path)
         for component in ("GalRegistry", "GalRegistrySync", "GalNative", "GalNativeStatus",
                           "GalDisplayClass", "GalDisplayClass$Reader", "GalDisplayBatch", "GalProgram",
-                          "GalTrust", "GalDisplay", "GalDisplay$Prompt",
+                          "GalTrust", "GalDisplay", "GalDisplay$Prompt", "GalScreen",
+                          "GalCanvas", "GalCanvas$Painter", "GalCanvas$View", "NeoForgeMaster$MenuScreen",
                           "GalNative$Renderer", "GalNative$RendererFactory", "NeoForgeNative"):
             if f"top/luotiany1/mcqq/crossplay/{component}.class" not in data:
                 raise SystemExit(f"Missing {component} in {path}")
+        if b"mastergal:canvas_open" not in data["top/luotiany1/mcqq/crossplay/NeoForgeMaster.class"]:
+            raise SystemExit(f"Missing canvas event in {path}")
         if not any(name.startswith("top/luotiany1/mcqq/crossplay/GalDisplay$Prompt$")
                    and b"net/minecraft/client/gui/screens/inventory/BookViewScreen" in content
                    for name, content in data.items()):

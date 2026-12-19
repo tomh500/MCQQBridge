@@ -12,6 +12,7 @@ import java.util.function.Consumer;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -69,13 +70,8 @@ public final class NeoForgeMaster {
             throw new IllegalStateException("Cannot register MasterGAL HUD", failure);
         }
         GAL.onRequest("mastergal:menu_render_version", (client, bytes) -> bytes.length == 0 ? new byte[] {2} : null);
-        GAL.onEvent("mastergal:menu_open", (client, bytes) -> {
-            GalMenu.Frame frame = GalMenu.decode(bytes);
-            if (frame != null && frame.menu != null) {
-                openMenu = new MenuScreen(client, frame.id, frame.menu);
-                client.gui.setScreen(openMenu);
-            }
-        });
+        GAL.onEvent("mastergal:menu_open", this::showMenu);
+        GAL.onEvent("mastergal:canvas_open", this::showMenu);
         modBus.addListener(this::registerClientHandler);
         NeoForge.EVENT_BUS.addListener(this::tick);
         NeoForge.EVENT_BUS.addListener(this::registerCommands);
@@ -175,10 +171,20 @@ public final class NeoForgeMaster {
         }
     }
 
+    private void showMenu(Minecraft client, byte[] bytes) {
+        GalMenu.Frame frame = GalMenu.decode(bytes);
+        if (frame != null && frame.menu != null) {
+            openMenu = new MenuScreen(client, frame.id, frame.menu);
+            client.gui.setScreen(openMenu);
+        }
+    }
+
     private final class MenuScreen extends GalScreen {
         private final Minecraft client;
         private final int id;
         private final GalMenu menu;
+        private final GalCanvas.View view;
+        private final List<Identifier> icons = new ArrayList<>();
         private boolean replied;
 
         MenuScreen(Minecraft client, int id, GalMenu menu) {
@@ -186,6 +192,7 @@ public final class NeoForgeMaster {
             this.client = client;
             this.id = id;
             this.menu = menu;
+            view = menu.canvas == null ? null : new GalCanvas.View(menu.canvas);
         }
 
         private MenuLayout layout;
@@ -203,6 +210,11 @@ public final class NeoForgeMaster {
 
         @Override
         protected void init() {
+            if (view != null) {
+                icons.clear();
+                for (GalMenu.Button option : menu.buttons) icons.add(MenuButton.icon(client, option.texture));
+                return;
+            }
             panel=skin("panel");
             banner=skin("banner");
             int textWidth = MenuLayout.panelWidth(width, menu.buttons.size()) - 28;
@@ -217,7 +229,65 @@ public final class NeoForgeMaster {
         }
 
         @Override
+        public boolean mouseClicked(MouseButtonEvent event, boolean twice) {
+            if (view == null) return super.mouseClicked(event, twice);
+            if (event.button() != 0) return false;
+            view.press(event.x(), event.y());
+            return true;
+        }
+
+        @Override
+        public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+            if (view == null) return super.mouseDragged(event, dx, dy);
+            if (event.button() != 0) return false;
+            view.drag(event.x(), event.y());
+            return true;
+        }
+
+        @Override
+        public boolean mouseReleased(MouseButtonEvent event) {
+            if (view == null) return super.mouseReleased(event);
+            if (event.button() != 0) return false;
+            int selected = view.release(event.x(), event.y());
+            if (selected >= 0 && selected < menu.buttons.size()) reply(selected);
+            return true;
+        }
+
+        @Override
+        public boolean mouseScrolled(double x, double y, double dx, double dy) {
+            if (view == null) return super.mouseScrolled(x, y, dx, dy);
+            view.scroll(x, y, dy);
+            return true;
+        }
+
+        @Override
         public void drawContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+            if (view != null) {
+                view.render(width, height, x, y, new GalCanvas.Painter() {
+                    public void fill(int left, int top, int w, int h, int color) {
+                        g.fill(left, top, left + w, top + h, color);
+                    }
+
+                    public void icon(int index, int left, int top, int size) {
+                        Identifier sprite = icons.get(index);
+                        if (sprite == null) {
+                            fill(left, top, size, size, 0xff33485a);
+                            if (size >= 10) g.centeredText(font, "?", left + size / 2, top + (size - 9) / 2, 0xffd4ebff);
+                        } else {
+                            g.blit(sprite, left, top, left + size, top + size, 0F, 1F, 0F, 1F);
+                        }
+                    }
+
+                    public void label(int index, int centerX, int top) {
+                        String value = index == -1 ? menu.title : index == -2 ? menu.content : menu.buttons.get(index).label;
+                        int side = Math.min(100, width / 4);
+                        int limit = index == -2 ? width - side - 108 : centerX <= side ? side - 8 : 88;
+                        if (limit > 0) g.centeredText(font, font.plainSubstrByWidth(value, limit),
+                                centerX, top, index == -2 ? 0xffc7d9e9 : 0xffffffff);
+                    }
+                });
+                return;
+            }
             int left = layout.left(), top = layout.top();
             int right = left + layout.width(), bottom = top + layout.height();
             g.fill(0, 0, width, height, 0x76051020);
