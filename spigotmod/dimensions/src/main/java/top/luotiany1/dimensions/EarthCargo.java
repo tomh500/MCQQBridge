@@ -31,6 +31,8 @@ import org.bukkit.persistence.PersistentDataType;
 final class EarthCargo implements Listener {
     private static final String LOADER = "cargo_loader", UNLOADER = "cargo_unloader", FUEL = "propellant_transfer";
     private static final int BUFFER = 14, TANK = 12000, PERIOD = 15;
+    private static final String CASE = "descent_supply_case";
+    private static final int CASE_TANK = 5000;
     private final DimensionPlugin plugin;
     private final RocketPlatform platform;
     private final NamespacedKey cargo, pending, credit;
@@ -114,7 +116,8 @@ final class EarthCargo implements Listener {
             if (!player.isOnline() || player.isDead() || !DimensionPlugin.canPlay(player)
                     || player.getGameMode() == org.bukkit.GameMode.SPECTATOR) return false;
             if (machine != null) return nearby(player, machine) && owns(player, machine)
-                    && freight(plugin.earthBlocks().idAt(machine));
+                    && (size == 2 ? CASE.equals(plugin.earthBlocks().idAt(machine))
+                            : freight(plugin.earthBlocks().idAt(machine)));
             return rocket == null || platform.available(player, rocket);
         }
     }
@@ -144,7 +147,8 @@ final class EarthCargo implements Listener {
     }
 
     private Store buffer(Block block) {
-        return new Store(block.getChunk().getPersistentDataContainer(), key(block, "buffer"), BUFFER);
+        return new Store(block.getChunk().getPersistentDataContainer(), key(block, "buffer"),
+                CASE.equals(plugin.earthBlocks().idAt(block)) ? 2 : BUFFER);
     }
 
     private static byte[] encode(ItemStack[] items) {
@@ -157,6 +161,7 @@ final class EarthCargo implements Listener {
 
     private void show(Hold hold) {
         String info = hold.machine == null ? (hold.rocket == null ? "着陆货物 · 仅可取出" : "火箭货舱 · 随火箭运输")
+                : hold.size == 2 ? "补给箱 · 两格货物 · 返回主面板领取燃料"
                 : LOADER.equals(plugin.earthBlocks().idAt(hold.machine))
                 ? "输入货物 → 供电装入火箭" : "火箭 → 供电卸货至此";
         new StorageMenu(plugin, hold.player, hold.title, info, hold.machine != null || hold.rocket != null,
@@ -255,7 +260,7 @@ final class EarthCargo implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void place(org.bukkit.event.block.BlockPlaceEvent event) {
         String id = plugin.earthId(event.getItemInHand());
-        if (!event.canBuild() || !freight(id) && !FUEL.equals(id)) return;
+        if (!event.canBuild() || !freight(id) && !FUEL.equals(id) && !CASE.equals(id)) return;
         Block block = event.getBlock();
         block.getChunk().getPersistentDataContainer().set(key(block, "owner"), PersistentDataType.STRING,
                 event.getPlayer().getUniqueId().toString());
@@ -265,11 +270,12 @@ final class EarthCargo implements Listener {
     public void breakDock(BlockBreakEvent event) {
         Block block = event.getBlock();
         String id = plugin.earthBlocks().idAt(block);
-        if (!freight(id) && !FUEL.equals(id)) return;
+        if (!freight(id) && !FUEL.equals(id) && !CASE.equals(id)) return;
         var data = block.getChunk().getPersistentDataContainer();
         if (data.has(key(block, "buffer")) || fuel(block) > 0) {
             event.setCancelled(true);
-            event.getPlayer().sendMessage("请先清空装卸机。潜行空手右击加注机可回收剩余燃料。");
+            event.getPlayer().sendMessage(CASE.equals(id) ? "请先取走补给箱货物并清空燃料。"
+                    : "请先清空装卸机。潜行空手右击加注机可回收剩余燃料。");
         }
     }
 
@@ -277,17 +283,21 @@ final class EarthCargo implements Listener {
     public void remove(org.bukkit.event.block.BlockBreakEvent event) {
         Block block = event.getBlock();
         String id = plugin.earthBlocks().idAt(block);
-        if (!freight(id) && !FUEL.equals(id)) return;
+        if (!freight(id) && !FUEL.equals(id) && !CASE.equals(id)) return;
         jobs.remove(block);
         block.getChunk().getPersistentDataContainer().remove(key(block, "owner"));
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void use(PlayerInteractEvent event) {
-        if (event.getAction() != Action.RIGHT_CLICK_BLOCK || event.getHand() != EquipmentSlot.HAND) return;
+        if (event.getAction() != Action.RIGHT_CLICK_BLOCK) return;
         Block block = event.getClickedBlock();
         String id = plugin.earthBlocks().idAt(block);
-        if (!freight(id) && !FUEL.equals(id)) return;
+        if (!freight(id) && !FUEL.equals(id) && !CASE.equals(id)) return;
+        if (event.getHand() != EquipmentSlot.HAND) {
+            if (CASE.equals(id)) event.setCancelled(true);
+            return;
+        }
         Player player = event.getPlayer();
         if (player.isSneaking() && event.hasItem() && event.getItem().getType().isBlock()) return;
         event.setCancelled(true);
@@ -297,6 +307,10 @@ final class EarthCargo implements Listener {
         if (!data.has(owner)) data.set(owner, PersistentDataType.STRING, player.getUniqueId().toString());
         if (!owns(player, block)) {
             player.sendMessage("只有放置者能操作此装置。");
+            return;
+        }
+        if (CASE.equals(id)) {
+            casePanel(player, block);
             return;
         }
         if (FUEL.equals(id)) {
@@ -315,6 +329,60 @@ final class EarthCargo implements Listener {
             show(new Hold(player, null, block, BUFFER, LOADER.equals(id) ? "货物装载机 · 14 格" : "货物卸载机 · 14 格"));
         }
         connect(player, block, id);
+    }
+
+    static int dispense(int available, int existing, boolean bucket) {
+        if (available <= 0 || existing < 0 || existing >= 1000) return 0;
+        if (bucket) return existing == 0 && available >= 1000 ? 1000 : 0;
+        return Math.min(available, 1000 - existing);
+    }
+
+    private void casePanel(Player player, Block block) {
+        var hold = new Hold(player, null, block, 2, "降落补给箱");
+        if (!hold.valid()) return;
+        var panel = new EarthUtilityMenu();
+        panel.add("存取货物", Material.CHEST, () -> {
+            if (hold.valid()) show(hold);
+        });
+        panel.add("向手中容器装填燃料", Material.BUCKET, () -> {
+            if (!hold.valid()) return;
+            var held = player.getInventory().getItemInMainHand();
+            boolean bucket = held.getType() == Material.BUCKET && !held.hasItemMeta();
+            int existing = EarthFluids.fuelVolume(plugin, held);
+            int stored = fuel(block);
+            int amount = dispense(stored, existing, bucket);
+            if (amount == 0 || !bucket && existing == 0
+                    && !"legacy_liquid_canister_empty".equals(plugin.earthId(held))) {
+                player.sendMessage("请手持未满的燃料罐或空罐。空桶需要至少 1000 mB 燃料。");
+                return;
+            }
+            var filled = bucket ? plugin.earthItem("core_bucket_fuel", 1)
+                    : EarthFluids.fuelContainer(plugin, existing + amount);
+            if (filled == null) return;
+            setFuel(block, stored - amount);
+            if (held.getAmount() == 1) player.getInventory().setItemInMainHand(filled);
+            else {
+                held.setAmount(held.getAmount() - 1);
+                player.getInventory().setItemInMainHand(held);
+                plugin.giveItem(player, filled);
+            }
+            casePanel(player, block);
+        });
+        var data = player.getPersistentDataContainer();
+        panel.add("存入已回收燃料", Material.HOPPER, () -> {
+            if (!hold.valid()) return;
+            int stored = fuel(block);
+            int available = data.getOrDefault(credit, PersistentDataType.INTEGER, 0);
+            int amount = Math.min(CASE_TANK - stored, available);
+            if (amount <= 0) return;
+            if (amount == available) data.remove(credit);
+            else data.set(credit, PersistentDataType.INTEGER, available - amount);
+            setFuel(block, stored + amount);
+            casePanel(player, block);
+        });
+        panel.open(plugin, player, block, CASE, "货物 2 格 · 燃料 " + fuel(block) + " / " + CASE_TANK
+                + " mB\n可存入回收燃料 " + data.getOrDefault(credit, PersistentDataType.INTEGER, 0) + " mB",
+                () -> casePanel(player, block));
     }
 
     private void fuelPanel(Player player, Block block) {
