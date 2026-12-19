@@ -105,7 +105,6 @@ final class ServerContent {
             List<List<ItemStack>> inputs = new ArrayList<>();
             for (com.google.gson.JsonElement slot : slots) {
                 List<ItemStack> variants = stacks(namespace, slot.getAsJsonArray(), 128);
-                if (variants.isEmpty()) return;
                 inputs.add(variants);
             }
             entries.add(new Entry(stack(namespace, entry.getAsJsonObject("output")),
@@ -161,6 +160,10 @@ final class ServerContent {
                 String visible = font.plainSubstrByWidth(text, Math.max(1, start - x - 24));
                 g.centeredText(font, visible, x + 21 + font.width(visible) / 2, y + 4, 0xFFE1F7F4);
                 for (List<ItemStack> choices : e.slots) {
+                    if (choices.isEmpty()) {
+                        start += 18;
+                        continue;
+                    }
                     ItemStack ingredient = choices.get(clock % choices.size());
                     g.item(ingredient, start, y);
                     if (mx >= start && mx < start + 16 && my >= y && my < y + 16)
