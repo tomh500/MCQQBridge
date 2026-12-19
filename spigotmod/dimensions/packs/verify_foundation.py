@@ -8,7 +8,7 @@ from collections import Counter
 from pathlib import Path
 from zipfile import ZipFile
 
-from build_packs import NAMESPACE, ROOT, compatibility_blocks, compatibility_items, variants
+from build_packs import CELESTIAL, MENU_FOLDER, NAMESPACE, ROOT, compatibility_blocks, compatibility_items, variants
 
 
 def source_id(symbol):
@@ -95,6 +95,17 @@ def verify(jar_path, pack_dir):
         local = {row["id"] for kind in ("item", "block") for row in variants(kind)}
         assert local <= item_ids | blocks.keys() | manifest["assets"].keys()
         local_pack = f"assets/{NAMESPACE}/textures/item/core_oil_extractor.png" in java.namelist()
+        assert len(CELESTIAL) == 16
+        stars = hashlib.sha256()
+        for key in sorted(CELESTIAL) + ["panel", "banner", "card", "hover"]:
+            path = f"{MENU_FOLDER}/starmap/{key}.png"
+            image = java.read(f"assets/minecraft/{path}")
+            assert image == bedrock.read(path), key
+            if key in CELESTIAL:
+                stars.update(image)
+        # Original 3.0.12.504 celestial images in filename order, excluding overlays.
+        if local_pack:
+            assert stars.hexdigest() == "0e45792ac7b7e5fcf33a8b940e5927407ebce08a5b2ec96119640358863f5464"
         for item_id in item_ids | blocks.keys():
             definition = json.loads(java.read(f"assets/{NAMESPACE}/items/{item_id}.json"))
             verify_model(java, definition["model"])

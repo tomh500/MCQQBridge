@@ -17,6 +17,12 @@ NAMESPACE = "shenggaladimensions"
 PACK_NAME = "圣旮旯月面材料"
 BEDROCK_VERSION = [0, 2, 16]
 MENU_FOLDER = f"textures/ui/{NAMESPACE}"
+CELESTIAL = {
+    "moon": "C5CAD4", "earth": "419DCC", "space_station": "CED9E7", "sun": "FFB946",
+    "mercury": "9B938E", "venus": "EDC381", "mars": "DC7354", "asteroid": "988B85",
+    "jupiter": "DEAA8E", "saturn": "DBC38B", "uranus": "7AD2DA", "neptune": "5988EA",
+    "io": "E4CB66", "europa": "DBD2C7", "ganymede": "A49F96", "callisto": "807977",
+}
 UPSTREAM_NOTICE = "licenses/galacticraft-legacy-mit.txt"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -180,12 +186,36 @@ def reference_art(path, upstream):
         raise ValueError("Expected Galacticraft 1.7 build 3.0.12.504")
     art = {}
     with ZipFile(path) as archive:
+        for key in CELESTIAL:
+            original = "spaceStation" if key == "space_station" else key
+            art["star_" + key] = archive.read(
+                f"assets/galacticraftcore/textures/gui/celestialbodies/{original}.png")
         for row in variants("block") + variants("item"):
             key, source = row["id"], row["texture"]
             if key in art:
                 raise ValueError(f"Duplicate reference texture: {key}")
             art[key] = upstream[source[1:]] if source.startswith("@") else archive.read(source)
     return art
+
+
+def star_map(upstream, textures):
+    # The client looks beside the first menu icon for these four optional skins.
+    for name, edge, face in (("panel", "152F45", "091929"), ("banner", "164254", "102639"),
+                             ("card", "385A73", "193549"), ("hover", "58DCC3", "195055")):
+        rows = ["#" * 16] + ["#++++++++++++++#"] * 14 + ["#" * 16]
+        if name == "banner":
+            rows[3], rows[11] = "#+*++++++++++*+#", "#++*++++++++*++#"
+        yield name, render_sprite(name, {"palette": {"#": edge, "+": face, "*": "5798AF"}, "pixels": rows})
+    fallback = {"space_station": textures["circuit"], "moon": upstream.get("menu_moon"),
+                "earth": upstream.get("menu_return")}
+    for name, color in CELESTIAL.items():
+        icon = upstream.get("star_" + name) or fallback.get(name)
+        if not icon:
+            rows = ["................", "......####......", "....########....", "...##########...",
+                    "..###++#######..", "..##++########..", ".###++#########.", ".##############."]
+            icon = render_sprite(name, {"palette": {"#": color, "+": "F4F8FF"},
+                                        "pixels": rows + [row.replace("+", "#") for row in reversed(rows)]})
+        yield name, icon
 
 
 def reference_faces(java, path):
@@ -432,6 +462,10 @@ def main():
                              ("tank", "light_tank")):
         path = f"{MENU_FOLDER}/{button}.png"
         icon = upstream.get("menu_" + button) or textures[fallback]
+        java[f"assets/minecraft/{path}"] = icon
+        bedrock[path] = icon
+    for name, icon in star_map(upstream, textures):
+        path = f"{MENU_FOLDER}/starmap/{name}.png"
         java[f"assets/minecraft/{path}"] = icon
         bedrock[path] = icon
     if notice:

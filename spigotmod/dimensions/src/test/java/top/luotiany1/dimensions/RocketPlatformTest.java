@@ -7,6 +7,16 @@ import org.bukkit.block.data.type.TrapDoor;
 
 public final class RocketPlatformTest {
     public static void main(String[] args) {
+        var targets = RocketPlatform.Target.ALL;
+        check(targets.size() == 16);
+        check(targets.get(0) == RocketPlatform.Target.MOON && targets.get(1) == RocketPlatform.Target.EARTH);
+        var menu = new top.luotiany1.mcqq.crossplay.GalMenu("星空图", "", RocketPlatform.Target.BUTTONS);
+        check(menu.buttons.stream().map(button -> button.texture).distinct().count() == targets.size());
+        check(menu.buttons.get(2).texture.endsWith("/starmap/space_station.png"));
+        for (int i = 0; i < targets.size(); i++) {
+            check(targets.get(i).detail.isEmpty() == (i < 2));
+            check(RocketPlatform.Target.ICONS.get(i) == targets.get(i).icon);
+        }
         check(RocketPlatform.PAD_HEIGHT == .1875);
         check(RocketPlatform.tierOne("core_rocket_tier1"));
         check(RocketPlatform.tierOne("legacy_rocket_tier1"));

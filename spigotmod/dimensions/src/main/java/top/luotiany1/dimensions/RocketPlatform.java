@@ -476,6 +476,40 @@ final class RocketPlatform implements Listener {
     }
 
     // Keep the persistent pad entity as the sole owner of the rocket until landing succeeds.
+    enum Target {
+        MOON("月球着陆", Material.END_STONE, ""),
+        EARTH("地球返航", Material.GRASS_BLOCK, ""),
+        SPACE_STATION("空间站", Material.IRON_BLOCK, "地球轨道 · 暂无可对接的空间站"),
+        SUN("太阳", Material.SUNFLOWER, "恒星 · 无法着陆"),
+        MERCURY("水星", Material.STONE, "内行星 · 航线未开放"),
+        VENUS("金星", Material.YELLOW_TERRACOTTA, "内行星 · 航线未开放"),
+        MARS("火星", Material.RED_SAND, "需要二级火箭 · 航线未开放"),
+        ASTEROID("小行星带", Material.COBBLESTONE, "需要三级火箭 · 航线未开放"),
+        JUPITER("木星", Material.ORANGE_TERRACOTTA, "气态巨行星 · 无法着陆"),
+        SATURN("土星", Material.SANDSTONE, "气态巨行星 · 无法着陆"),
+        URANUS("天王星", Material.CYAN_TERRACOTTA, "冰巨星 · 无法着陆"),
+        NEPTUNE("海王星", Material.BLUE_TERRACOTTA, "冰巨星 · 无法着陆"),
+        IO("木卫一", Material.YELLOW_CONCRETE, "木星卫星 · 航线未开放"),
+        EUROPA("木卫二", Material.ICE, "木星卫星 · 航线未开放"),
+        GANYMEDE("木卫三", Material.TUFF, "木星卫星 · 航线未开放"),
+        CALLISTO("木卫四", Material.BASALT, "木星卫星 · 航线未开放");
+
+        final GalMenu.Button button;
+        final Material icon;
+        final String detail;
+
+        Target(String label, Material icon, String detail) {
+            this.button = new GalMenu.Button(label, "textures/ui/shenggaladimensions/starmap/"
+                    + name().toLowerCase(java.util.Locale.ROOT) + ".png");
+            this.icon = icon;
+            this.detail = detail;
+        }
+
+        static final List<Target> ALL = List.of(values());
+        static final List<GalMenu.Button> BUTTONS = ALL.stream().map(t -> t.button).toList();
+        static final List<Material> ICONS = ALL.stream().map(t -> t.icon).toList();
+    }
+
     private final class Flight extends org.bukkit.scheduler.BukkitRunnable {
         final Player pilot;
         final Interaction rocket;
@@ -538,10 +572,7 @@ final class RocketPlatform implements Listener {
                 seat.setGravity(false);
                 seat.setVelocity(new org.bukkit.util.Vector());
                 if (++orbit == 1) {
-                    plugin.openActions(pilot, "星空图 · 太阳系", "地球轨道 · 一级火箭", List.of(
-                            new GalMenu.Button("月球 · 着陆", "textures/ui/shenggaladimensions/moon.png"),
-                            new GalMenu.Button("地球 · 返航", "textures/ui/shenggaladimensions/return.png")),
-                            List.of(Material.END_STONE, Material.GRASS_BLOCK), this::choose, true);
+                    starMap("地球轨道 · 一级火箭");
                 } else if (orbit >= 600) finish(false);
                 return;
             }
@@ -559,11 +590,22 @@ final class RocketPlatform implements Listener {
             if (ticks % 2 == 0) pad.getWorld().spawnParticle(org.bukkit.Particle.FLAME, position, 8, 0.2, 0.3, 0.2, 0.02);
         }
 
+        private void starMap(String detail) {
+            plugin.openActions(pilot, "星空图 · 太阳系", detail + " · 轨道停留上限 30 秒",
+                    Target.BUTTONS, Target.ICONS, this::choose, true);
+        }
+
         private void choose(int choice) {
-            if (flights.get(pilot.getUniqueId()) != this || orbit == 0 || drop != null || !valid()) return;
-            if (choice == 0) {
-                finish(true);
-                return;
+            if (flights.get(pilot.getUniqueId()) != this || orbit <= 0 || orbit >= 600 || drop != null
+                    || !valid() || choice < 0 || choice >= Target.ALL.size()) return;
+            Target target = Target.ALL.get(choice);
+            switch (target) {
+                case MOON -> { finish(true); return; }
+                case EARTH -> { }
+                default -> {
+                    starMap(target.button.label + " · " + target.detail);
+                    return;
+                }
             }
             var random = java.util.concurrent.ThreadLocalRandom.current();
             drop = pad.clone().add(random.nextDouble(-5, 5), 0, random.nextDouble(-5, 5));
