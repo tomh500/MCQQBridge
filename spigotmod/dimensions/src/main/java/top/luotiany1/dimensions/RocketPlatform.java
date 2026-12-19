@@ -2,6 +2,8 @@ package top.luotiany1.dimensions;
 
 import java.util.List;
 import java.util.UUID;
+import net.md_5.bungee.api.ChatMessageType;
+import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -475,7 +477,34 @@ final class RocketPlatform implements Listener {
         return ascentTicks > 0 && ascentTicks % 3 == 0;
     }
 
-    // Keep the persistent pad entity as the sole owner of the rocket until landing succeeds.
+    private static final int IGNITION = 400, ACCELERATION = 150, ORBIT_Y = 1200;
+    static final int ORBIT_LIMIT = 5 * 60 * 20;
+
+    static int orbitSeconds(int orbit) {
+        return Math.max(0, (ORBIT_LIMIT - orbit + 19) / 20);
+    }
+
+    static double ascentSpeed(int tick) {
+        return Math.min(tick / (double) ACCELERATION, 1.0) + 0.08;
+    }
+
+    static int ascentPercent(double startY, double y) {
+        if (y >= ORBIT_Y) return 100;
+        if (y <= startY) return 0;
+        return Math.min(99, (int) (100 * (y - startY) / (ORBIT_Y - startY)));
+    }
+
+    static int ascentSeconds(int nextTick, double y) {
+        // Only the initial ramp needs simulation. Cruise speed is constant.
+        int ticks = 0;
+        while (nextTick < ACCELERATION && y < ORBIT_Y) {
+            y += ascentSpeed(nextTick++);
+            ticks++;
+        }
+        if (y < ORBIT_Y) ticks += (int) Math.ceil((ORBIT_Y - y) / ascentSpeed(ACCELERATION));
+        return (ticks + 19) / 20;
+    }
+
     enum Target {
         MOON("月球着陆", Material.END_STONE, ""),
         EARTH("地球返航", Material.GRASS_BLOCK, ""),
@@ -510,6 +539,7 @@ final class RocketPlatform implements Listener {
         static final List<Material> ICONS = ALL.stream().map(t -> t.icon).toList();
     }
 
+    // Keep the persistent pad entity as the sole owner of the rocket until landing succeeds.
     private final class Flight extends org.bukkit.scheduler.BukkitRunnable {
         final Player pilot;
         final Interaction rocket;
@@ -542,18 +572,26 @@ final class RocketPlatform implements Listener {
                     && seat.equals(pilot.getVehicle()) && pilot.getWorld().equals(pad.getWorld());
         }
 
+        private void status(String message) {
+            if (pilot.isOnline()) pilot.spigot().sendMessage(ChatMessageType.ACTION_BAR, new TextComponent(message));
+        }
+
         @Override public void run() {
             if (drop != null) {
                 descend();
                 return;
             }
-            if (!valid() || ++ticks > 2600) {
+            if (!valid() || (orbit == 0 && ++ticks > 2600)) {
                 finish(false);
                 return;
             }
-            if (ticks <= 400) {
-                if (ticks % 20 == 1) pilot.sendTitle(Integer.toString(20 - ticks / 20), "一级火箭 · 点火", 0, 18, 2);
-                if (ticks == 400) {
+            if (ticks <= IGNITION) {
+                if (ticks % 20 == 1) {
+                    int seconds = (IGNITION - ticks + 20) / 20;
+                    pilot.sendTitle(Integer.toString(seconds), "一级火箭 · 点火", 0, 18, 2);
+                    status("点火倒计时 " + seconds + " 秒 · 高度 " + seat.getLocation().getBlockY() + " m");
+                }
+                if (ticks == IGNITION) {
                     var center = platformBlock(pad);
                     if (!complete(center) || pad.getWorld().getHighestBlockYAt(center.getX(), center.getZ()) > center.getY()
                             || fuel(rocket, Part.ROCKET) <= 0) {
@@ -568,15 +606,24 @@ final class RocketPlatform implements Listener {
                 return;
             }
             var position = seat.getLocation();
-            if (position.getY() >= 1200 || orbit > 0) {
+            if (position.getY() >= ORBIT_Y || orbit > 0) {
                 seat.setGravity(false);
                 seat.setVelocity(new org.bukkit.util.Vector());
-                if (++orbit == 1) {
-                    starMap("地球轨道 · 一级火箭");
-                } else if (orbit >= 600) finish(false);
+                if (++orbit >= ORBIT_LIMIT) {
+                    finish(false);
+                    return;
+                }
+                if (orbit % 20 == 1) {
+                    int seconds = orbitSeconds(orbit);
+                    status("已入轨 100% · 高度 " + position.getBlockY() + " m · "
+                            + (seconds <= 30 ? "即将超时！剩余 " : "选择目的地 ") + seconds + " 秒");
+                    if (seconds == 30) pilot.sendMessage("星图选择还剩 30 秒，超时后火箭和货物将保留在平台。");
+                }
+                if (orbit == 1) starMap("地球轨道 · 一级火箭");
                 return;
             }
-            if (burnTick(ticks - 400)) {
+            int ascent = ticks - IGNITION;
+            if (burnTick(ascent)) {
                 int left = fuel(rocket, Part.ROCKET) - 1;
                 setFuel(rocket, Math.max(0, left));
                 if (left <= 0) {
@@ -585,18 +632,20 @@ final class RocketPlatform implements Listener {
                     return;
                 }
             }
-            double speed = Math.min((ticks - 400) / 150.0, 1.0);
-            seat.setVelocity(new org.bukkit.util.Vector(0, speed + 0.08, 0));
+            if (ascent % 5 == 1) status("升空 " + ascentPercent(pad.getY(), position.getY())
+                    + "% · 高度 " + position.getBlockY() + " m · 距入轨约 "
+                    + ascentSeconds(ascent, position.getY()) + " 秒");
+            seat.setVelocity(new org.bukkit.util.Vector(0, ascentSpeed(ascent), 0));
             if (ticks % 2 == 0) pad.getWorld().spawnParticle(org.bukkit.Particle.FLAME, position, 8, 0.2, 0.3, 0.2, 0.02);
         }
 
         private void starMap(String detail) {
-            plugin.openActions(pilot, "星空图 · 太阳系", detail + " · 轨道停留上限 30 秒",
+            plugin.openActions(pilot, "星空图 · 太阳系", detail + " · 轨道停留上限 5 分钟",
                     Target.BUTTONS, Target.ICONS, this::choose, true);
         }
 
         private void choose(int choice) {
-            if (flights.get(pilot.getUniqueId()) != this || orbit <= 0 || orbit >= 600 || drop != null
+            if (flights.get(pilot.getUniqueId()) != this || orbit <= 0 || orbit >= ORBIT_LIMIT || drop != null
                     || !valid() || choice < 0 || choice >= Target.ALL.size()) return;
             Target target = Target.ALL.get(choice);
             switch (target) {
@@ -627,6 +676,7 @@ final class RocketPlatform implements Listener {
             }
             if (chute) plugin.earthWear().arrive(pilot);
             else pilot.sendMessage("未开伞，已安全返回平台。");
+            status("已返回地球 · 补给箱即将降落");
             pilot.sendMessage("补给箱即将降落。");
         }
 
@@ -678,6 +728,7 @@ final class RocketPlatform implements Listener {
             seat.eject();
             seat.remove();
             if (land && plugin.landOnMoon(pilot, pad)) {
+                status("飞行完成 · 已抵达月球");
                 var result = recoveredItem(rocket, Part.ROCKET);
                 cargo.deliver(pilot, rocket);
                 RocketPlatform.remove(rocket, display);
@@ -688,10 +739,14 @@ final class RocketPlatform implements Listener {
                 display.teleport(pad);
                 rocket.addPassenger(display);
             }
-            if (drop != null && pilot.getLocation().getY() < 1200) {
+            if (drop != null && pilot.getLocation().getY() < ORBIT_Y) {
+                status("补给箱降落中止 · 货物已保留");
                 pilot.sendMessage("补给箱未能降落，火箭和货物已保留在平台。");
                 return;
             }
+            if (orbit >= ORBIT_LIMIT) pilot.sendMessage("星图选择超时，火箭和货物已保留在发射平台。");
+            status(orbit >= ORBIT_LIMIT ? "飞行中止 · 轨道停留超时"
+                    : ticks <= IGNITION ? "点火中止" : "飞行中止");
             if (!pilot.isDead() && pilot.getWorld().equals(pad.getWorld())) {
                 pilot.setFallDistance(0);
                 if (!pilot.teleport(pad)) pilot.addPotionEffect(new org.bukkit.potion.PotionEffect(

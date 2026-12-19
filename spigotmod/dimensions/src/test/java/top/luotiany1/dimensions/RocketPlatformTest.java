@@ -18,6 +18,28 @@ public final class RocketPlatformTest {
             check(RocketPlatform.Target.ICONS.get(i) == targets.get(i).icon);
         }
         check(RocketPlatform.PAD_HEIGHT == .1875);
+        check(RocketPlatform.ascentPercent(64, 50) == 0);
+        check(RocketPlatform.ascentPercent(64, 632) == 50);
+        check(RocketPlatform.ascentPercent(64, 1199.99) == 99);
+        check(RocketPlatform.ascentPercent(64, 1200) == 100);
+        check(RocketPlatform.ascentSeconds(180, 1200) == 0);
+        check(RocketPlatform.ORBIT_LIMIT == 6000);
+        check(RocketPlatform.orbitSeconds(1) == 300);
+        check(RocketPlatform.orbitSeconds(5399) == 31);
+        check(RocketPlatform.orbitSeconds(5400) == 30);
+        check(RocketPlatform.orbitSeconds(5999) == 1);
+        check(RocketPlatform.orbitSeconds(6000) == 0);
+        for (int start : new int[]{-64, 64, 319}) {
+            double y = start + RocketPlatform.ROCKET_BASE;
+            int duration = 0;
+            while (y < 1200) y += Math.min(++duration / 150.0, 1.0) + .08;
+            y = start + RocketPlatform.ROCKET_BASE;
+            for (int tick = 1; tick <= duration; tick++) {
+                check(RocketPlatform.ascentSeconds(tick, y) == (duration - tick + 20) / 20);
+                y += RocketPlatform.ascentSpeed(tick);
+            }
+            check(y >= 1200);
+        }
         check(RocketPlatform.tierOne("core_rocket_tier1"));
         check(RocketPlatform.tierOne("legacy_rocket_tier1"));
         check(RocketPlatform.tierOne("legacy_rocket_tier1_prefueled"));
@@ -61,7 +83,7 @@ public final class RocketPlatformTest {
             check(door.getHalf() == Half.BOTTOM && !door.isOpen() && !door.isPowered());
             check(!CatalogBlocks.flatten(door));
         }
-        System.out.println("PASS launch pad carriers, legacy rocket heights and eight trapdoor states");
+        System.out.println("PASS launch pad carriers, ascent timing, star map and eight trapdoor states");
     }
 
     private static void check(boolean condition) {
