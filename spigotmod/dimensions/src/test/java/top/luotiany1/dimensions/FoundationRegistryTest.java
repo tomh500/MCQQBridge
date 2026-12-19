@@ -32,7 +32,7 @@ public final class FoundationRegistryTest {
         if (!totals.equals(Map.of(Module.CORE, 130, Module.MARS, 29, Module.ASTEROIDS, 19))) {
             throw new AssertionError("Unexpected block totals " + totals);
         }
-        if (LunarBlockCatalog.find(RocketPlatform.PAD_ID).orElseThrow().placedCarrier() != Material.POLISHED_DEEPSLATE
+        if (LunarBlockCatalog.find(RocketPlatform.PAD_ID).orElseThrow().placedCarrier() != Material.IRON_TRAPDOOR
                 || LunarBlockCatalog.find("pressurized_air").orElseThrow().placedCarrier() != Material.SMOOTH_STONE
                 || LunarBlockCatalog.find("liquid_propellant").orElseThrow().placedCarrier() != Material.SMOOTH_STONE) {
             throw new AssertionError("Active platform or inert carrier contract changed");

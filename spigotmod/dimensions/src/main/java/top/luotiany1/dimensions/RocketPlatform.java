@@ -20,6 +20,7 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
@@ -29,6 +30,7 @@ import static top.luotiany1.dimensions.LunarMaterials.Part;
 /** The interaction entity owns the saved state. Its visual is saved as a passenger. */
 final class RocketPlatform implements Listener {
     static final String PAD_ID = "flight_platform_parts";
+    static final double PAD_HEIGHT = 3.0 / 16;
     private final DimensionPlugin plugin;
     private final LunarMaterials materials;
     private final CatalogBlocks blocks;
@@ -51,6 +53,44 @@ final class RocketPlatform implements Listener {
         modelKey = new NamespacedKey(plugin, "rocket_item_id");
         cargo = new EarthCargo(plugin, this);
         Bukkit.getPluginManager().registerEvents(cargo, plugin);
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            for (var world : Bukkit.getWorlds()) world.getEntitiesByClass(Interaction.class).forEach(this::align);
+        });
+    }
+
+    static boolean padCarrier(Material type) {
+        return type == Material.IRON_TRAPDOOR || type == Material.POLISHED_DEEPSLATE;
+    }
+
+    // Legacy rockets stand at y + 1, flat pads at y + 3/16. Both share the same block.
+    static int padY(double y) {
+        return (int) Math.floor(y - PAD_HEIGHT);
+    }
+
+    private static Block platformBlock(Location location) {
+        return location.getWorld().getBlockAt(location.getBlockX(), padY(location.getY()), location.getBlockZ());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void restoreRockets(EntitiesLoadEvent event) {
+        for (var entity : event.getEntities()) {
+            if (entity instanceof Interaction rocket && tier(rocket) != null) {
+                Bukkit.getScheduler().runTask(plugin, () -> align(rocket));
+            }
+        }
+    }
+
+    private void align(Interaction rocket) {
+        if (!rocket.isValid() || tier(rocket) == null || busy(rocket)) return;
+        var location = rocket.getLocation();
+        if (location.getY() != Math.floor(location.getY())) return;
+        var center = platformBlock(location);
+        if (!PAD_ID.equals(blocks.idAt(center)) || center.getType() != Material.IRON_TRAPDOOR) return;
+        var passengers = rocket.getPassengers();
+        if (passengers.stream().anyMatch(passenger -> !(passenger instanceof ItemDisplay))) return;
+        passengers.forEach(rocket::removePassenger);
+        rocket.teleport(rocketLocation(center));
+        passengers.forEach(rocket::addPassenger);
     }
 
     static int capacity(Part part) {
@@ -320,15 +360,15 @@ final class RocketPlatform implements Listener {
     }
 
     private Interaction rocketAt(Block center) {
-        return center.getWorld().getNearbyEntities(rocketLocation(center), 0.45, 0.25, 0.45).stream()
+        return center.getWorld().getNearbyEntities(rocketLocation(center), 0.45, 1, 0.45).stream()
                 .filter(Interaction.class::isInstance).map(Interaction.class::cast)
                 .filter(rocket -> rocket.isValid() && tier(rocket) != null
-                        && center.equals(rocket.getLocation().getBlock().getRelative(BlockFace.DOWN)))
+                        && center.equals(platformBlock(rocket.getLocation())))
                 .findFirst().orElse(null);
     }
 
     private static Location rocketLocation(Block center) {
-        return center.getLocation().add(0.5, 1, 0.5);
+        return center.getLocation().add(0.5, PAD_HEIGHT, 0.5);
     }
 
     private static boolean canUse(Player player) {
@@ -355,7 +395,7 @@ final class RocketPlatform implements Listener {
         if (!canUse(player) || !owns(player, rocket) || busy(rocket) || player.isInsideVehicle()
                 || player.isGliding() || flights.containsKey(player.getUniqueId())) return;
         Location pad = rocket.getLocation();
-        Block center = pad.getBlock().getRelative(BlockFace.DOWN);
+        Block center = platformBlock(pad);
         if (!plugin.earthWorld(pad.getWorld()) || tier(rocket) != Part.ROCKET || !complete(center)
                 || center.getWorld().getHighestBlockYAt(center.getX(), center.getZ()) > center.getY()) {
             player.sendMessage("一级火箭需要地球上的完整露天平台。");
@@ -400,7 +440,7 @@ final class RocketPlatform implements Listener {
         Flight(Player pilot, Interaction rocket) {
             this.pilot = pilot;
             this.rocket = rocket;
-            pad = rocket.getLocation();
+            pad = rocketLocation(platformBlock(rocket.getLocation()));
             display = rocket.getPassengers().stream().filter(ItemDisplay.class::isInstance)
                     .map(ItemDisplay.class::cast).findFirst().orElse(null);
             seat = pad.getWorld().spawn(pad, org.bukkit.entity.ArmorStand.class, entity -> {
@@ -425,7 +465,7 @@ final class RocketPlatform implements Listener {
             if (ticks <= 400) {
                 if (ticks % 20 == 1) pilot.sendTitle(Integer.toString(20 - ticks / 20), "一级火箭 · 点火", 0, 18, 2);
                 if (ticks == 400) {
-                    var center = pad.getBlock().getRelative(BlockFace.DOWN);
+                    var center = platformBlock(pad);
                     if (!complete(center) || pad.getWorld().getHighestBlockYAt(center.getX(), center.getZ()) > center.getY()
                             || fuel(rocket, Part.ROCKET) < 1000) {
                         finish(false);

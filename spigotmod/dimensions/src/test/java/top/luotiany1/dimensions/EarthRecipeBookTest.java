@@ -66,7 +66,7 @@ public final class EarthRecipeBookTest {
         for (String id : List.of("flight_assembly_bench", "flight_platform_parts", "liquid_processor",
                 "coal_generator", "ingot_compressor", "electric_compressor", "circuit_fabricator")) {
             var carrier = LunarBlockCatalog.find(id).orElseThrow().placedCarrier();
-            check(carrier == Material.SMOOTH_STONE || carrier == Material.POLISHED_DEEPSLATE, id);
+            check(carrier == (RocketPlatform.PAD_ID.equals(id) ? Material.IRON_TRAPDOOR : Material.SMOOTH_STONE), id);
         }
     }
 

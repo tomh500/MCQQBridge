@@ -1,0 +1,41 @@
+package top.luotiany1.dimensions;
+
+import java.lang.reflect.Proxy;
+import org.bukkit.Material;
+import org.bukkit.block.data.Bisected.Half;
+import org.bukkit.block.data.type.TrapDoor;
+
+public final class RocketPlatformTest {
+    public static void main(String[] args) {
+        check(RocketPlatform.PAD_HEIGHT == .1875);
+        check(RocketPlatform.padCarrier(Material.POLISHED_DEEPSLATE));
+        check(RocketPlatform.padCarrier(Material.IRON_TRAPDOOR));
+        check(!RocketPlatform.padCarrier(Material.OAK_TRAPDOOR));
+        check(!RocketPlatform.padCarrier(Material.SMOOTH_STONE));
+        for (int y = -64; y < 320; y++) {
+            check(RocketPlatform.padY(y + 1.0) == y);
+            check(RocketPlatform.padY(y + RocketPlatform.PAD_HEIGHT) == y);
+        }
+        for (int mask = 0; mask < 8; mask++) {
+            Object[] state = {(mask & 1) != 0 ? Half.TOP : Half.BOTTOM, (mask & 2) != 0, (mask & 4) != 0};
+            TrapDoor door = (TrapDoor) Proxy.newProxyInstance(TrapDoor.class.getClassLoader(),
+                    new Class<?>[]{TrapDoor.class}, (proxy, method, params) -> switch (method.getName()) {
+                        case "getHalf" -> state[0];
+                        case "isPowered" -> state[1];
+                        case "isOpen" -> state[2];
+                        case "setHalf" -> state[0] = params[0];
+                        case "setPowered" -> state[1] = params[0];
+                        case "setOpen" -> state[2] = params[0];
+                        default -> throw new AssertionError(method);
+                    });
+            check(CatalogBlocks.flatten(door) == (mask != 0));
+            check(door.getHalf() == Half.BOTTOM && !door.isOpen() && !door.isPowered());
+            check(!CatalogBlocks.flatten(door));
+        }
+        System.out.println("PASS launch pad carriers, legacy rocket heights and eight trapdoor states");
+    }
+
+    private static void check(boolean condition) {
+        if (!condition) throw new AssertionError();
+    }
+}

@@ -4,10 +4,13 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
+import org.bukkit.block.data.Bisected;
 import org.bukkit.block.data.type.Slab;
+import org.bukkit.block.data.type.TrapDoor;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
@@ -18,8 +21,10 @@ import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockPistonExtendEvent;
 import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.block.BlockRedstoneEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
@@ -42,11 +47,61 @@ final class CatalogBlocks implements Listener {
                 .map(LunarBlockCatalog.Entry::placedCarrier)
                 .collect(Collectors.toCollection(() -> java.util.EnumSet.noneOf(Material.class)));
         carriers.addAll(EarthLighting.ALTERNATES);
+        carriers.add(Material.POLISHED_DEEPSLATE);
     }
 
     void register() {
         Bukkit.getPluginManager().registerEvents(this, plugin);
+        for (var world : Bukkit.getWorlds()) for (var chunk : world.getLoadedChunks()) restorePads(chunk);
         if (displays != null) displays.register();
+    }
+
+    @EventHandler
+    public void loadPlatforms(ChunkLoadEvent event) {
+        if (!event.isNewChunk()) restorePads(event.getChunk());
+    }
+
+    private void restorePads(Chunk chunk) {
+        var data = chunk.getPersistentDataContainer();
+        if (data.isEmpty()) return;
+        for (var key : data.getKeys()) {
+            if (!key.getNamespace().equals(itemKey.getNamespace()) || !key.getKey().startsWith(MARKER_PREFIX)
+                    || !data.has(key, PersistentDataType.STRING)
+                    || !RocketPlatform.PAD_ID.equals(data.get(key, PersistentDataType.STRING))) continue;
+            int pos;
+            try {
+                pos = Integer.parseInt(key.getKey().substring(MARKER_PREFIX.length()));
+            } catch (NumberFormatException malformed) {
+                continue;
+            }
+            int y = pos >> 8;
+            if (y < chunk.getWorld().getMinHeight() || y >= chunk.getWorld().getMaxHeight()) continue;
+            var block = chunk.getBlock(pos & 15, y, (pos >> 4) & 15);
+            if (key.equals(markerKey(plugin, block))) normalizePad(block);
+        }
+    }
+
+    static boolean flatten(TrapDoor door) {
+        if (door.getHalf() == Bisected.Half.BOTTOM && !door.isPowered() && !door.isOpen()) return false;
+        door.setHalf(Bisected.Half.BOTTOM);
+        door.setOpen(false);
+        door.setPowered(false);
+        return true;
+    }
+
+    private static void normalizePad(Block block) {
+        if (!RocketPlatform.padCarrier(block.getType())) return;
+        boolean legacy = block.getType() == Material.POLISHED_DEEPSLATE;
+        var door = (TrapDoor) (legacy ? Material.IRON_TRAPDOOR.createBlockData() : block.getBlockData());
+        if (flatten(door) || legacy) block.setBlockData(door, false);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void lockPlatform(BlockRedstoneEvent event) {
+        var block = event.getBlock();
+        if (block.getType() == Material.IRON_TRAPDOOR && RocketPlatform.PAD_ID.equals(idAt(block))) {
+            event.setNewCurrent(0);
+        }
     }
 
     void unregister() {
@@ -135,6 +190,7 @@ final class CatalogBlocks implements Listener {
                     && EarthLighting.normal(type) && plugin.isLunar(block.getWorld())) {
                 entry = LunarBlockCatalog.find(EarthLighting.WARM).orElseThrow();
             }
+            if (entry != null && RocketPlatform.PAD_ID.equals(entry.id())) normalizePad(block);
             setMarker(block, entry);
         }
     }
@@ -207,7 +263,9 @@ final class CatalogBlocks implements Listener {
         }
         for (var entity : event.getItems()) {
             ItemStack drop = entity.getItemStack();
-            if (EarthLighting.matches(entry.id(), formerType)
+            if (RocketPlatform.PAD_ID.equals(entry.id()) && drop.getType() == formerType && !drop.hasItemMeta()) {
+                entity.setItemStack(item(entry.id(), drop.getAmount()));
+            } else if (EarthLighting.matches(entry.id(), formerType)
                     && drop.getType() == EarthLighting.dropped(formerType) && !drop.hasItemMeta()) {
                 entity.setItemStack(item(entry.id(), drop.getAmount()));
             } else if (drop.getType() == formerType && !drop.hasItemMeta()) {
@@ -303,6 +361,7 @@ final class CatalogBlocks implements Listener {
 
     private static LunarBlockCatalog.Entry entryForCarrier(String id, Material type) {
         var entry = LunarBlockCatalog.find(id).orElse(null);
-        return entry != null && (entry.placedCarrier() == type || EarthLighting.matches(id, type)) ? entry : null;
+        return entry != null && (entry.placedCarrier() == type || EarthLighting.matches(id, type)
+                || RocketPlatform.PAD_ID.equals(id) && RocketPlatform.padCarrier(type)) ? entry : null;
     }
 }

@@ -136,7 +136,7 @@ final class LunarBlockCatalog {
             planned(CORE, "fallenMeteor", "impact_fragment", "撞击残片", Material.MAGMA_BLOCK, TERRAIN, "撞击事件、冷却和掉落"),
             planned(CORE, "fuelLoader", "propellant_transfer", "推进剂加注机", Material.DISPENSER, MACHINE, "载具燃料接口和计量"),
             planned(CORE, "glowstoneTorch", "oxygen_independent_torch", "无氧照明火炬", Material.SOUL_TORCH, LIGHTING, "无氧环境照明和放置规则"),
-            mapped(CORE, "landingPad", "flight_platform_parts", "航行平台组件", Material.POLISHED_DEEPSLATE,
+            mapped(CORE, "landingPad", "flight_platform_parts", "航行平台组件", Material.IRON_TRAPDOOR,
                     TRANSPORT, true, "可合成的组件；3×3 完整平台中心可部署火箭"),
             adapted(CORE, "landingPadFull", "vehicle_platform", "载具整备平台", MULTIBLOCK,
                     "检测九块组件，允许部署和整备；完整起飞和着陆留待后续", ARRIVAL_PAD),
