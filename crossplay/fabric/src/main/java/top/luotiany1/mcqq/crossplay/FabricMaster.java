@@ -211,7 +211,7 @@ public final class FabricMaster implements MasterClient {
 
         private final java.util.List<Button> tiles = new java.util.ArrayList<>();
         private final java.util.List<Identifier> textures = new java.util.ArrayList<>();
-        private int columns, cell, row, left, top, panelWidth, rows;
+        private int columns, cell, row, left, top, panelWidth, rows, visibleLines;
         private Identifier banner, card, hover, panel;
 
         private Identifier artwork(String name) {
@@ -242,7 +242,9 @@ public final class FabricMaster implements MasterClient {
             panelWidth = cell * columns + 14;
             left = (width - panelWidth) / 2;
             hint = font.split(Component.literal(menu.content), panelWidth - 24);
-            int header = (banner==null ? 32 : 42) + Math.min(3,hint.size()) * 10;
+            int base = banner==null ? 32 : 42;
+            visibleLines = Math.min(hint.size(), Math.max(1, (height - base - 20 - rows * 24) / 10));
+            int header = base + visibleLines * 10;
             row = Math.min(42, Math.max(19,(height - header - 20) / rows));
             top = (height - row * rows - header - 10) / 2;
             for (int i=0; i<n; i++) {
@@ -278,8 +280,13 @@ public final class FabricMaster implements MasterClient {
             if(banner!=null) image(graphics,banner,left+2,top+2,panelWidth-4,tiles.get(0).getY()-top-5);
             int textY=top+(banner==null?10:15);
             graphics.centeredText(font,font.plainSubstrByWidth(menu.title,panelWidth-46),width/2,textY,0xfff3f9ff);
-            for(int i=0;i<Math.min(3,hint.size());i++)
-                graphics.centeredText(font,hint.get(i),width/2,textY+14+10*i,0xffb6cde7);
+            int first = 0;
+            if (hint.size() > visibleLines) {
+                int pages = (hint.size() + visibleLines - 1) / visibleLines;
+                first = (int)((System.nanoTime() / 5000000000L) % pages) * visibleLines;
+            }
+            for(int i=0;i<visibleLines && i+first<hint.size();i++)
+                graphics.centeredText(font,hint.get(i+first),width/2,textY+14+10*i,0xffb6cde7);
             for(int i=0;i<tiles.size();i++) {
                 Button tile=tiles.get(i);
                 int x=tile.getX(), y=tile.getY(), w=cell-6, h=row-5;
@@ -296,7 +303,16 @@ public final class FabricMaster implements MasterClient {
                 boolean draw=icon!=null && size>=12 && w>=font.width(label)+size+12;
                 if(draw) graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,icon,x+5,y+(h-size)/2,0f,0f,size,size,size,size);
                 int offset=draw?size+4:0;
-                graphics.centeredText(font,font.plainSubstrByWidth(label,w-offset-4),x+(w+offset)/2,y+(h-8)/2,hot?0xffadffed:0xfff1f6ff);
+                int ink=hot?0xffadffed:0xfff1f6ff;
+                int space=w-offset-4;
+                int center=x+(w+offset)/2;
+                String line=font.plainSubstrByWidth(label,space);
+                if (line.length()<label.length() && h>=20) {
+                    graphics.centeredText(font,line,center,y+(h-18)/2,ink);
+                    graphics.centeredText(font,font.plainSubstrByWidth(label.substring(line.length()),space),center,y+(h-18)/2+10,ink);
+                } else {
+                    graphics.centeredText(font,line,center,y+(h-8)/2,ink);
+                }
             }
         }
 
