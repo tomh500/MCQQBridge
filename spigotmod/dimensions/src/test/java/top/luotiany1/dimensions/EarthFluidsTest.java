@@ -4,6 +4,17 @@ import java.util.Arrays;
 
 public final class EarthFluidsTest {
     public static void main(String[] args) {
+        check(EarthFlow.nextLevel(0, false, false) == 1);
+        check(EarthFlow.nextLevel(1, false, false) == 2);
+        check(EarthFlow.nextLevel(2, false, false) == -1);
+        check(EarthFlow.nextLevel(2, true, true) == 1);
+        check(EarthFlow.nextLevel(0, false, true) == -1);
+        int mb = 0;
+        for (int extraction = 1; extraction <= 5; extraction++) {
+            mb = EarthFluids.nextFill(mb);
+            check(mb == extraction * 200);
+        }
+        check(EarthFluids.nextFill(mb) == -1 && EarthFluids.nextFill(1) == -1 && EarthFluids.nextFill(-200) == -1);
         int plains = 0, desert = 0;
         for (int i = -500; i < 500; i++) {
             var field = EarthFluids.field(12345, i, 8, 1.8, "plains");
@@ -49,7 +60,7 @@ public final class EarthFluidsTest {
         refinery.energy = 15000;
         refinery.refine(10000);
         check(refinery.oil == 999 && refinery.fuel == 24000 && refinery.energy == 14880);
-        System.out.println("PASS oil fields, generator, refinery capacity and power");
+        System.out.println("PASS flow levels, fractional extraction, oil fields, generator, refinery capacity and power");
     }
 
     private static void check(boolean valid) {

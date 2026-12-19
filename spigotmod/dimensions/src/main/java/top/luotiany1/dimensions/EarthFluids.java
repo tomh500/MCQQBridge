@@ -22,7 +22,7 @@ import org.bukkit.persistence.PersistentDataType;
 
 final class EarthFluids implements Listener {
     static final int TANK = 24000, UNIT = 1000, BATTERY = 15000, COST = 120;
-    private static final String OIL = "unrefined_feedstock", FUEL = "liquid_propellant";
+    static final String OIL = "unrefined_feedstock", FUEL = "liquid_propellant";
     private static final String REFINERY = "liquid_processor", GENERATOR = "coal_generator";
     private static final String EMPTY = "legacy_liquid_canister_empty";
     private static final String OIL_CAN = "legacy_oil_canister_full", FUEL_CAN = "legacy_fuel_canister_full";
@@ -32,15 +32,21 @@ final class EarthFluids implements Listener {
     private final DimensionPlugin plugin;
     private final NamespacedKey populated;
     private final double factor;
+    private final EarthFlow flow;
+    private final NamespacedKey fill;
+    private final java.util.Map<Player, Long> cooldowns = new java.util.WeakHashMap<>();
 
     EarthFluids(DimensionPlugin plugin) {
         this.plugin = plugin;
+        flow = new EarthFlow(plugin);
+        fill = new NamespacedKey(plugin, "oil_fill_mb");
         populated = new NamespacedKey(plugin, "earth_oil_v1");
         factor = plugin.getConfig().getDouble("earth-oil.factor", 1.8);
     }
 
     void register() {
         Bukkit.getPluginManager().registerEvents(this, plugin);
+        flow.register();
     }
 
     record Field(int x, int y, int z, int radius) {
@@ -82,7 +88,10 @@ final class EarthFluids implements Listener {
                     for (int dy = 2 - r; dy <= r - 2; dy++) {
                         if (!field.contains(x - x0, dy, z - z0)) continue;
                         Block block = chunk.getBlock(x, field.y + dy, z);
-                        if (block.getType() == Material.STONE && enclosed(block)) plugin.earthBlocks().setFluid(block, OIL);
+                        if (block.getType() == Material.STONE && enclosed(block)) {
+                            plugin.earthBlocks().setFluid(block, OIL);
+                            if (block.getRelative(BlockFace.UP).isEmpty()) flow.changed(block);
+                        }
                     }
                 }
             }
@@ -214,14 +223,16 @@ final class EarthFluids implements Listener {
             else refine(player, block, m, item, bucket);
             save(plugin, block, m);
         } else if (source) {
+            if (OIL.equals(id) && ("legacy_oil_extractor".equals(item) || "core_oil_extractor".equals(item))) {
+                extract(player, block);
+                return;
+            }
             if (!bucket && !EMPTY.equals(item)) return;
-            var check = new BlockBreakEvent(block, player);
-            check.setDropItems(false);
-            Bukkit.getPluginManager().callEvent(check);
-            if (check.isCancelled() || !id.equals(plugin.earthBlocks().idAt(block))) return;
+            if (!drainAllowed(player, block, id)) return;
             boolean oil = OIL.equals(id);
             var output = plugin.earthItem(bucket ? (oil ? OIL_BUCKET : FUEL_BUCKET) : (oil ? OIL_CAN : FUEL_CAN), 1);
             plugin.earthBlocks().setFluid(block, null);
+            flow.changed(block);
             exchange(player, output);
         } else {
             int y = block.getY() + event.getBlockFace().getModY();
@@ -239,8 +250,67 @@ final class EarthFluids implements Listener {
                 return;
             }
             plugin.earthBlocks().setFluid(target, fluid);
+            flow.changed(target);
             exchange(player, new ItemStack(Material.BUCKET));
         }
+    }
+
+    private boolean drainAllowed(Player player, Block block, String id) {
+        if (!block.getWorld().getWorldBorder().isInside(block.getLocation())) return false;
+        var check = new BlockBreakEvent(block, player);
+        check.setDropItems(false);
+        Bukkit.getPluginManager().callEvent(check);
+        return !check.isCancelled() && id.equals(plugin.earthBlocks().idAt(block));
+    }
+
+    static int nextFill(int mb) {
+        return mb >= 0 && mb < UNIT && mb % 200 == 0 ? mb + 200 : -1;
+    }
+
+    private void extract(Player player, Block block) {
+        var inventory = player.getInventory();
+        if (flow.currentTick() < cooldowns.getOrDefault(player, 0L)) return;
+        int empty = -1, partial = -1, volume = 0;
+        var items = inventory.getStorageContents();
+        for (int i = 0; i < items.length; i++) {
+            String id = plugin.earthId(items[i]);
+            if (EMPTY.equals(id) && empty < 0) empty = i;
+            if (!"core_oil_canister".equals(id) || items[i].getAmount() != 1) continue;
+            int mb = items[i].getItemMeta().getPersistentDataContainer().getOrDefault(fill, PersistentDataType.INTEGER, -1);
+            if (mb > 0 && nextFill(mb) > 0) {
+                partial = i;
+                volume = mb;
+                break;
+            }
+        }
+        int slot = partial >= 0 ? partial : empty;
+        if (slot < 0) {
+            player.sendMessage("背包中需要空液体罐或未装满的原油罐。");
+            return;
+        }
+        int target = items[slot].getAmount() == 1 ? slot : inventory.firstEmpty();
+        if (target < 0) {
+            player.sendMessage("请为原油罐留出一个空位。");
+            return;
+        }
+        int amount = nextFill(volume);
+        ItemStack output = plugin.earthItem(amount == UNIT ? OIL_CAN : "core_oil_canister", 1);
+        if (amount < UNIT) {
+            var meta = output.getItemMeta();
+            meta.getPersistentDataContainer().set(fill, PersistentDataType.INTEGER, amount);
+            meta.setLore(java.util.List.of("原油 " + amount + " / 1000 mB"));
+            output.setItemMeta(meta);
+        }
+        if (!drainAllowed(player, block, OIL)) return;
+        plugin.earthBlocks().setFluid(block, null);
+        flow.changed(block);
+        if (target != slot) {
+            items[slot].setAmount(items[slot].getAmount() - 1);
+            inventory.setItem(slot, items[slot]);
+        }
+        inventory.setItem(target, output);
+        cooldowns.put(player, flow.currentTick() + 5);
+        player.sendMessage("原油罐 " + amount + " / 1000 mB");
     }
 
     private void generator(Player player, Machine m, ItemStack held, String id) {
@@ -259,9 +329,15 @@ final class EarthFluids implements Listener {
     }
 
     private void refine(Player player, Block block, Machine m, String id, boolean bucket) {
-        if ((OIL_BUCKET.equals(id) || OIL_CAN.equals(id)) && m.oil <= TANK - UNIT) {
+        int input = OIL_BUCKET.equals(id) || OIL_CAN.equals(id) ? UNIT : 0;
+        if ("core_oil_canister".equals(id)) {
+            var held = player.getInventory().getItemInMainHand();
+            int partial = held.getItemMeta().getPersistentDataContainer().getOrDefault(fill, PersistentDataType.INTEGER, -1);
+            if (held.getAmount() == 1 && nextFill(partial) > 0) input = partial;
+        }
+        if (input > 0 && m.oil <= TANK - input) {
             exchange(player, OIL_BUCKET.equals(id) ? new ItemStack(Material.BUCKET) : plugin.earthItem(EMPTY, 1));
-            m.oil += UNIT;
+            m.oil += input;
         } else if ((EMPTY.equals(id) || bucket) && m.fuel >= UNIT) {
             exchange(player, plugin.earthItem(bucket ? FUEL_BUCKET : FUEL_CAN, 1));
             m.fuel -= UNIT;
