@@ -19,6 +19,8 @@ def load():
     default = next((root / name for name in ('settings.yml', 'settings.yaml', 'settings.json') if (root / name).is_file()), root / 'settings.yml')
     path = Path(os.environ.get("MCQQ_SETTINGS", str(default))).resolve()
     cfg = read_mapping(path)
+    if cfg.get("chat_alerts_file"):
+        cfg["chat_alerts_file"] = str((path.parent / cfg["chat_alerts_file"]).resolve())
     daily = cfg.get("daily_waifu", {})
     if daily.get("enabled") and daily.get("credentials_file"):
         credentials = read_mapping(path.parent / daily["credentials_file"])

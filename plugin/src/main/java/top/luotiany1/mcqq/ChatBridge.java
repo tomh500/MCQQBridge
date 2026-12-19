@@ -16,6 +16,7 @@ import net.md_5.bungee.api.chat.BaseComponent;
 import net.md_5.bungee.api.chat.ClickEvent;
 import net.md_5.bungee.api.chat.HoverEvent;
 import net.md_5.bungee.api.event.PluginMessageEvent;
+import net.md_5.bungee.api.event.ChatEvent;
 import net.md_5.bungee.api.plugin.Listener;
 import net.md_5.bungee.config.Configuration;
 import net.md_5.bungee.config.ConfigurationProvider;
@@ -39,6 +40,9 @@ public final class ChatBridge implements Listener {
     private static final String BEDWARS_LOBBY_CHANNEL = "mcqq:bwlobby";
     private static final Pattern MENTION_REF = Pattern.compile("〔qq:[0-9a-f]{16}〕");
     private final MCQQBridge plugin;
+    private final java.util.concurrent.ThreadPoolExecutor checks = new java.util.concurrent.ThreadPoolExecutor(
+        1, 1, 30, TimeUnit.SECONDS, new java.util.concurrent.ArrayBlockingQueue<Runnable>(128),
+        new java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy());
     private final Set<Long> delivered = new HashSet<>();
     private final Map<UUID, Long> cooldown = new HashMap<>();
     private final java.util.concurrent.ThreadPoolExecutor queue = new java.util.concurrent.ThreadPoolExecutor(1, 1, 0,
@@ -332,6 +336,28 @@ public final class ChatBridge implements Listener {
         } finally { commandBusy = false; }
     }
 
+    @EventHandler(priority = net.md_5.bungee.event.EventPriority.LOWEST)
+    public void publicChat(ChatEvent event) {
+        if (enabled() && event.getSender() instanceof ProxiedPlayer && !event.isCommand()) {
+            checkChat(event.getMessage());
+        }
+    }
+
+    private void checkChat(String text) {
+        checks.execute(() -> {
+            try {
+                JsonObject body = new JsonObject();
+                body.addProperty("text", MENTION_REF.matcher(text).replaceAll(""));
+                JsonObject response = call("check", body);
+                if (!response.has("owner")) return;
+                ProxiedPlayer owner = plugin.getProxy().getPlayer(UUID.fromString(response.get("owner").getAsString()));
+                if (owner != null) owner.sendMessage(new TextComponent("可能有待处理事项"));
+            } catch (Exception e) {
+                plugin.getLogger().fine("Chat check unavailable: " + e.getClass().getSimpleName());
+            }
+        });
+    }
+
     @EventHandler public void said(PluginMessageEvent event) {
         boolean lobbyChat = event.getTag().equals(BEDWARS_LOBBY_CHANNEL);
         if (!lobbyChat && !event.getTag().equals(CHANNEL)) return;
@@ -355,6 +381,7 @@ public final class ChatBridge implements Listener {
                 if (cooldown.size() > 4096) cooldown.clear();
                 cooldown.put(player.getUniqueId(), now);
             }
+            checkChat(text);
             final String content = plugin.wordFilter().filter(player, text);
             if (content == null) return;
             queue.execute(() -> {
@@ -377,6 +404,7 @@ public final class ChatBridge implements Listener {
     }
 
     void close() {
+        checks.shutdownNow();
         queue.shutdownNow();
         plugin.getProxy().unregisterChannel(CHANNEL);
         plugin.getProxy().unregisterChannel(BEDWARS_LOBBY_CHANNEL);

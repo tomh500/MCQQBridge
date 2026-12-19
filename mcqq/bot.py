@@ -16,6 +16,7 @@ import aiohttp
 import botpy
 
 from .afterglow import Afterglow
+from . import chat_alerts
 from .commands import HELP, expand_command_group, normalize_status_shortcut, parse
 from .config import load
 from .countdown_check_in import CountdownCheckIn
@@ -99,6 +100,7 @@ class QQBot(botpy.Client):
     def __init__(self, settings, **kwargs):
         super().__init__(**kwargs)
         self.settings = settings
+        self.chat_alerts = chat_alerts.configured(settings)
         self.afterglow = Afterglow(settings["afterglow_connection"]) if settings.get("features", {}).get("private_ai", False) else None
         self.group_names = {}
         self.seen = OrderedDict()
@@ -1016,6 +1018,18 @@ class QQBot(botpy.Client):
                 except Exception:
                     pass
 
+    async def notify_owner(self, group, text):
+        alerts = getattr(self, "chat_alerts", None)
+        if not alerts or self.settings["chat_bridge"]["group_aliases"].get(group) not in alerts.groups:
+            return
+        try:
+            if await asyncio.to_thread(alerts.matches, GROUP_MENTION.sub("", text)):
+                owner = self.settings["bot_roles"]["owners"][0]
+                await self.api.post_group_message(group_openid=group, msg_type=2, markdown={
+                    "content": f'<qqbot-at-user id="{owner}" /> {chat_alerts.NOTICE}'})
+        except Exception as exc:
+            log.warning("Owner notification failed (%s)", type(exc).__name__)
+
     async def on_group_message_create(self, message, explicit_at=False):
         received = datetime.now(BEIJING)
         already_seen = self.duplicate("group", message.id)
@@ -1044,6 +1058,8 @@ class QQBot(botpy.Client):
         authorized = self.settings.get("allowed_groups", [])
         llm_mention = explicit_at and text and not text.startswith("/")
         if not already_seen and member and group in authorized:
+            if getattr(self, "chat_alerts", None):
+                asyncio.create_task(self.notify_owner(group, raw_text))
             if cache := getattr(self, "recent_group_messages", None):
                 cache.remember(group, message.id, raw)
         if llm_mention and group in allowed and member and self.duplicate("group_llm", message.id):
@@ -1248,6 +1264,15 @@ class QQBot(botpy.Client):
         if not user:
             return
         text = (getattr(message, "content", "") or "").strip()
+        if text.lower().startswith("/cmd"):
+            command = text[4:].strip()
+            if command == "身份" and getattr(author, "user_openid", ""):
+                fingerprint = hashlib.sha256(author.user_openid.encode()).hexdigest()[:20]
+                reply = f"私聊身份指纹 {fingerprint}。此操作不会授予权限。"
+            else:
+                reply = "总代管理入口。可用命令 /cmd 身份。管理操作尚未开放。"
+            await message.reply(content=reply)
+            return
         if self.afterglow is None: return
         reply = await self.afterglow.respond(user, text, memory_source=self.group_ai.history)
         if reply:
