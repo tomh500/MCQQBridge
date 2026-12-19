@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.IntConsumer;
 import java.util.logging.Level;
 import net.md_5.bungee.api.CommandSender;
@@ -29,7 +30,7 @@ import net.md_5.bungee.config.YamlConfiguration;
 import net.md_5.bungee.event.EventHandler;
 import org.geysermc.floodgate.api.FloodgateApi;
 
-public final class BungeeMasterGAL extends Plugin implements Listener {
+public final class BungeeMaster extends Plugin implements Listener {
     private static final long PROBE_TIMEOUT = TimeUnit.SECONDS.toNanos(4);
     private static final int CONFIGURATION_PROTOCOL = 764;
     private static final byte[] GAL_REGISTRATION = GalPacket.CLIENT_CHANNEL.getBytes(StandardCharsets.UTF_8);
@@ -38,12 +39,23 @@ public final class BungeeMasterGAL extends Plugin implements Listener {
     private final AtomicInteger sequence = new AtomicInteger();
     private FloodgateForms floodgateForms;
     private PackSessions packs;
+    private final AtomicBoolean checkingControl = new AtomicBoolean();
+    private ControlMaster control;
+    private ProxyRegistry registry;
 
     @Override
     public void onEnable() {
-        registerControlStatus(loadControlMaster());
+        control = loadControlMaster();
+        registerControlStatus(control);
+        try {
+            registry = ProxyRegistry.load(getDataFolder().toPath(), getProxy().getServers().keySet());
+            getLogger().info("Proxy registry " + registry.summary());
+        } catch (IOException | IllegalArgumentException invalid) {
+            getLogger().log(Level.WARNING, "Proxy registry unavailable. Keeping vanilla routing.", invalid);
+        }
+        getProxy().registerChannel(ProxyRegistry.CHANNEL);
         getProxy().registerChannel(PackSessions.CHANNEL);
-        Path index=getDataFolder().toPath().resolve("pack-index.properties");
+        Path index = ProxyRegistry.config(getDataFolder().toPath(), "pack-index.properties");
         if(Files.isRegularFile(index)){
             try {
                 packs=new PackSessions(index);
@@ -74,7 +86,7 @@ public final class BungeeMasterGAL extends Plugin implements Listener {
     }
 
     private ControlMaster loadControlMaster() {
-        Path config = getDataFolder().toPath().resolve("config.yml");
+        Path config = ProxyRegistry.config(getDataFolder().toPath(), "config.yml");
         try {
             if (Files.notExists(config)) {
                 Files.createDirectories(config.getParent());
@@ -98,7 +110,7 @@ public final class BungeeMasterGAL extends Plugin implements Listener {
                 if (master == null) {
                     sender.sendMessage(TextComponent.fromLegacyText("C++ Master connection is disabled."));
                 } else {
-                    getProxy().getScheduler().runAsync(BungeeMasterGAL.this, () ->
+                    getProxy().getScheduler().runAsync(BungeeMaster.this, () ->
                             sender.sendMessage(TextComponent.fromLegacyText(master.readiness())));
                 }
             }
@@ -109,6 +121,7 @@ public final class BungeeMasterGAL extends Plugin implements Listener {
     public void onDisable() {
         getProxy().getScheduler().cancel(this);
         pending.clear();
+        getProxy().unregisterChannel(ProxyRegistry.CHANNEL);
         getProxy().unregisterChannel(PackSessions.CHANNEL);
         galSessions.clear();
         getProxy().unregisterChannel(ProbeFrame.CLIENT_CHANNEL);
@@ -122,6 +135,14 @@ public final class BungeeMasterGAL extends Plugin implements Listener {
     @EventHandler
     public void onPluginMessage(PluginMessageEvent event) {
         String channel = event.getTag();
+        if (ProxyRegistry.CHANNEL.equals(channel)) {
+            boolean intercepted = event.isCancelled();
+            event.setCancelled(true);
+            if (!intercepted && event.getSender() instanceof Server && event.getReceiver() instanceof ProxiedPlayer) {
+                onProxyRequest((Server) event.getSender(), (ProxiedPlayer) event.getReceiver(), event.getData());
+            }
+            return;
+        }
         if(PackSessions.CHANNEL.equals(channel)){
             boolean intercepted=event.isCancelled();
             event.setCancelled(true);
@@ -165,6 +186,29 @@ public final class BungeeMasterGAL extends Plugin implements Listener {
                 openBackendForm((ProxiedPlayer) event.getReceiver(), (Server) event.getSender(), event.getData());
             }
         }
+    }
+
+    private void onProxyRequest(Server server, ProxiedPlayer player, byte[] bytes) {
+        if (!player.isConnected() || player.getServer() != server) return;
+        GalPacket request = GalPacket.decode(bytes);
+        if (request == null || request.kind != GalPacket.Kind.REQUEST) return;
+        if (request.payload.length == 0 && ProxyRegistry.CONTROL.equals(request.action)
+                && control != null && checkingControl.compareAndSet(false, true)) {
+            getProxy().getScheduler().runAsync(this, () -> {
+                try {
+                    String result = control.readiness();
+                    if (player.isConnected() && player.getServer() == server) {
+                        server.sendData(ProxyRegistry.CHANNEL, ProxyRegistry.reply(request, result));
+                    }
+                } finally {
+                    checkingControl.set(false);
+                }
+            });
+            return;
+        }
+        String value = ProxyRegistry.status(request, registry, getDescription().getVersion(),
+                server.getInfo().getName(), getProxy().getOnlineCount(), control != null);
+        server.sendData(ProxyRegistry.CHANNEL, ProxyRegistry.reply(request, value));
     }
 
     private void relayGal(PluginMessageEvent event) {

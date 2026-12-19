@@ -1,8 +1,8 @@
 name: ShengGalaDimensions
 main: top.luotiany1.dimensions.DimensionPlugin
-version: '0.2.15'
+version: '0.2.16'
 api-version: '26.2'
-depend: [Multiverse-Core, SpigotMasterGAL]
+depend: [Multiverse-Core, SpigotMaster]
 commands:
   space:
     description: Open the space travel console

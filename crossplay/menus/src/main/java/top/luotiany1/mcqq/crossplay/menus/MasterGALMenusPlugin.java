@@ -3,19 +3,19 @@ package top.luotiany1.mcqq.crossplay.menus;
 import java.lang.reflect.Constructor;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
-import top.luotiany1.mcqq.crossplay.SpigotMasterGAL;
+import top.luotiany1.mcqq.crossplay.SpigotMaster;
 
 /** Main entry point; the BedWars API adapter is only loaded when BedWars is installed. */
 public final class MasterGALMenusPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
-        Plugin masterGalPlugin = getServer().getPluginManager().getPlugin("SpigotMasterGAL");
-        if (!(masterGalPlugin instanceof SpigotMasterGAL)) {
-            getLogger().warning("SpigotMasterGAL is required; disabling the optional menu adapter.");
+        Plugin masterGalPlugin = getServer().getPluginManager().getPlugin("SpigotMaster");
+        if (!(masterGalPlugin instanceof SpigotMaster)) {
+            getLogger().warning("SpigotMaster is required; disabling the optional menu adapter.");
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
-        SpigotMasterGAL masterGal = (SpigotMasterGAL) masterGalPlugin;
+        SpigotMaster masterGal = (SpigotMaster) masterGalPlugin;
         saveDefaultConfig();
         Plugin chestCommands = getServer().getPluginManager().getPlugin("ChestCommands");
         if (chestCommands != null && chestCommands.isEnabled()) {
@@ -50,7 +50,7 @@ public final class MasterGALMenusPlugin extends JavaPlugin {
             try {
                 Class<?> adapterClass = Class.forName(
                         "top.luotiany1.mcqq.crossplay.menus.BedWarsMenuBridge", true, getClass().getClassLoader());
-                Constructor<?> constructor = adapterClass.getConstructor(Plugin.class, SpigotMasterGAL.class,
+                Constructor<?> constructor = adapterClass.getConstructor(Plugin.class, SpigotMaster.class,
                         Plugin.class);
                 Object adapter = constructor.newInstance(this, masterGal, bedWars);
                 adapterClass.getMethod("register").invoke(adapter);

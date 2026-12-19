@@ -4,7 +4,7 @@ param(
     [string]$BungeeJar = "$ServerRoot/core/BungeeCord.jar",
     [string]$FloodgateJar = "$ServerRoot/proxy/plugins/floodgate-bungee.jar",
     [string]$BedWarsJar = "$ServerRoot/server/bw/plugins/bedwars-plugin-21.11.2-spigot112.jar",
-    [ValidateSet('All', 'SpigotMaster-GAL', 'BungeeMaster-GAL', 'MasterGALMenus')]
+    [ValidateSet('All', 'SpigotMaster', 'BungeeMaster', 'SpigotMaster-GAL', 'BungeeMaster-GAL', 'MasterGALMenus')]
     [string]$Component = 'All',
     [ValidateSet('8', '25')]
     [string]$JavaRelease = '8',
@@ -14,10 +14,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $classpaths = [ordered]@{}
-if ($Component -in 'All', 'SpigotMaster-GAL', 'MasterGALMenus') {
+if ($Component -in 'All', 'SpigotMaster', 'SpigotMaster-GAL', 'MasterGALMenus') {
     $classpaths.spigot = (Resolve-Path -LiteralPath $SpigotJar).Path
 }
-if ($Component -in 'All', 'BungeeMaster-GAL') {
+if ($Component -in 'All', 'BungeeMaster', 'BungeeMaster-GAL') {
     $classpaths.bungee = @(
         (Resolve-Path -LiteralPath $BungeeJar).Path
         (Join-Path $ServerRoot 'proxy/bundler/libraries/*')
@@ -35,8 +35,8 @@ $common = @(Get-ChildItem -LiteralPath "$PSScriptRoot/common/src/main/java" -Rec
     Where-Object { $_.Name -ne 'SwordGuardSession.java' } |
     ForEach-Object { $_.FullName })
 $suffix = if ($JavaRelease -eq '25') { '-java25' } else { '' }
-$spigotName = "SpigotMasterGAL-0.4.8$suffix"
-$artifactNames = @{ spigot = $spigotName; bungee = "BungeeMasterGAL-0.3.5$suffix" }
+$spigotName = "SpigotMaster-0.4.9$suffix"
+$artifactNames = @{ spigot = $spigotName; bungee = "BungeeMaster-0.3.6$suffix" }
 
 try {
     foreach ($module in $classpaths.Keys) {
@@ -70,7 +70,7 @@ try {
         & javac --release $JavaRelease -Xlint:-options -encoding UTF-8 -classpath $menuClasspath -d $menuClasses @menuSources
         if ($LASTEXITCODE) { throw 'javac failed for MasterGALMenus' }
         Copy-Item -Path "$menuSource/resources/*" -Destination $menuClasses
-        $menuArtifact = "$build/MasterGALMenus-0.4.2$suffix.jar"
+        $menuArtifact = "$build/MasterGALMenus-0.4.3$suffix.jar"
         & jar --create --file $menuArtifact -C $menuClasses .
         if ($LASTEXITCODE) { throw 'jar failed for MasterGALMenus' }
         Write-Output $menuArtifact

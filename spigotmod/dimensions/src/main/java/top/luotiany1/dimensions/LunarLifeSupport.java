@@ -6,7 +6,7 @@ import org.bukkit.GameMode;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.persistence.PersistentDataType;
-import top.luotiany1.mcqq.crossplay.SpigotMasterGAL;
+import top.luotiany1.mcqq.crossplay.SpigotMaster;
 import static top.luotiany1.dimensions.LunarMaterials.Part;
 
 /** Personal reserve survives reconnects. The landing platform always supplies air. */
@@ -19,11 +19,11 @@ final class LunarLifeSupport {
     private static final Map<String,String> SPRITES = Map.of(
             "full", "shenggaladimensions:oxygen/full", "half", "shenggaladimensions:oxygen/half",
             "empty", "shenggaladimensions:oxygen/empty");
-    private final SpigotMasterGAL master;
+    private final SpigotMaster master;
     private final LunarMaterials materials;
     private final NamespacedKey reserve;
 
-    LunarLifeSupport(DimensionPlugin plugin, SpigotMasterGAL master, LunarMaterials materials) {
+    LunarLifeSupport(DimensionPlugin plugin, SpigotMaster master, LunarMaterials materials) {
         this.master = master;
         this.materials = materials;
         reserve = new NamespacedKey(plugin, "oxygen_seconds");

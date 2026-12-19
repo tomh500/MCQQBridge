@@ -8,18 +8,18 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.java.JavaPlugin;
-import top.luotiany1.mcqq.crossplay.SpigotMasterGAL;
+import top.luotiany1.mcqq.crossplay.SpigotMaster;
 
 /** Requests the Java resource pack while leaving Floodgate players on the Bedrock pack path. */
 final class LunarResourcePack implements Listener {
     private static final UUID PACK_ID = UUID.fromString("b5884da4-340c-4585-9920-fccfeab1ad98");
     private final JavaPlugin plugin;
-    private final SpigotMasterGAL master;
+    private final SpigotMaster master;
     private final String url;
     private final byte[] sha1;
     private final boolean required;
 
-    private LunarResourcePack(JavaPlugin plugin, SpigotMasterGAL master, String url, byte[] sha1, boolean required) {
+    private LunarResourcePack(JavaPlugin plugin, SpigotMaster master, String url, byte[] sha1, boolean required) {
         this.plugin = plugin;
         this.master = master;
         this.url = url;
@@ -27,7 +27,7 @@ final class LunarResourcePack implements Listener {
         this.required = required;
     }
 
-    static boolean register(JavaPlugin plugin, SpigotMasterGAL master) {
+    static boolean register(JavaPlugin plugin, SpigotMaster master) {
         plugin.saveDefaultConfig();
         var config = plugin.getConfig();
         if (config.getBoolean("resource-pack.bundled", false)) {

@@ -28,7 +28,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.messaging.Messenger;
 import org.bukkit.scheduler.BukkitTask;
 
-public final class SpigotMasterGAL extends JavaPlugin implements Listener {
+/** Legacy binary superclass for plugins compiled against the old entry point. */
+public abstract class SpigotMasterGAL extends JavaPlugin implements Listener {
     private final GalEndpoint<Player> gal = new GalEndpoint<>(false,
             (player, bytes) -> player.sendPluginMessage(this, GalPacket.BACKEND_CHANNEL, bytes),
             failure -> getLogger().warning("MasterGAL handler failed: " + failure.getClass().getSimpleName()));
@@ -422,7 +423,7 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
                         new BedrockForm.Button("返回")));
         boolean sent = showBedrockForm(player, form, result -> {
             if (result >= 0) {
-                sender.sendMessage("SpigotMasterGAL 收到按钮 " + (result + 1));
+                sender.sendMessage("SpigotMaster 收到按钮 " + (result + 1));
             } else if (result == BedrockForm.UNAVAILABLE) {
                 sender.sendMessage("基岩版表单暂不可用。");
             }

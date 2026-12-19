@@ -1,6 +1,6 @@
 # 圣旮旯维度底座与月面材料
 
-用 Spigot 26.2、SpigotMasterGAL 0.4.7 和 Multiverse-Core 5.8.2 运行月面试验区。试验区采用 Bukkit 重力乘数 0.40。
+用 Spigot 26.2、SpigotMaster 0.4.9 和 Multiverse-Core 5.8.2 运行月面试验区。试验区采用 Bukkit 重力乘数 0.40。
 
 ## 入口
 
@@ -48,7 +48,7 @@
 
 ## 构建
 
-使用 Java 25，在本目录运行。变量分别指向 Spigot 26.2 API、SpigotMasterGAL 0.4.7、Multiverse-Core 5.8.2 以及 Gson。
+使用 Java 25，在本目录运行。变量分别指向 Spigot 26.2 API、SpigotMaster 0.4.9、Multiverse-Core 5.8.2 以及 Gson。
 
 ~~~powershell
 ./build.ps1 -SpigotApi $api -MasterJar $master -MultiverseJar $multiverse -GsonJar $gson

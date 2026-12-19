@@ -6,14 +6,17 @@ ROOT = Path(__file__).resolve().parents[4]
 MOD = Path(__file__).resolve().parents[2] / 'spigotmod'
 PUBLIC = ROOT/'resource-packs'
 STATE = ROOT/'resource-pack-sources/requests.json'
-INDEX = ROOT/'proxy/plugins/BungeeMasterGAL/pack-index.properties'
+INDEX = ROOT/'proxy/plugins/BungeeMaster/pack-index.properties'
+legacy_index = ROOT/'proxy/plugins/BungeeMasterGAL/pack-index.properties'
+if not INDEX.exists() and legacy_index.exists():
+    INDEX = legacy_index
 MASTER = ROOT/'_work/topology-master/build/Release/luo-master.exe'
 MODES = {'all':'全部 Java', 'modern':'现代 Java · 776+', 'classic':'经典 Java · <776'}
 HUB = MOD/'GALHub/build/art/GALHub-java.zip'
 BUILTIN = [
     ('Gal SMP · 菜单', HUB, 'all'),
     ('Duili · 基础素材', PUBLIC/'crossplay-b2249c5a31559b1e6b90ace15ba365935c05795c.zip', 'modern'),
-    ('星系 · 开发中', MOD/'build/dimensions-0.2.13-legacy-pack/shenggala-lunar-java.zip', 'modern'),
+    ('星系 · 开发中', MOD/'build/local-0215/shenggala-lunar-java.zip', 'modern'),
     ('斗地主 · 牌面', MOD/'GALDoudizhu/build/ddz.zip', 'all'),
     ('饮水生存', MOD/'GALThirst/build/GALThirst-reference-local-resource-pack.zip', 'modern')]
 
@@ -29,9 +32,20 @@ def atomic(path, data):
         tmp.unlink(missing_ok=True)
 
 
+def request_paths():
+    for plugins in sorted(ROOT.glob('server/*/plugins')):
+        master = plugins/'SpigotMaster'
+        if not master.is_dir():
+            master = plugins/'SpigotMasterGAL'
+        yield from sorted(master.glob('pack-requests/*/*.zip'))
+
+
 def requests():
     rows = json.loads(STATE.read_bytes()) if STATE.exists() else {}
-    for p in sorted(ROOT.glob('server/*/plugins/SpigotMasterGAL/pack-requests/*/*.zip')):
+    for p in request_paths():
+        old = str(p).replace(os.sep+'SpigotMaster'+os.sep, os.sep+'SpigotMasterGAL'+os.sep)
+        if old != str(p) and old in rows:
+            rows.setdefault(str(p), rows.pop(old))
         if p.stem in MODES:
             rows.setdefault(str(p), [p.stem, True])
     return rows
@@ -151,7 +165,7 @@ def studio():
     scope.current(1)
     scope.pack(side='left',padx=5)
     def rescan():
-        for path in sorted(ROOT.glob('server/*/plugins/SpigotMasterGAL/pack-requests/*/*.zip')):
+        for path in request_paths():
             if path.stem in MODES:
                 rows.setdefault(str(path),[path.stem,True])
         refresh()

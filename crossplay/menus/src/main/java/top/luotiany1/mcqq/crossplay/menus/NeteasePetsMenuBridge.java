@@ -24,19 +24,19 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.RegisteredListener;
 import top.luotiany1.mcqq.crossplay.GalMenu;
-import top.luotiany1.mcqq.crossplay.SpigotMasterGAL;
+import top.luotiany1.mcqq.crossplay.SpigotMaster;
 
 /** Adapts only the installed NeteasePets management inventory. */
 final class NeteasePetsMenuBridge implements Listener {
     private static final int MAX_ACTIONS = 15;
     private static final String PET_MENU = "cn.luotiany1.NeteasePets.pet.PetMenu";
     private final Plugin plugin;
-    private final SpigotMasterGAL masterGal;
+    private final SpigotMaster masterGal;
     private final Class<?> holderType;
     private final RegisteredListener clickListener;
     private final Set<UUID> openingNative = new HashSet<>();
 
-    NeteasePetsMenuBridge(Plugin plugin, SpigotMasterGAL masterGal, Plugin pets)
+    NeteasePetsMenuBridge(Plugin plugin, SpigotMaster masterGal, Plugin pets)
             throws ReflectiveOperationException {
         this.plugin = plugin;
         this.masterGal = masterGal;

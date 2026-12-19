@@ -44,7 +44,8 @@ import org.mvplugins.multiverse.core.world.WorldManager;
 import org.mvplugins.multiverse.core.world.options.CreateWorldOptions;
 import org.mvplugins.multiverse.core.world.options.LoadWorldOptions;
 import top.luotiany1.mcqq.crossplay.GalMenu;
-import top.luotiany1.mcqq.crossplay.SpigotMasterGAL;
+import top.luotiany1.mcqq.crossplay.SpigotMaster;
+import top.luotiany1.mcqq.crossplay.GalRegistry;
 
 public final class DimensionPlugin extends JavaPlugin implements Listener {
     private static final String DEFAULT_WORLD_NAME = "shenggala_lunar_field";
@@ -61,7 +62,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
     private final LunarGenerator generator = new LunarGenerator();
     private NamespacedKey originKey;
     private AttributeModifier gravity;
-    private SpigotMasterGAL master;
+    private SpigotMaster master;
     private World lunar;
     private LunarMaterials materials;
     private CatalogBlocks blocks;
@@ -78,7 +79,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         originKey = new NamespacedKey(this, "return_point");
         gravity = new AttributeModifier(new NamespacedKey(this, "lunar_gravity"), -0.60,
                 AttributeModifier.Operation.MULTIPLY_SCALAR_1, EquipmentSlotGroup.ANY);
-        master = (SpigotMasterGAL) Bukkit.getPluginManager().getPlugin("SpigotMasterGAL");
+        master = (SpigotMaster) Bukkit.getPluginManager().getPlugin("SpigotMaster");
         master.api().onReady(this::publishStatus);
         boolean packEnabled = LunarResourcePack.register(this, master);
         worldName = getConfig().getString("dimension.world-name", DEFAULT_WORLD_NAME);
@@ -102,6 +103,19 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         catalogIds = availableIds();
         var templates = new java.util.LinkedHashMap<String, ItemStack>();
         for (String id : catalogIds) templates.put(new NamespacedKey(this, id).toString(), testBlockItem(id, 1));
+        var blockIds = new LinkedHashSet<String>();
+        blockIds.add("lunar_breccia");
+        for (var entry : LunarBlockCatalog.entries()) {
+            blockIds.add(entry.id());
+            entry.existingFeatures().forEach(feature -> blockIds.add(feature.key().getKey()));
+        }
+        var manifest = new GalRegistry(catalogIds.stream().map(id -> {
+            var key = new NamespacedKey(this, id).toString();
+            var kind = blockIds.contains(id) ? GalRegistry.Kind.BLOCK : GalRegistry.Kind.ITEM;
+            return new GalRegistry.Entry(kind, key, templates.get(key).getType().getKey().toString());
+        }).toList());
+        master.registry().register(this, manifest);
+        getLogger().info("Registry entries=" + manifest.entries().size() + " sha256=" + manifest.digest());
         master.items().register(this, templates, stack -> {
             var meta = stack.getItemMeta();
             return meta != null && meta.hasItemModel() ? meta.getItemModel().toString() : null;

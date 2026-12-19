@@ -1,0 +1,76 @@
+package top.luotiany1.mcqq.crossplay;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.TreeMap;
+
+/** Proxy-wide bootstrap snapshot. No filesystem access on packet handlers. */
+final class ProxyRegistry {
+    static final String CHANNEL = "mcqq:proxy";
+    static final String CONTROL = "mastergal:control_status";
+    private final GalRegistry union;
+    private final String summary;
+
+    private ProxyRegistry(GalRegistry union, Map<String, String> digests) {
+        this.union = union;
+        summary = union.entries().size() + " IDs, SHA-256 " + union.digest() + ", backends " + digests;
+    }
+
+    static Path config(Path folder, String name) {
+        Path current = folder.resolve(name);
+        Path previous = folder.resolveSibling("BungeeMasterGAL").resolve(name);
+        return Files.notExists(current) && Files.isRegularFile(previous) ? previous : current;
+    }
+
+    static ProxyRegistry load(Path folder, Iterable<String> names) throws IOException {
+        Map<String, GalRegistry.Entry> all = new TreeMap<>();
+        Map<String, String> hashes = new TreeMap<>();
+        for (GalRegistry.Entry entry : GalRegistry.load(config(folder, "registry.tsv")).entries()) {
+            all.put(entry.id(), entry);
+        }
+        for (String backend : names) {
+            if (!backend.matches("[A-Za-z0-9_-]{1,64}")) continue;
+            Path path = config(folder, "backends/" + backend + "/registry.tsv");
+            if (Files.notExists(path)) continue;
+            GalRegistry entries = GalRegistry.load(path);
+            hashes.put(backend, entries.digest());
+            for (GalRegistry.Entry entry : entries.entries()) {
+                GalRegistry.Entry previous = all.putIfAbsent(entry.id(), entry);
+                if (previous != null && (previous.kind() != entry.kind()
+                        || !previous.carrier().equals(entry.carrier()))) {
+                    throw new IOException("Conflicting registry ID " + entry.id() + " at " + backend);
+                }
+                if (all.size() > GalRegistry.MAX_ENTRIES) throw new IOException("Registry union too large");
+            }
+        }
+        return new ProxyRegistry(new GalRegistry(all.values()), hashes);
+    }
+
+    String summary() {
+        return summary;
+    }
+
+    static String status(GalPacket packet, ProxyRegistry snapshot, String version,
+                         String backend, int online, boolean controlEnabled) {
+        if (packet.kind != GalPacket.Kind.REQUEST || packet.payload.length != 0) return null;
+        String digest = snapshot == null ? null : snapshot.union.digest();
+        switch (packet.action) {
+            case "mastergal:registry_digest": return digest;
+            case "mastergal:proxy_status":
+                return "version=" + version + "\nbackend=" + backend + "\nonline=" + online
+                        + "\nregistry=" + (digest == null ? "unavailable" : digest);
+            case CONTROL: return controlEnabled ? "C++ Master check in progress." : "C++ Master connection is disabled.";
+            default: return null;
+        }
+    }
+
+    static byte[] reply(GalPacket request, String result) {
+        byte[] payload = result == null ? new byte[0] : result.getBytes(StandardCharsets.UTF_8);
+        boolean error = result == null || payload.length > GalPacket.MAX_PAYLOAD;
+        return new GalPacket(error ? GalPacket.Kind.ERROR : GalPacket.Kind.RESPONSE,
+                request.id, request.action, error ? new byte[0] : payload).encode();
+    }
+}
