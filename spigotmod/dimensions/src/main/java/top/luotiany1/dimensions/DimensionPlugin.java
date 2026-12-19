@@ -14,6 +14,9 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
+import org.bukkit.block.data.type.Bed;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.command.Command;
@@ -776,15 +779,46 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         publishStatus(player);
     }
 
+    private boolean offEarth(World world) {
+        return world != null && !earthWorld(world) && (isLunar(world)
+                || getConfig().getStringList("dimension.additional-space-worlds").contains(world.getName()));
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onSpaceBed(PlayerInteractEvent event) {
+        if (event.getAction() != Action.RIGHT_CLICK_BLOCK
+                || !(event.getClickedBlock().getBlockData() instanceof Bed bed)) return;
+        Player player = event.getPlayer();
+        if (!offEarth(player.getWorld()) || player.getGameMode() == org.bukkit.GameMode.SPECTATOR) return;
+        var hands = player.getInventory();
+        if (player.isSneaking() && (!hands.getItemInMainHand().getType().isAir()
+                || !hands.getItemInOffHand().getType().isAir())) return;
+        event.setCancelled(true);
+        var clicked = event.getClickedBlock();
+        var head = bed.getPart() == Bed.Part.HEAD ? clicked : clicked.getRelative(bed.getFacing());
+        var foot = head.getRelative(bed.getFacing().getOppositeFace());
+        if (!(head.getBlockData() instanceof Bed top) || top.getPart() != Bed.Part.HEAD
+                || !(foot.getBlockData() instanceof Bed bottom) || bottom.getPart() != Bed.Part.FOOT
+                || top.getFacing() != bottom.getFacing() || head.getType() != foot.getType()) return;
+        head.setType(Material.AIR, false);
+        foot.setType(Material.AIR, true);
+        head.getWorld().createExplosion(head.getLocation().add(.5, .5, .5), 5F, true, true);
+    }
+
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onRespawn(PlayerRespawnEvent event) {
-        if (isLunar(event.getPlayer().getWorld())
-                || (isLunar(event.getRespawnLocation().getWorld()) && !access(event.getPlayer()).privileged())) {
-            Location destination = returnLocation(event.getPlayer());
-            if (destination != null) {
-                event.setRespawnLocation(destination);
-            }
+        Player player = event.getPlayer();
+        if (!offEarth(player.getWorld()) && !offEarth(event.getRespawnLocation().getWorld())) return;
+        World earth = Bukkit.getWorld(earthName);
+        if (earth == null || offEarth(earth)) earth = Bukkit.getWorlds().getFirst();
+        // Spigot resolves the bed exit and returns null for a missing or obstructed spawn.
+        Location personal = player.getRespawnLocation();
+        if (personal != null && earth.equals(personal.getWorld())) {
+            event.setRespawnLocation(personal);
+            return;
         }
+        Location spawn = earth.getSpawnLocation();
+        event.setRespawnLocation(Objects.requireNonNullElse(safe(spawn), spawn));
     }
 
     @EventHandler

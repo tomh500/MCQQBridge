@@ -1,5 +1,6 @@
 dimension:
   world-name: shenggala_lunar_field
+  additional-space-worlds: [shenggala_mars, shenggala_asteroids, shenggala_orbit]
 prospecting:
   world-name: ''
 testing:
