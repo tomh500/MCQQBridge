@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
@@ -33,6 +34,7 @@ import top.luotiany1.mcqq.crossplay.GalApi;
 
 public final class ClientContent implements ClientModInitializer {
     private final GalCatalogPages pages = new GalCatalogPages();
+    private final CatalogConsent consent = new CatalogConsent(pages);
     static final String HUD_ACTION = "mastergal:status_row_v1";
     private static final Map<String, Catalog> catalogs = new LinkedHashMap<>();
     private final Map<Identifier, StatusRow> rows = new LinkedHashMap<>();
@@ -73,7 +75,8 @@ public final class ClientContent implements ClientModInitializer {
                     + "|CREATIVE_TAB" + (jeiActive ? ",JEI" : "") + (reiActive ? ",REI" : ""))
                     .getBytes(StandardCharsets.US_ASCII);
         });
-        pages.register(api, ClientContent::receiveCatalog);
+        pages.register(api, ClientContent::receiveCatalog, consent::request);
+        ClientTickEvents.END_CLIENT_TICK.register(consent::tick);
         api.onEvent(HUD_ACTION, (client, bytes) -> receiveRow(bytes));
         api.onReady(client -> reset());
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> reset());
@@ -90,6 +93,7 @@ public final class ClientContent implements ClientModInitializer {
     private void reset() {
         rows.clear();
         pages.clear();
+        consent.reset(Minecraft.getInstance());
         catalogs.clear();
         changed();
     }

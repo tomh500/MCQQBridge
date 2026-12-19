@@ -15,7 +15,7 @@ BUILD = ROOT / "build"
 COMMON = ROOT.parent / "common/src/main/java"
 PACKAGE = "top/luotiany1/mcqq/crossplay/"
 REPO = ROOT.parent.parent
-VERSION = "0.4.16"
+VERSION = "0.4.17"
 LATEST = "26.4.1"
 LOADER_VERSION = "0.19.5"
 LOADER_SHA256 = "93044e4dd46de5d8136701292f05e868da096d2c9fddb4793e4fdbcc63efc695"
@@ -87,10 +87,16 @@ def loader_versions(version):
 
 def sdk_entries(adapters):
     result = {}
+    sdk_version = json.loads((ROOT.parent / "client-sdk/fabric/fabric.mod.json").read_text(encoding="utf-8"))["version"]
     for game, path, suffix in (("26.2", adapters[0], "_262"), ("26.3", adapters[1], ""),
                                ("26.4", adapters[2], "_264"), ("26.4.1", adapters[3], "_2641")):
         with zipfile.ZipFile(path) as archive:
             sdk = json.loads(archive.read("fabric.mod.json"))
+            required = {"top/luotiany1/mcqq/clientsdk/CatalogConsent.class",
+                        "top/luotiany1/mcqq/clientsdk/CatalogConsent$Offer.class",
+                        PACKAGE + "GalCatalogPages$Consent.class"}
+            if sdk["version"] != sdk_version or not required.issubset(archive.namelist()):
+                raise ValueError(f"Stale or incomplete client adapter {path}")
         requirement = (">=" if game == LATEST else "=") + game
         if sdk["id"] != "mastergal_clientsdk_fabric" + suffix or sdk["depends"]["minecraft"] != requirement:
             raise ValueError(f"Invalid client adapter {path}")
