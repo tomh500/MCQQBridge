@@ -1,0 +1,69 @@
+package top.luotiany1.mcqq.crossplay;
+
+import com.google.gson.JsonParser;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.zip.GZIPOutputStream;
+import mezz.jei.api.recipe.IFocus;
+import top.luotiany1.mcqq.crossplay.LegacyCatalog.Entry;
+
+public final class LegacyJeiTest {
+    private static byte[] gzip(String text) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (GZIPOutputStream zip = new GZIPOutputStream(out)) {
+            zip.write(text.replace('\'', '"').getBytes(StandardCharsets.UTF_8));
+        }
+        return out.toByteArray();
+    }
+
+    private static void require(boolean result) {
+        if (!result) throw new AssertionError();
+    }
+
+    private static IFocus<Entry> focus(Entry item, IFocus.Mode mode) {
+        return new IFocus<Entry>() {
+            public Entry getValue() { return item; }
+            public Mode getMode() { return mode; }
+        };
+    }
+
+    public static void main(String[] args) throws Exception {
+        String first = "{'id':'demo:first','name':'First','item':'minecraft:paper'}";
+        String second = first.replace("first", "second").replace("First", "Second");
+        String prefix = "{'namespace':'demo','version':1,'pages':2,'page':";
+        String recipe = "{'id':'demo:mix','label':'Mix','inputs':[[],[],[],[],[" + first
+                + ",{'item':'minecraft:stone'}],[],[],[],[]],'output':" + second + "}";
+        LegacyCatalogPages pages = new LegacyCatalogPages();
+        List<LegacyCatalog> out = new ArrayList<>();
+        pages.receive(gzip(prefix + "0,'items':[" + first + "],'recipes':[]}"), true, true,
+                data -> out.add(new LegacyCatalog(data)));
+        require(out.isEmpty());
+        String frame = prefix + "1,'items':[" + second + "],'recipes':[" + recipe + "]}";
+        pages.receive(gzip(frame), true, true, data -> out.add(new LegacyCatalog(data)));
+        LegacyCatalog catalog = out.get(0);
+        Entry a = catalog.items.get(0), b = catalog.items.get(1);
+        LegacyJei.Icons icons = new LegacyJei.Icons();
+        require(!icons.getUniqueId(a).equals(icons.getUniqueId(b)));
+        require(icons.getMatch(catalog.items, b) == b);
+        require(icons.getDisplayName(a).equals("First"));
+        LegacyCatalog.Recipe mix = catalog.recipes.get(0);
+        require(mix.inputs.size() == 9 && mix.inputs.get(4).size() == 2);
+        require(mix.matches("minecraft:stone", true) && !mix.matches("minecraft:paper", true));
+        LegacyJei.Session session = new LegacyJei.Session();
+        LegacyJei.Session.catalogs.put("demo", catalog);
+        require(session.getRecipeCategoryUids(focus(a, IFocus.Mode.INPUT)).size() == 1);
+        require(session.getRecipeCategoryUids(focus(a, IFocus.Mode.OUTPUT)).isEmpty());
+        require(session.getRecipeCategoryUids(focus(b, IFocus.Mode.OUTPUT)).size() == 1);
+        LegacyJei.Session.catalogs.clear();
+        require(session.getRecipeCategoryUids(focus(b, IFocus.Mode.OUTPUT)).isEmpty());
+        for (String bad : new String[]{frame.replace("demo:first", "other:first"),
+                frame.replace("'inputs':[", "'inputs':[[],"), frame.replace("demo:mix", "minecraft:mix")}) {
+            try {
+                new LegacyCatalog(new JsonParser().parse(bad).getAsJsonObject());
+                throw new AssertionError("Invalid catalog accepted");
+            } catch (IllegalArgumentException expected) {}
+        }
+    }
+}

@@ -11,7 +11,7 @@ buildscript {
 apply plugin: 'net.minecraftforge.gradle'
 
 group = 'top.luotiany1'
-version = '0.3.12'
+version = '0.3.13'
 archivesBaseName = 'ForgeMaster'
 sourceCompatibility = targetCompatibility = '1.8'
 
@@ -22,12 +22,36 @@ minecraft {
     }
 }
 
-dependencies {
-    minecraft 'net.minecraftforge:forge:1.12.2-14.23.5.2860'
+repositories {
+    maven { url = 'https://maven.blamejared.com/' }
 }
 
+def jeiVersion = '4.24.0.1043'
+def localApi = file("../../../_cache/crossplay-api/jei_1.12.2-${jeiVersion}-api.jar")
+def jeiApi = localApi.exists() ? files(localApi) : "mezz.jei:jei_1.12.2:${jeiVersion}:api"
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.12.2-14.23.5.2860'
+    compileOnly jeiApi
+    testImplementation jeiApi
+}
+
+// Share the page validation rules while targeting the bundled Java 8 and Gson 2.8.0.
+task legacyCatalogPages(type: Sync) {
+    from '../client-sdk/modern/src/main/java'
+    include '**/GalCatalogPages.java'
+    into "$buildDir/generated/pages112"
+    rename 'GalCatalogPages.java', 'LegacyCatalogPages.java'
+    filter { line ->
+        line.replace('GalCatalogPages', 'LegacyCatalogPages')
+            .replace('JsonParser.parseString(', 'new JsonParser().parse(')
+            .replace('in.readNBytes(65537)', 'com.google.common.io.ByteStreams.toByteArray(com.google.common.io.ByteStreams.limit(in, 65537))')
+    }
+}
+compileJava.dependsOn legacyCatalogPages
 sourceSets.main.java {
     srcDir '../common/src/main/java'
+    srcDir '../client-sdk/forge/src/112/java'
+    srcDir "$buildDir/generated/pages112"
     exclude '**/BedrockForm.java'
 }
 
@@ -48,4 +72,9 @@ task devJar(type: Jar) {
 }
 
 assemble.dependsOn devJar
+task checkJei112(type: JavaExec, dependsOn: testClasses) {
+    classpath = sourceSets.test.runtimeClasspath
+    main = 'top.luotiany1.mcqq.crossplay.LegacyJeiTest'
+}
+check.dependsOn checkJei112
 jar.finalizedBy 'reobfJar'
