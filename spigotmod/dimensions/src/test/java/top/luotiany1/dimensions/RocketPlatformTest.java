@@ -9,7 +9,7 @@ import org.bukkit.block.data.type.TrapDoor;
 public final class RocketPlatformTest {
     public static void main(String[] args) {
         var targets = RocketPlatform.Target.ALL;
-        check(targets.size() == 16);
+        check(targets.size() == 15);
         check(targets.get(0) == RocketPlatform.Target.MOON && targets.get(1) == RocketPlatform.Target.EARTH);
         var menu = new top.luotiany1.mcqq.crossplay.GalMenu("星空图", "", RocketPlatform.Target.BUTTONS,
                 RocketPlatform.Target.MAP);
@@ -24,7 +24,6 @@ public final class RocketPlatformTest {
             }
             public void icon(int button, int x, int y, int size) {
                 if (overview || button == RocketPlatform.Target.MOON.ordinal()
-                        || button == RocketPlatform.Target.SPACE_STATION.ordinal()
                         || button >= RocketPlatform.Target.IO.ordinal()) {
                     check(x >= 100 && y >= 22 && x + size <= 800 && y + size <= 450);
                 }
@@ -32,7 +31,7 @@ public final class RocketPlatformTest {
             }
         };
         view.render(800, 450, 0, 0, painter);
-        check(icons.size() == 10 && rows.size() == 16);
+        check(icons.size() == 10 && rows.size() == targets.size());
         check(!icons.contains(RocketPlatform.Target.MOON.ordinal()));
         check(!icons.contains(RocketPlatform.Target.IO.ordinal()));
         painter.overview = false;
@@ -46,13 +45,12 @@ public final class RocketPlatformTest {
             }
             icons.clear();
             focus.render(800, 450, 0, 0, painter);
-            for (var moon : java.util.List.of(RocketPlatform.Target.MOON, RocketPlatform.Target.SPACE_STATION))
-                check(icons.contains(moon.ordinal()) == (planet == RocketPlatform.Target.EARTH));
+            check(icons.contains(RocketPlatform.Target.MOON.ordinal()) == (planet == RocketPlatform.Target.EARTH));
             for (var moon : java.util.List.of(RocketPlatform.Target.IO, RocketPlatform.Target.EUROPA,
                     RocketPlatform.Target.GANYMEDE, RocketPlatform.Target.CALLISTO))
                 check(icons.contains(moon.ordinal()) == (planet == RocketPlatform.Target.JUPITER));
         }
-        for (int i = 0; i < 16; i++) {
+        for (int i = 0; i < targets.size(); i++) {
             view.press(50, rows.get(i));
             check(view.release(50, rows.get(i)) == -1);
             view.press(750, 10);
@@ -63,7 +61,7 @@ public final class RocketPlatformTest {
         view.drag(510, 260);
         check(view.release(510, 260) == -1);
         check(menu.buttons.stream().map(button -> button.texture).distinct().count() == targets.size());
-        check(menu.buttons.get(2).texture.endsWith("/starmap/space_station.png"));
+        check(menu.buttons.stream().noneMatch(b -> b.texture.endsWith("/starmap/space_station.png")));
         for (int i = 0; i < targets.size(); i++) {
             check(targets.get(i).detail.isEmpty() == (i < 2));
             check(RocketPlatform.Target.ICONS.get(i) == targets.get(i).icon);

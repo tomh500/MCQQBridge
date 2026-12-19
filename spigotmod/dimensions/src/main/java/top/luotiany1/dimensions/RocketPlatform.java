@@ -508,7 +508,6 @@ final class RocketPlatform implements Listener {
     enum Target {
         MOON("月球着陆", Material.END_STONE, ""),
         EARTH("地球返航", Material.GRASS_BLOCK, ""),
-        SPACE_STATION("空间站", Material.IRON_BLOCK, "地球轨道 · 暂无可对接的空间站"),
         SUN("太阳", Material.SUNFLOWER, "恒星 · 无法着陆"),
         MERCURY("水星", Material.STONE, "内行星 · 航线未开放"),
         VENUS("金星", Material.YELLOW_TERRACOTTA, "内行星 · 航线未开放"),
@@ -564,7 +563,7 @@ final class RocketPlatform implements Listener {
                 URANUS.planet(2, 1.38, 84.06353, 16),
                 NEPTUNE.planet(2.25, 1, 164.84119, 16),
                 MOON.satellite(-32, 100, 13),
-                SPACE_STATION.satellite(22, 20, 10),
+                // A space station belongs here only when the pilot has an accessible destination.
                 // Only artwork is present for these four moons in the 1.7 reference.
                 new GalCanvas.Node(IO.ordinal(), 6, -36, -14, 9, 0, 0),
                 new GalCanvas.Node(EUROPA.ordinal(), 6, -21, 10, 9, 0, 0),
