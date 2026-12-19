@@ -36,6 +36,7 @@ final class EarthRecipes implements Listener {
 
     void register() {
         Bukkit.getPluginManager().registerEvents(this, plugin);
+        Bukkit.getPluginManager().registerEvents(new RecipeBookPlacement(plugin), plugin);
         Map<String, Integer> variants = new HashMap<>();
         for (Plan plan : EarthRecipeBook.TABLE) {
             String name = plan.output().toLowerCase(Locale.ROOT);
