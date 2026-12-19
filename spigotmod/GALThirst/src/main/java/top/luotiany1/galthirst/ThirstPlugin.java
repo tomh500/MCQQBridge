@@ -24,6 +24,10 @@ import org.bukkit.event.block.CauldronLevelChangeEvent;
 import org.bukkit.event.entity.EntityExhaustionEvent;
 import org.bukkit.event.entity.EntityRegainHealthEvent;
 import org.bukkit.event.inventory.BrewEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.entity.ItemSpawnEvent;
+import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.*;
 import org.bukkit.inventory.meta.PotionMeta;
@@ -36,10 +40,11 @@ import org.bukkit.potion.PotionType;
 import org.bukkit.util.RayTraceResult;
 import top.luotiany1.mcqq.crossplay.GalApi;
 import top.luotiany1.mcqq.crossplay.GalMenu;
-import top.luotiany1.mcqq.crossplay.SpigotMaster;
+import top.luotiany1.mcqq.crossplay.SpigotMasterGAL;
 
 public final class ThirstPlugin extends JavaPlugin implements Listener {
     private static final int FULL = 20;
+    private static final int CONTAINER_STACK_SIZE = 64;
     private static final int CANTEEN_SERVINGS = 5;
     private static final int EXHAUSTION_STEP = 5000;
     private static final int[] NAUSEA = {100, 50, 5, 0};
@@ -59,7 +64,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     private NamespacedKey filterUsesKey;
     private final List<NamespacedKey> recipes = new ArrayList<>();
     private byte[] catalog;
-    private SpigotMaster bridge;
+    private SpigotMasterGAL bridge;
     private GalApi<Player> api;
 
     @Override
@@ -70,7 +75,12 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         itemKey = new NamespacedKey(this, "item_id");
         servingsKey = new NamespacedKey(this, "servings");
         filterUsesKey = key("filter_uses");
-        bridge = (SpigotMaster) getServer().getPluginManager().getPlugin("SpigotMaster");
+        var master = getServer().getPluginManager().getPlugin("SpigotMaster");
+        if (master == null) master = getServer().getPluginManager().getPlugin("SpigotMasterGAL");
+        if (!(master instanceof SpigotMasterGAL compatible)) {
+            throw new IllegalStateException("SpigotMaster is required (legacy SpigotMasterGAL is also supported)");
+        }
+        bridge = compatible;
         api = bridge.api();
         registerRecipes();
         catalog = buildCatalog(false);
@@ -108,7 +118,9 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         PotionMeta meta = (PotionMeta) vanillaWater.getItemMeta();
         meta.setBasePotionType(PotionType.WATER);
         vanillaWater.setItemMeta(meta);
-        RecipeChoice water = new RecipeChoice.ExactChoice(vanillaWater,
+        ItemStack stackableWater = vanillaWater.clone();
+        normalizeContainer(stackableWater);
+        RecipeChoice water = new RecipeChoice.ExactChoice(vanillaWater, stackableWater,
                 bottle(0), bottle(1), bottle(2));
         add(new FurnaceRecipe(key("boil_water"), bottle(3), water, 0, 200));
         add(new CampfireRecipe(key("campfire_water"), bottle(3), water, 0, 600));
@@ -240,10 +252,8 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
                 if (purity != null) data.put("purity", purity);
                 if (servings != null) data.put("servings", servings);
             }
-            if (servings != null) {
-                data.put("max_stack", 1);
-            }
         }
+        if (meta != null && meta.hasMaxStackSize()) data.put("max_stack", meta.getMaxStackSize());
         if (item.getAmount() != 1) {
             data.put("count", item.getAmount());
         }
@@ -323,6 +333,10 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
 
     private void tick() {
         for (Player player : getServer().getOnlinePlayers()) {
+            normalizeInventory(player.getInventory());
+            normalizeInventory(player.getOpenInventory().getTopInventory());
+            ItemStack cursor = player.getItemOnCursor();
+            if (normalizeContainer(cursor)) player.setItemOnCursor(cursor);
             if (!active(player)) {
                 publish(player);
                 continue;
@@ -354,6 +368,58 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
             }
             publish(player);
         }
+    }
+
+    private boolean normalizeContainer(ItemStack item) {
+        if (item == null || item.getType().isAir()) return false;
+        Material type = item.getType();
+        if (type != Material.BRICK && type != Material.POTION
+                && type != Material.SPLASH_POTION && type != Material.LINGERING_POTION) return false;
+        ItemMeta meta = item.getItemMeta();
+        String id = meta == null ? null : meta.getPersistentDataContainer().get(itemKey, PersistentDataType.STRING);
+        boolean water = meta instanceof PotionMeta potion && potion.getBasePotionType() == PotionType.WATER;
+        if (!water && !List.of("water_bottle", "clay_bowl", "terracotta_bowl", "cup", "canteen")
+                .contains(id == null ? "" : id)) return false;
+        if (meta.hasMaxStackSize() && meta.getMaxStackSize() == CONTAINER_STACK_SIZE) return false;
+        meta.setMaxStackSize(CONTAINER_STACK_SIZE);
+        item.setItemMeta(meta);
+        return true;
+    }
+
+    private void normalizeInventory(Inventory inventory) {
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            ItemStack item = inventory.getItem(slot);
+            if (normalizeContainer(item)) inventory.setItem(slot, item);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onInventoryOpen(InventoryOpenEvent event) {
+        normalizeInventory(event.getInventory());
+        normalizeInventory(event.getPlayer().getInventory());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onInventoryClick(InventoryClickEvent event) {
+        // Apply after the vanilla transaction, which can overwrite slot changes during the event.
+        getServer().getScheduler().runTask(this, () -> {
+            normalizeInventory(event.getView().getTopInventory());
+            normalizeInventory(event.getWhoClicked().getInventory());
+            ItemStack cursor = event.getWhoClicked().getItemOnCursor();
+            if (normalizeContainer(cursor)) event.getWhoClicked().setItemOnCursor(cursor);
+        });
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onItemSpawn(ItemSpawnEvent event) {
+        ItemStack item = event.getEntity().getItemStack();
+        if (normalizeContainer(item)) event.getEntity().setItemStack(item);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPickup(EntityPickupItemEvent event) {
+        ItemStack item = event.getItem().getItemStack();
+        if (normalizeContainer(item)) event.getItem().setItemStack(item);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -522,6 +588,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         PotionMeta meta = (PotionMeta) item.getItemMeta();
         meta.setBasePotionType(PotionType.WATER);
         mark(meta, "water_bottle", QUALITY[purity], purity);
+        meta.setMaxStackSize(CONTAINER_STACK_SIZE);
         item.setItemMeta(meta);
         return item;
     }
@@ -542,9 +609,9 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         mark(meta, id, purity < 0 ? name : name + " · " + QUALITY[purity], purity);
         if (purity >= 0) {
             meta.getPersistentDataContainer().set(servingsKey, PersistentDataType.INTEGER, servings);
-            meta.setMaxStackSize(1);
         }
         item.setItemMeta(meta);
+        normalizeContainer(item);
         return item;
     }
 
