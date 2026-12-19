@@ -50,6 +50,7 @@ final class EarthEvents implements Listener {
 
     void register() {
         Bukkit.getPluginManager().registerEvents(this, plugin);
+        new EarthMeteorChunk(plugin).register();
     }
 
     private static boolean allowed(Player player) {
