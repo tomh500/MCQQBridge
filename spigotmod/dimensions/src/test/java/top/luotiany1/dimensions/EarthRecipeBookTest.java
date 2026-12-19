@@ -71,6 +71,18 @@ public final class EarthRecipeBookTest {
 
     public static void main(String[] args) throws Exception {
         survivalChain();
+        for (var entry : java.util.Map.of("INK_SAC", "black", "COCOA_BEANS", "brown",
+                "LAPIS_LAZULI", "blue", "BONE_MEAL", "white").entrySet()) {
+            String white = "legacy_parachute_white";
+            String result = "legacy_parachute_" + entry.getValue();
+            for (String dye : List.of(entry.getKey(), entry.getValue().toUpperCase(java.util.Locale.ROOT) + "_DYE")) {
+                Plan plan = EarthRecipeBook.lookup(new String[]{dye, null, null, white});
+                check(plan != null && plan.output().equals(result) && plan.amount() == 1, dye);
+                check(EarthRecipeBook.lookup(new String[]{dye, null, null, "PAPER"}) == null, "carrier " + dye);
+                check(EarthRecipeBook.lookup(new String[]{dye, null, null, "legacy_parachute_red"}) == null,
+                        "only white parachutes can be dyed");
+            }
+        }
         String[] copper = new String[9];
         copper[0] = "COPPER_INGOT";
         copper[1] = "legacy_ingot_copper";

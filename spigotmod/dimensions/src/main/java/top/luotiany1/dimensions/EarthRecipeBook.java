@@ -185,6 +185,11 @@ final class EarthRecipeBook {
             };
             add("legacy_parachute_" + variant, 1, "", "legacy_parachute_white", color.toUpperCase(java.util.Locale.ROOT) + "_DYE");
         }
+        // In 1.7.10 these materials were dye metadata 0, 3, 4 and 15 respectively.
+        add("legacy_parachute_black", 1, "", "legacy_parachute_white", "INK_SAC");
+        add("legacy_parachute_brown", 1, "", "legacy_parachute_white", "COCOA_BEANS");
+        add("legacy_parachute_blue", 1, "", "legacy_parachute_white", "LAPIS_LAZULI");
+        add("legacy_parachute_white", 1, "", "legacy_parachute_white", "BONE_MEAL");
         add("legacy_heavy_duty_pickaxe", 1, "AAA/.B./.B.", STEEL, "STICK");
         add("legacy_heavy_duty_axe", 1, "AA/AB/.B", STEEL, "STICK");
         add("legacy_heavy_duty_hoe", 1, "AA/.B/.B", STEEL, "STICK");
