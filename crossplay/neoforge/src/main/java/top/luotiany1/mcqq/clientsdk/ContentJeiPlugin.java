@@ -3,7 +3,10 @@ package top.luotiany1.mcqq.clientsdk;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import mezz.jei.api.IModPlugin;
+import mezz.jei.api.gui.builder.IClickableIngredientFactory;
+import mezz.jei.api.gui.handlers.IGuiContainerHandler;
 import mezz.jei.api.gui.builder.IIngredientAcceptor;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
@@ -15,13 +18,17 @@ import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.category.IRecipeCategory;
 import mezz.jei.api.recipe.types.IRecipeType;
 import mezz.jei.api.registration.IModIngredientRegistration;
+import mezz.jei.api.registration.IGuiHandlerRegistration;
+import mezz.jei.api.runtime.IClickableIngredient;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.runtime.IJeiRuntime;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.TooltipFlag;
@@ -34,8 +41,28 @@ public final class ContentJeiPlugin implements IModPlugin {
     private static final IRecipeType<ClientContent.Recipe> RECIPES =
             IRecipeType.create(ClientContent.id("server_recipes"), ClientContent.Recipe.class);
     private final Map<String, ClientContent.Catalog> indexed = new LinkedHashMap<>();
+    private final Map<Identifier, ServerItem> models = new LinkedHashMap<>();
 
     @Override public Identifier getPluginUid() { return ClientContent.id("content_jei"); }
+
+    @Override
+    public void registerGuiHandlers(IGuiHandlerRegistration registration) {
+        registration.addGenericGuiContainerHandler(AbstractContainerScreen.class,
+                new IGuiContainerHandler<AbstractContainerScreen<?>>() {
+            @Override
+            public Optional<? extends IClickableIngredient<?>> getClickableIngredientUnderMouse(
+                    IClickableIngredientFactory factory, AbstractContainerScreen<?> screen, double x, double y) {
+                if (models.isEmpty()) return Optional.empty();
+                Slot slot = HoveredSlot.get(screen);
+                if (slot == null || !slot.hasItem()) return Optional.empty();
+                ItemStack stack = slot.getItem();
+                ServerItem match = models.get(stack.get(DataComponents.ITEM_MODEL));
+                if (match == null || match.stack().getItem() != stack.getItem()) return Optional.empty();
+                return factory.createBuilder(ITEMS, match).buildWithArea(
+                        screen.getLeftPos() + slot.x, screen.getTopPos() + slot.y, 16, 16);
+            }
+        });
+    }
 
     @Override
     public void registerIngredients(IModIngredientRegistration registration) {
@@ -60,6 +87,7 @@ public final class ContentJeiPlugin implements IModPlugin {
     public void onRuntimeUnavailable() {
         ClientContent.jeiActive = false;
         indexed.clear();
+        models.clear();
         ClientContent.catalogsChanged = ignored -> {};
     }
 
@@ -69,12 +97,16 @@ public final class ContentJeiPlugin implements IModPlugin {
         indexed.values().removeIf(old -> {
             if (catalogs.contains(old)) return false;
             ingredients.removeIngredientsAtRuntime(ITEMS, old.items().stream().map(ServerItem::new).toList());
+            old.items().forEach(item -> models.remove(item.get(DataComponents.ITEM_MODEL)));
             recipes.hideRecipes(RECIPES, old.recipes());
             return true;
         });
         for (var catalog : catalogs) {
-            if (indexed.putIfAbsent(catalog.namespace(), catalog) != null) continue;
-            ingredients.addIngredientsAtRuntime(ITEMS, catalog.items().stream().map(ServerItem::new).toList());
+            if (indexed.containsKey(catalog.namespace())) continue;
+            var items = catalog.items().stream().map(ServerItem::new).toList();
+            ingredients.addIngredientsAtRuntime(ITEMS, items);
+            indexed.put(catalog.namespace(), catalog);
+            items.forEach(item -> models.put(item.stack().get(DataComponents.ITEM_MODEL), item));
             recipes.addRecipes(RECIPES, catalog.recipes());
             recipes.unhideRecipes(RECIPES, catalog.recipes());
         }
@@ -99,7 +131,12 @@ public final class ContentJeiPlugin implements IModPlugin {
     private static final class ItemRenderer implements IIngredientRenderer {
         @Override public void render(GuiGraphicsExtractor graphics, Object item) { graphics.item(((ServerItem) item).stack(), 0, 0); }
         @SuppressWarnings("removal")
-        public List<Component> getTooltip(Object item, TooltipFlag flag) { return List.of(((ServerItem) item).stack().getHoverName()); }
+        public List<Component> getTooltip(Object item, TooltipFlag flag) {
+            var stack = ((ServerItem) item).stack();
+            var id = stack.get(DataComponents.ITEM_MODEL);
+            return id == null ? List.of(stack.getHoverName())
+                    : List.of(stack.getHoverName(), Component.literal(id.toString()).withColor(0x888888));
+        }
         public List<Component> getTooltip(Object item, net.minecraft.world.item.Item.TooltipContext context,
                 net.minecraft.world.entity.player.Player player, TooltipFlag flag) { return getTooltip(item, flag); }
     }
