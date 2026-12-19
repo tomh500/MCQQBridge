@@ -484,6 +484,10 @@ final class RocketPlatform implements Listener {
         return Math.min(tick / (double) ACCELERATION, 1.0) + 0.08;
     }
 
+    static double exhaustY(double y, double verticalMotion) {
+        return y - 2.0 - verticalMotion;
+    }
+
     static int ascentPercent(double startY, double y) {
         if (y >= ORBIT_Y) return 100;
         if (y <= startY) return 0;
@@ -616,6 +620,11 @@ final class RocketPlatform implements Listener {
             }
             if (inOrbit) return;
             if (ticks <= IGNITION) {
+                int interval = Math.max(1, (IGNITION - ticks) / 100);
+                if (java.util.concurrent.ThreadLocalRandom.current().nextInt(interval) == 0) {
+                    pad.getWorld().spawnParticle(org.bukkit.Particle.FLAME, pad.getX(),
+                            pad.getY() + 0.1, pad.getZ(), 4, 0.45, 0.04, 0.45, 0.01);
+                }
                 if (ticks % 20 == 1) {
                     int seconds = (IGNITION - ticks + 20) / 20;
                     pilot.sendTitle(Integer.toString(seconds), "一级火箭 · 点火", 0, 18, 2);
@@ -657,8 +666,12 @@ final class RocketPlatform implements Listener {
             if (ascent % 5 == 1) status("升空 " + ascentPercent(pad.getY(), position.getY())
                     + "% · 高度 " + position.getBlockY() + " m · 距入轨约 "
                     + ascentSeconds(ascent, position.getY()) + " 秒");
+            if (ticks % 2 == 0) {
+                pad.getWorld().spawnParticle(org.bukkit.Particle.FLAME, position.getX(),
+                        exhaustY(position.getY(), seat.getVelocity().getY()), position.getZ(),
+                        9, 0.3, 0.05, 0.3, 0.02);
+            }
             seat.setVelocity(new org.bukkit.util.Vector(0, ascentSpeed(ascent), 0));
-            if (ticks % 2 == 0) pad.getWorld().spawnParticle(org.bukkit.Particle.FLAME, position, 8, 0.2, 0.3, 0.2, 0.02);
         }
 
         private void starMap(String detail) {

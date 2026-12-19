@@ -17,17 +17,41 @@ public final class RocketPlatformTest {
         var icons = new java.util.HashSet<Integer>();
         var rows = new java.util.HashMap<Integer, Integer>();
         var painter = new GalCanvas.Painter() {
+            boolean overview = true;
             public void fill(int x, int y, int width, int height, int argb) {}
             public void label(int button, int x, int y) {
                 if (button >= 0 && x < 100) rows.put(button, y + 4);
             }
             public void icon(int button, int x, int y, int size) {
-                check(x >= 100 && y >= 22 && x + size <= 800 && y + size <= 450);
+                if (overview || button == RocketPlatform.Target.MOON.ordinal()
+                        || button == RocketPlatform.Target.SPACE_STATION.ordinal()
+                        || button >= RocketPlatform.Target.IO.ordinal()) {
+                    check(x >= 100 && y >= 22 && x + size <= 800 && y + size <= 450);
+                }
                 icons.add(button);
             }
         };
         view.render(800, 450, 0, 0, painter);
-        check(icons.size() == 16 && rows.size() == 16);
+        check(icons.size() == 10 && rows.size() == 16);
+        check(!icons.contains(RocketPlatform.Target.MOON.ordinal()));
+        check(!icons.contains(RocketPlatform.Target.IO.ordinal()));
+        painter.overview = false;
+        for (var planet : java.util.List.of(RocketPlatform.Target.EARTH, RocketPlatform.Target.JUPITER)) {
+            var focus = new GalCanvas.View(menu.canvas);
+            focus.render(800, 450, 0, 0, painter);
+            for (int click = 0; click < 2; click++) {
+                int y = rows.get(planet.ordinal());
+                focus.press(50, y);
+                check(focus.release(50, y) == -1);
+            }
+            icons.clear();
+            focus.render(800, 450, 0, 0, painter);
+            for (var moon : java.util.List.of(RocketPlatform.Target.MOON, RocketPlatform.Target.SPACE_STATION))
+                check(icons.contains(moon.ordinal()) == (planet == RocketPlatform.Target.EARTH));
+            for (var moon : java.util.List.of(RocketPlatform.Target.IO, RocketPlatform.Target.EUROPA,
+                    RocketPlatform.Target.GANYMEDE, RocketPlatform.Target.CALLISTO))
+                check(icons.contains(moon.ordinal()) == (planet == RocketPlatform.Target.JUPITER));
+        }
         for (int i = 0; i < 16; i++) {
             view.press(50, rows.get(i));
             check(view.release(50, rows.get(i)) == -1);
@@ -45,6 +69,8 @@ public final class RocketPlatformTest {
             check(RocketPlatform.Target.ICONS.get(i) == targets.get(i).icon);
         }
         check(RocketPlatform.PAD_HEIGHT == .1875);
+        check(RocketPlatform.exhaustY(180, 0) == 178);
+        check(RocketPlatform.exhaustY(502.5, 2.5) == 498);
         check(RocketPlatform.ascentPercent(64, 50) == 0);
         check(RocketPlatform.ascentPercent(64, 632) == 50);
         check(RocketPlatform.ascentPercent(64, 1199.99) == 99);
