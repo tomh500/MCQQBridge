@@ -157,7 +157,15 @@ Forge 构建见[契约](../../CONTRACT.md)。[NeoForge 构建](../neoforge/READM
 
 ## 协议字段
 
-单帧正文最多 8192 字节。大目录使用 `mastergal:content_catalog_gzip_v1`，压缩前最多 65536 字节，压缩后仍需放入单帧。旧客户端仅接收调用方提供的小目录。没有小目录时保留服务器入口。
+单帧正文最多 8192 字节。压缩前不超过 65536 字节且压缩后可装入一帧的目录可使用 gzip。更大的完整目录通过 `mastergal:catalog_offer_v1` 声明原始大小，客户端按顺序拉取。单份目录不超过 1 MiB 自动接收，超过时须先获本次许可。旧客户端可使用调用方提供的小目录。物品和配方条数仍受目录格式约束。
+
+### 批量显示扩展
+
+启用上述两个 client-sdk 开关后，插件在启动时调用 `GalPrograms.registerBatch(owner, declarations, allowed)`。用 LinkedHashMap 按顺序填写本地显示 ID 和 class 文件字节。返回的 GalProgram 按同一顺序供 update 使用。每个插件一批，每次连接最多四批，每批 1 到 32 个类，每类最多 8192 字节。
+
+现代客户端先检查整批声明，再显示一次授权页。可在原版书本中逐个检查反汇编。拒绝和仅本次允许均在断线时失效。记住信任绑定服务器地址、插件、显示 ID、顺序及每个文件的完整内容。变更后需重新确认。目录的免询问额度不适用于显示授权。
+
+只接受空默认构造和返回固定显示规则字符串的 `public static String display()`。客户端解析常量并由本地 HUD 绘制，不定义 JVM 类，也不调用传入的方法。
 
 ## `mastergal:content_catalog_v1`
 
