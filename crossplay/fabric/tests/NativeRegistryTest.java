@@ -88,6 +88,13 @@ public final class NativeRegistryTest {
         if (BuiltInRegistries.BLOCK.containsKey(block) || !renders.isEmpty())
             throw new AssertionError("Mismatched manifest was installed");
         Files.writeString(path, "BLOCK\tprobe:block\tminecraft:stone\nITEM\tprobe:item\tminecraft:stick\n"
+                + "ENTITY\tprobe:z_last\tminecraft:armor_stand\n");
+        FabricNativeRegistry.install(gal, (type, renderer) -> renders.add(type));
+        if (BuiltInRegistries.BLOCK.containsKey(block) || BuiltInRegistries.ITEM.containsKey(block)
+                || BuiltInRegistries.ITEM.containsKey(item) || !renders.isEmpty()
+                || BuiltInRegistries.ENTITY_TYPE.containsKey(Identifier.parse("probe:z_last")))
+            throw new AssertionError("Unsupported carrier left partial registrations");
+        Files.writeString(path, "BLOCK\tprobe:block\tminecraft:stone\nITEM\tprobe:item\tminecraft:stick\n"
                 + "ENTITY\tprobe:entity\tminecraft:item_display\n");
         FabricNativeRegistry.install(gal, (type, renderer) -> renders.add(type));
         if (renders.size() != 1 || renders.getFirst() != BuiltInRegistries.ENTITY_TYPE.getValue(entity))

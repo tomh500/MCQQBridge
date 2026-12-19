@@ -45,7 +45,11 @@ final class FabricNativeRegistry {
             boolean occupied = switch (entry.kind()) {
                 case BLOCK -> BuiltInRegistries.BLOCK.containsKey(id) || BuiltInRegistries.ITEM.containsKey(id);
                 case ITEM -> BuiltInRegistries.ITEM.containsKey(id);
-                case ENTITY -> BuiltInRegistries.ENTITY_TYPE.containsKey(id);
+                case ENTITY -> {
+                    if (!"minecraft:item_display".equals(entry.carrier()))
+                        throw new IllegalArgumentException("Unsupported native entity carrier: " + entry.carrier());
+                    yield BuiltInRegistries.ENTITY_TYPE.containsKey(id);
+                }
             };
             if (occupied) throw new IllegalArgumentException("Native registry ID already exists: " + id);
         }
