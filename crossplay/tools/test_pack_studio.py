@@ -6,6 +6,30 @@ import pack_studio as studio
 
 
 class PackTest(unittest.TestCase):
+    def test_registry_assets(self):
+        files = {
+            'assets/demo/items/ore.json': b'{"model":{"type":"minecraft:model","model":"demo:block/ore"}}',
+            'assets/demo/blockstates/ore.json': b'{"variants":{"":{"model":"demo:block/ore"}}}',
+            'assets/demo/models/block/ore.json': b'{"parent":"demo:block/base","textures":{"all":"demo:block/ore"}}',
+            'assets/demo/models/block/base.json': b'{"parent":"minecraft:block/cube_all"}',
+            'assets/demo/textures/block/ore.png': b'png',
+            'assets/demo/items/rock.json': b'{"model":{"type":"minecraft:model","model":"minecraft:item/flint"}}',
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp)/'registry.tsv'
+            manifest.write_text('BLOCK\tdemo:ore\tminecraft:stone\nITEM\tdemo:rock\tminecraft:flint\n'
+                                'ENTITY\tdemo:display\tminecraft:item_display\n', encoding='ascii')
+            studio.check_registry_assets(files, manifest)
+            for path in files:
+                with self.subTest(path=path), self.assertRaisesRegex(ValueError, path):
+                    studio.check_registry_assets({k:v for k,v in files.items() if k != path}, manifest)
+            with self.assertRaisesRegex(ValueError, '循环'):
+                studio.check_registry_assets(files | {
+                    'assets/demo/models/block/base.json': b'{"parent":"demo:block/ore"}'}, manifest)
+            with self.assertRaisesRegex(ValueError, '默认状态'):
+                studio.check_registry_assets(files | {
+                    'assets/demo/blockstates/ore.json': b'{"variants":{}}'}, manifest)
+
     def test_composition(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

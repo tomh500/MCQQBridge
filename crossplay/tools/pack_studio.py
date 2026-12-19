@@ -13,10 +13,12 @@ if not INDEX.exists() and legacy_index.exists():
 MASTER = ROOT/'_work/topology-master/build/Release/luo-master.exe'
 MODES = {'all':'全部 Java', 'modern':'现代 Java · 776+', 'classic':'经典 Java · <776'}
 HUB = MOD/'GALHub/build/art/GALHub-java.zip'
+LOCAL = ROOT/'resource-pack-sources/modern-input.json'
+INPUT = json.loads(LOCAL.read_bytes()) if LOCAL.is_file() else {}
 BUILTIN = [
     ('Gal SMP · 菜单', HUB, 'all'),
     ('Duili · 基础素材', PUBLIC/'crossplay-b2249c5a31559b1e6b90ace15ba365935c05795c.zip', 'modern'),
-    ('星系 · 开发中', MOD/'build/local-0215/shenggala-lunar-java.zip', 'modern'),
+    ('星系 · 开发中', MOD/INPUT.get('dimensions', 'build/local-0215/shenggala-lunar-java.zip'), 'modern'),
     ('斗地主 · 牌面', MOD/'GALDoudizhu/build/ddz.zip', 'all'),
     ('饮水生存', MOD/'GALThirst/build/GALThirst-reference-local-resource-pack.zip', 'modern')]
 
@@ -49,6 +51,64 @@ def requests():
         if p.stem in MODES:
             rows.setdefault(str(p), [p.stem, True])
     return rows
+
+
+def check_registry_assets(assets, manifest):
+    """Follow static model references for modern native IDs, including block items."""
+    checked = set()
+    visiting = set()
+
+    def resource(identifier, folder, suffix):
+        if ':' not in identifier or identifier.startswith('minecraft:'):
+            return None
+        namespace, name = identifier.split(':', 1)
+        path = f'assets/{namespace}/{folder}/{name}.{suffix}'
+        if path not in assets:
+            raise ValueError(f'{manifest.name} 缺少资源 {path}')
+        return path
+
+    def model(identifier):
+        path = resource(identifier, 'models', 'json')
+        if not path or path in checked:
+            return
+        if path in visiting:
+            raise ValueError(f'模型继承循环 {path}')
+        visiting.add(path)
+        data = json.loads(assets[path])
+        if 'parent' in data:
+            model(data['parent'])
+        for value in data.get('textures', {}).values():
+            if isinstance(value, str) and not value.startswith('#'):
+                resource(value, 'textures', 'png')
+        visiting.remove(path)
+        checked.add(path)
+
+    def references(node):
+        if isinstance(node, list):
+            for child in node:
+                references(child)
+        elif isinstance(node, dict):
+            for key, child in node.items():
+                if key == 'model' and isinstance(child, str):
+                    model(child)
+                else:
+                    references(child)
+
+    for line in manifest.read_text(encoding='ascii').splitlines():
+        kind, identifier, carrier = line.split('\t')
+        if kind == 'ENTITY':
+            continue
+        if kind not in ('BLOCK', 'ITEM') or ':' not in identifier or identifier.startswith('minecraft:'):
+            raise ValueError(f'注册表条目无效 {line}')
+        item = json.loads(assets[resource(identifier, 'items', 'json')])
+        if not isinstance(item.get('model'), dict):
+            raise ValueError(f'物品缺少模型 {identifier}')
+        references(item)
+        if kind == 'BLOCK':
+            state = json.loads(assets[resource(identifier, 'blockstates', 'json')])
+            if not state.get('variants', {}).get('') and not state.get('multipart'):
+                raise ValueError(f'方块缺少默认状态 {identifier}')
+            references(state)
 
 
 def compose(mode, rows):
@@ -86,6 +146,9 @@ def compose(mode, rows):
                 count += k.startswith('assets/')
             if not count:
                 raise ValueError(f'{path.name} 缺少 assets 资源')
+    if mode == 'modern':
+        for manifest in INPUT.get('registries', []):
+            check_registry_assets(assets, ROOT/manifest)
     meta = json.loads(assets['pack.mcmeta'])
     meta['pack']['description'] = 'Gal SMP · 圣旮旯群组服'
     assets['pack.mcmeta'] = json.dumps(meta).encode()

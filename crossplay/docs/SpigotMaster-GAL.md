@@ -187,6 +187,8 @@ SpigotMaster 和 BungeeMaster 各自的 `config.yml` 支持 `master.enabled` 和
 
 在 Gal SMP 开发区双击「资源包管理.bat」，也可运行 `python -X utf8 crossplay/tools/pack_studio.py`。需要 Python 3.10+ 和 Tk、LuoMaster 的 Release 构建，以及菜单、斗地主、饮水、星系与基础素材包。工作台按开发区目录结构查找这些文件，私有素材由部署者提供。
 
+可在开发区的 `resource-pack-sources/modern-input.json` 中用 `dimensions` 指定相对 `spigotmod` 的星系 Java 包路径，用 `registries` 数组指定相对开发区根目录的各后端 `registry.tsv` 文件。预览和生成现代包时，对这些清单逐项检查物品定义、方块默认状态、静态模型继承和自定义贴图路径。实体渲染和运行时交互需另行实测。旧配置未指定清单时跳过检查。
+
 1. 选择全部、经典或现代 Java，添加 ZIP。资源放入 assets/，授权说明可放入 licenses/。系统统一生成包元数据，忽略扩展自己的 pack.mcmeta 和 pack.png。
 2. 点击「检查并预览」。相同路径会显示冲突双方。选中扩展可调整投放范围、停用或移除。插件自动登记的包可停用，原文件保留。
 3. 点击「生成开发服清单」保存列表。代理启动时读取清单，更新后重启开发代理并重新连接。命令行可用 --preview 或 --build。
