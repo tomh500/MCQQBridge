@@ -13,6 +13,24 @@ public final class OxygenTest {
         for (int tank : new int[]{60, 120, 180}) {
             if (LunarLifeSupport.next(1, false, tank) != tank) throw new AssertionError();
         }
+        for (var tank : EarthOxygen.Tank.values()) {
+            int units = (tank.ordinal() + 1) * 900;
+            if (tank.capacity != units * 9 || EarthOxygen.Tank.find(tank.full) != tank
+                    || EarthOxygen.Tank.find(tank.empty) != tank) throw new AssertionError(tank);
+            int ticks = 0;
+            for (int i = 0; i < units / 20; i++) {
+                int intake = EarthOxygen.intake(ticks, tank.capacity);
+                if (intake != 20) throw new AssertionError(tank);
+                ticks += intake * EarthOxygen.BREATH_TICKS;
+            }
+            if (EarthOxygen.intake(ticks, tank.capacity) != 0
+                    || EarthOxygen.intake(ticks - 20, tank.capacity) != 3) throw new AssertionError(tank);
+            for (int seconds = 0; seconds < 405 * (tank.ordinal() + 1); seconds++) {
+                if (ticks <= 0 || LunarLifeSupport.next(180, false, 1) != 180) throw new AssertionError(tank);
+                ticks -= 20;
+            }
+            if (ticks != 0) throw new AssertionError(tank);
+        }
         System.out.println("PASS oxygen drain, emergency threshold, pad and three tanks");
     }
 }
