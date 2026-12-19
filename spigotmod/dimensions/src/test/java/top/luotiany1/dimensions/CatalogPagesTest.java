@@ -1,0 +1,23 @@
+package top.luotiany1.dimensions;
+
+import java.util.List;
+import java.util.stream.IntStream;
+import java.nio.charset.StandardCharsets;
+import com.google.gson.JsonParser;
+
+public final class CatalogPagesTest {
+    public static void main(String[] args) {
+        for (int size : new int[]{0, 1, 96, 97, 128, 437, 1536}) {
+            var pages = LunarMaterials.pages("test", IntStream.range(0, size).boxed().toList(), List.of(1));
+            int next = 0;
+            for (int i = 0; i < pages.size(); i++) {
+                var json = JsonParser.parseString(new String(pages.get(i), StandardCharsets.UTF_8)).getAsJsonObject();
+                assert json.get("page").getAsInt() == i;
+                assert json.get("pages").getAsInt() == pages.size();
+                assert json.getAsJsonArray("recipes").size() == (i == 0 ? 1 : 0);
+                for (var entry : json.getAsJsonArray("items")) assert entry.getAsInt() == next++;
+            }
+            assert next == size;
+        }
+    }
+}

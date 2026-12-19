@@ -8,6 +8,15 @@ import org.bukkit.block.data.type.TrapDoor;
 public final class RocketPlatformTest {
     public static void main(String[] args) {
         check(RocketPlatform.PAD_HEIGHT == .1875);
+        check(RocketPlatform.restoredFuel(true, 0, 1000) == 1000);
+        check(RocketPlatform.restoredFuel(false, -1, 1000) == 0);
+        check(RocketPlatform.restoredFuel(false, 2000, 1000) == 1000);
+        int remaining = RocketPlatform.restoredFuel(false, 507, 1000);
+        for (int tick = -400; tick <= 1100; tick++) {
+            if (RocketPlatform.burnTick(tick)) remaining--;
+            if (tick <= 2) check(remaining == 507);
+        }
+        check(RocketPlatform.restoredFuel(false, remaining, 1000) == 141);
         check(RocketPlatform.padCarrier(Material.POLISHED_DEEPSLATE));
         check(RocketPlatform.padCarrier(Material.IRON_TRAPDOOR));
         check(!RocketPlatform.padCarrier(Material.OAK_TRAPDOOR));

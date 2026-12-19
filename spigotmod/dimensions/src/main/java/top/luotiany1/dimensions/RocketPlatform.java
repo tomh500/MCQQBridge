@@ -51,6 +51,7 @@ final class RocketPlatform implements Listener {
         fuelKey = new NamespacedKey(plugin, "rocket_fuel");
         fuelMb = new NamespacedKey(plugin, "rocket_fuel_mb");
         modelKey = new NamespacedKey(plugin, "rocket_item_id");
+        blocks.padOccupiedBy(center -> rocketAt(center) != null);
         cargo = new EarthCargo(plugin, this);
         Bukkit.getPluginManager().registerEvents(cargo, plugin);
         Bukkit.getScheduler().runTask(plugin, () -> {
@@ -105,10 +106,18 @@ final class RocketPlatform implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onPlatformUse(PlayerInteractEvent event) {
         if (event.getAction() != Action.RIGHT_CLICK_BLOCK || event.getHand() != EquipmentSlot.HAND
-                || event.getBlockFace() != BlockFace.UP || !canUse(event.getPlayer())) return;
-        Block center = event.getClickedBlock();
-        if (!PAD_ID.equals(blocks.idAt(center))) return;
+                || !canUse(event.getPlayer())) return;
+        Block clicked = event.getClickedBlock();
+        if (!PAD_ID.equals(blocks.idAt(clicked))) return;
         Player player = event.getPlayer();
+        Block center = blocks.padCenter(clicked);
+        if (center == null) {
+            if (rocketPart(event.getItem()) == Part.ROCKET) {
+                event.setCancelled(true);
+                player.sendMessage("请用九块航行平台组件铺成同一高度的 3×3 平台。");
+            }
+            return;
+        }
         var rocket = rocketAt(center);
         if (rocket != null) {
             event.setCancelled(true);
@@ -118,10 +127,6 @@ final class RocketPlatform implements Listener {
         Part tier = rocketPart(event.getItem());
         if (tier == null || capacity(tier) == 0) return;
         event.setCancelled(true);
-        if (!complete(center)) {
-            player.sendMessage("请用九块航行平台组件铺成同一高度的 3×3 平台，并右击正中央。");
-            return;
-        }
         if (!center.getRelative(BlockFace.UP).getType().isAir()
                 || !center.getRelative(0, 2, 0).getType().isAir()
                 || !center.getRelative(0, 3, 0).getType().isAir()) {
@@ -142,11 +147,34 @@ final class RocketPlatform implements Listener {
         return plugin.earthItem(id, 1);
     }
 
+    static int restoredFuel(boolean prefilled, int stored, int maximum) {
+        return prefilled ? maximum : Math.clamp(stored, 0, maximum);
+    }
+
+    private ItemStack recoveredItem(Interaction rocket, Part part) {
+        var item = model(rocket, part);
+        int remaining = fuel(rocket, part);
+        if (remaining > 0) {
+            var meta = item.getItemMeta();
+            meta.getPersistentDataContainer().set(fuelMb, PersistentDataType.INTEGER, remaining);
+            var lore = new java.util.ArrayList<String>();
+            if (meta.hasLore()) lore.addAll(meta.getLore());
+            lore.add("燃料 " + remaining + " / " + capacity(part) * 1000 + " mB");
+            meta.setLore(lore);
+            item.setItemMeta(meta);
+        }
+        return item;
+    }
+
     private void deploy(Player player, Block center, Part tier) {
         int slot = player.getInventory().getHeldItemSlot();
-        String itemId = plugin.earthId(player.getInventory().getItem(slot));
+        ItemStack held = player.getInventory().getItem(slot);
+        if (held == null || rocketPart(held) != tier) return;
+        ItemStack snapshot = held.clone();
+        String itemId = plugin.earthId(held);
         if (itemId == null) return;
         boolean prefilled = itemId.equals("legacy_rocket_tier1_prefueled");
+        int stored = held.getItemMeta().getPersistentDataContainer().getOrDefault(fuelMb, PersistentDataType.INTEGER, 0);
         Location location = rocketLocation(center);
         var world = center.getWorld();
         var rocket = world.spawn(location, Interaction.class, entity -> {
@@ -158,7 +186,7 @@ final class RocketPlatform implements Listener {
             data.set(tierKey, PersistentDataType.STRING, tier.id());
             data.set(ownerKey, PersistentDataType.STRING, player.getUniqueId().toString());
             data.set(modelKey, PersistentDataType.STRING, prefilled ? "legacy_rocket_tier1" : itemId);
-            setFuel(entity, prefilled ? 1000 : 0);
+            setFuel(entity, restoredFuel(prefilled, stored, capacity(tier) * 1000));
         });
         if (!rocket.isValid()) return;
         ItemDisplay display = null;
@@ -180,11 +208,11 @@ final class RocketPlatform implements Listener {
             remove(rocket, display);
             throw error;
         }
-        if (!itemId.equals(plugin.earthId(player.getInventory().getItem(slot)))) {
+        if (!snapshot.equals(player.getInventory().getItem(slot))) {
             remove(rocket, display);
             return;
         }
-        take(player, slot);
+        if (player.getGameMode() != GameMode.CREATIVE) take(player, slot);
         player.sendMessage("已部署" + tier.name + "。右击火箭或平台中心整备。");
     }
 
@@ -278,15 +306,12 @@ final class RocketPlatform implements Listener {
             player.sendMessage("请先清空货舱。");
             return;
         }
-        int stored = fuel(rocket, part);
+        var item = recoveredItem(rocket, part);
         for (var passenger : rocket.getPassengers()) {
             if (passenger instanceof ItemDisplay) passenger.remove();
         }
-        var item = model(rocket, part);
         rocket.remove();
         plugin.giveItem(player, item);
-        if (stored >= 1000) plugin.giveItem(player, materials.item(Part.FUEL.id(), stored / 1000));
-        if (stored % 1000 != 0) cargo.credit(player, stored % 1000);
     }
 
     private int fuel(Interaction rocket, Part part) {
@@ -349,14 +374,7 @@ final class RocketPlatform implements Listener {
     }
 
     private boolean complete(Block center) {
-        for (int x = -1; x <= 1; x++) {
-            for (int z = -1; z <= 1; z++) {
-                Block tile = center.getRelative(x, 0, z);
-                if (!tile.getWorld().isChunkLoaded(tile.getX() >> 4, tile.getZ() >> 4)
-                        || !PAD_ID.equals(blocks.idAt(tile))) return false;
-            }
-        }
-        return true;
+        return center.equals(blocks.padCenter(center));
     }
 
     private Interaction rocketAt(Block center) {
@@ -405,8 +423,8 @@ final class RocketPlatform implements Listener {
             cargo.claim(player);
             return;
         }
-        if (fuel(rocket, Part.ROCKET) < 1000) {
-            player.sendMessage("请先加满 1000 mB 燃料。");
+        if (fuel(rocket, Part.ROCKET) <= 0) {
+            player.sendMessage("请先加注燃料。");
             return;
         }
         var flight = new Flight(player, rocket);
@@ -425,6 +443,10 @@ final class RocketPlatform implements Listener {
 
     void close() {
         for (Flight flight : List.copyOf(flights.values())) flight.finish(false);
+    }
+
+    static boolean burnTick(int ascentTicks) {
+        return ascentTicks > 0 && ascentTicks % 3 == 0;
     }
 
     // Keep the persistent pad entity as the sole owner of the rocket until landing succeeds.
@@ -467,11 +489,10 @@ final class RocketPlatform implements Listener {
                 if (ticks == 400) {
                     var center = platformBlock(pad);
                     if (!complete(center) || pad.getWorld().getHighestBlockYAt(center.getX(), center.getZ()) > center.getY()
-                            || fuel(rocket, Part.ROCKET) < 1000) {
+                            || fuel(rocket, Part.ROCKET) <= 0) {
                         finish(false);
                         return;
                     }
-                    setFuel(rocket, 0);
                     if (display != null) {
                         rocket.removePassenger(display);
                         if (!seat.addPassenger(display)) rocket.addPassenger(display);
@@ -491,6 +512,15 @@ final class RocketPlatform implements Listener {
                 } else if (orbit >= 600) finish(false);
                 return;
             }
+            if (burnTick(ticks - 400)) {
+                int left = fuel(rocket, Part.ROCKET) - 1;
+                setFuel(rocket, Math.max(0, left));
+                if (left <= 0) {
+                    pilot.sendMessage("燃料耗尽，已中止飞行。");
+                    finish(false);
+                    return;
+                }
+            }
             double speed = Math.min((ticks - 400) / 150.0, 1.0);
             seat.setVelocity(new org.bukkit.util.Vector(0, speed + 0.08, 0));
             if (ticks % 2 == 0) pad.getWorld().spawnParticle(org.bukkit.Particle.FLAME, position, 8, 0.2, 0.3, 0.2, 0.02);
@@ -503,7 +533,7 @@ final class RocketPlatform implements Listener {
             seat.eject();
             seat.remove();
             if (land && plugin.landOnMoon(pilot, pad)) {
-                var result = model(rocket, Part.ROCKET);
+                var result = recoveredItem(rocket, Part.ROCKET);
                 cargo.deliver(pilot, rocket);
                 RocketPlatform.remove(rocket, display);
                 plugin.giveItem(pilot, result);

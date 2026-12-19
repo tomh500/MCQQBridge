@@ -172,9 +172,11 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
                     getLogger().warning("Cannot export catalog: " + ex.getMessage());
                 }
             }
-            master.sdk().content().onReadyCatalog(catalog, materials.catalog(true, templates),
+            var pages = materials.catalogPages(priority);
+            master.sdk().content().onReadyPages(pages, catalog, materials.catalog(true, templates),
                     player -> isEnabled() && player.isOnline() && DimensionPlugin.canPlay(player));
-            getLogger().info("Lunar client catalog: " + materials.recipeCount() + " recipes, " + catalog.length + " bytes");
+            getLogger().info("Lunar client catalog: " + priority.size() + " entries, " + pages.size()
+                    + " pages, " + materials.recipeCount() + " recipes, legacy bytes=" + catalog.length);
         }
         master.programs().register(this, LunarLifeSupport.TELEMETRY, player -> DimensionPlugin.canPlay(player));
         lifeSupport = new LunarLifeSupport(this, master, materials);

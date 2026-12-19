@@ -458,9 +458,8 @@ final class LunarMaterials implements Listener {
         player.discoverRecipes(inputs.keySet());
     }
 
-    byte[] catalog(boolean compact, Map<String, ItemStack> templates) {
-        var items = templates.values().stream().limit(compact ? 8 : 128).map(this::describe).toList();
-        var recipes = inputs.keySet().stream().filter(key -> !compact || key.equals(lampRecipeKey)).map(key -> {
+    private List<?> catalogRecipes(boolean compact) {
+        return inputs.keySet().stream().filter(key -> !compact || key.equals(lampRecipeKey)).map(key -> {
             var registered = (ShapelessRecipe) java.util.Objects.requireNonNull(Bukkit.getRecipe(key));
             var choices = registered.getChoiceList().stream().map(choice -> {
                 if (choice instanceof RecipeChoice.ExactChoice exact) {
@@ -471,6 +470,30 @@ final class LunarMaterials implements Listener {
             return Map.of("id", key.toString(), "label", "工作台 · 无序",
                     "inputs", choices, "output", describe(registered.getResult()));
         }).toList();
+    }
+
+    List<byte[]> catalogPages(Map<String, ItemStack> templates) {
+        return pages(itemKey.getNamespace(), templates.values().stream().map(this::describe).toList(), catalogRecipes(false));
+    }
+
+    static List<byte[]> pages(String namespace, List<?> items, List<?> recipes) {
+        var gson = new com.google.gson.Gson();
+        int size = 96;
+        int count = Math.max(1, Math.ceilDiv(items.size(), size));
+        if (count > 16) throw new IllegalArgumentException("Catalog exceeds 16 pages");
+        var pages = new java.util.ArrayList<byte[]>(count);
+        for (int i = 0; i < count; i++) {
+            var slice = items.subList(i * size, Math.min((i + 1) * size, items.size()));
+            var json = gson.toJson(Map.of("version", 1, "namespace", namespace, "page", i, "pages", count,
+                    "items", slice, "recipes", i == 0 ? recipes : List.of()));
+            pages.add(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        return pages;
+    }
+
+    byte[] catalog(boolean compact, Map<String, ItemStack> templates) {
+        var items = templates.values().stream().limit(compact ? 8 : 128).map(this::describe).toList();
+        var recipes = catalogRecipes(compact);
         var gson = new com.google.gson.Gson();
         for (int count = items.size(); ; count = Math.max(0, count - 8)) {
             byte[] json = gson.toJson(Map.of("version", 1, "namespace", itemKey.getNamespace(),
@@ -506,7 +529,7 @@ final class LunarMaterials implements Listener {
             if (tags.has(key, PersistentDataType.INTEGER)) pdc.put(key.toString(), tags.get(key, PersistentDataType.INTEGER));
         }
         return Map.of("item", carrier, "id", meta.getItemModel().toString(), "count", stack.getAmount(),
-                "name", meta.getDisplayName(), "pdc", pdc);
+                "name", meta.getDisplayName(), "pdc", pdc, "max_stack", stack.getMaxStackSize());
     }
 
     private int itemId(ItemStack item) {
