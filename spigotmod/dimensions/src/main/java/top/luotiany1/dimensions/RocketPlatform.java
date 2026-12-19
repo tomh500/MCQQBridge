@@ -203,8 +203,7 @@ final class RocketPlatform implements Listener {
         if (!rocket.isValid()) return;
         ItemDisplay display = null;
         try {
-            display = world.spawn(location, ItemDisplay.class, entity -> {
-                entity.setPersistent(true);
+            display = plugin.spawnDisplay("rocket_display", location, entity -> {
                 entity.setInvulnerable(true);
                 entity.setBillboard(Display.Billboard.VERTICAL);
                 ItemStack model = model(rocket, tier);

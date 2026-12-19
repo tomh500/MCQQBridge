@@ -123,14 +123,20 @@ final class EarthEvents implements Listener {
             entity.getPersistentDataContainer().set(owner, STRING, player.getUniqueId().toString());
         });
         if (!pole.isValid()) return;
-        ItemDisplay display = base.getWorld().spawn(at, ItemDisplay.class, entity -> {
-            entity.setItemStack(banner(id));
-            entity.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
-            var transform = entity.getTransformation();
-            transform.getScale().set(2);
-            transform.getTranslation().y = -.6f;
-            entity.setTransformation(transform);
-        });
+        ItemDisplay display;
+        try {
+            display = plugin.spawnDisplay("flag_display", at, entity -> {
+                entity.setItemStack(banner(id));
+                entity.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
+                var transform = entity.getTransformation();
+                transform.getScale().set(2);
+                transform.getTranslation().y = -.6f;
+                entity.setTransformation(transform);
+            });
+        } catch (RuntimeException failure) {
+            pole.remove();
+            throw failure;
+        }
         if (!display.isValid() || !pole.addPassenger(display)) {
             display.remove();
             pole.remove();

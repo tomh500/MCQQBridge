@@ -56,6 +56,19 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
     private static final String ADMIN = SpaceAccess.ADMIN;
     private final Map<UUID, Location> pendingLaunches = new HashMap<>();
 
+    org.bukkit.entity.ItemDisplay spawnDisplay(String id, Location at,
+            java.util.function.Consumer<org.bukkit.entity.ItemDisplay> init) {
+        var display = (org.bukkit.entity.ItemDisplay) master.entities().spawn(
+                new NamespacedKey(this, id).toString(), at);
+        try {
+            init.accept(display);
+            return display;
+        } catch (RuntimeException | Error failure) {
+            display.remove();
+            throw failure;
+        }
+    }
+
     private static SpaceAccess access(CommandSender sender) {
         return SpaceAccess.fromPermissions(sender.hasPermission(SpaceAccess.DENY_PLAY),
                 sender.hasPermission(SpaceAccess.DENY_DEBUG), sender.hasPermission(ADMIN));
@@ -139,11 +152,19 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
             blockIds.add(entry.id());
             entry.existingFeatures().forEach(feature -> blockIds.add(feature.key().getKey()));
         }
-        var manifest = new GalRegistry(catalogIds.stream().map(id -> {
+        var entries = new java.util.ArrayList<GalRegistry.Entry>();
+        for (String id : catalogIds) {
             var key = new NamespacedKey(this, id).toString();
             var kind = blockIds.contains(id) ? GalRegistry.Kind.BLOCK : GalRegistry.Kind.ITEM;
-            return new GalRegistry.Entry(kind, key, templates.get(key).getType().getKey().toString());
-        }).toList());
+            entries.add(new GalRegistry.Entry(kind, key, templates.get(key).getType().getKey().toString()));
+        }
+        for (String id : List.of("rocket_display", "flag_display")) {
+            var key = new NamespacedKey(this, id).toString();
+            var type = org.bukkit.entity.EntityType.ITEM_DISPLAY;
+            master.entities().register(this, key, type, entity -> entity.setPersistent(true));
+            entries.add(new GalRegistry.Entry(GalRegistry.Kind.ENTITY, key, type.getKey().toString()));
+        }
+        var manifest = new GalRegistry(entries);
         master.registry().register(this, manifest);
         getLogger().info("Registry entries=" + manifest.entries().size() + " sha256=" + manifest.digest());
         var priority = CreativeOrder.select(catalogKey.getNamespace(), templates);
