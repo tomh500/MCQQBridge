@@ -2,3 +2,5 @@
 master:
   enabled: false
   port: 18776
+registry:
+  serve-union: false

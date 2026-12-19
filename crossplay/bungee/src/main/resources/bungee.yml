@@ -1,5 +1,5 @@
 name: BungeeMaster
 main: top.luotiany1.mcqq.crossplay.BungeeMaster
-version: 0.3.8
+version: 0.3.9
 description: BungeeMaster proxy routing, registry verification and Floodgate forms.
 depends: [floodgate]

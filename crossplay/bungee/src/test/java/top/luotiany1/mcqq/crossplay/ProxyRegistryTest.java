@@ -39,6 +39,23 @@ public final class ProxyRegistryTest {
                     ProxyRegistry.status(scope, snapshot, "test", "survival", 3, false)));
             check(ProxyRegistry.status(scope, snapshot, "test", "lobby", 3, false) == null);
             check(ProxyRegistry.status(scope, null, "test", "survival", 3, false) == null);
+            ProxyRegistry.Transfer transfer = new ProxyRegistry.Transfer();
+            GalPacket header = new GalPacket(GalPacket.Kind.REQUEST, 15, GalRegistrySync.ACTION, EMPTY);
+            check(GalPacket.decode(transfer.reply(snapshot, "lobby", header)).kind == GalPacket.Kind.ERROR);
+            check(GalPacket.decode(transfer.reply(null, "survival", header)).kind == GalPacket.Kind.ERROR);
+            GalPacket metadata = GalPacket.decode(transfer.reply(snapshot, "survival", header));
+            check(metadata.kind == GalPacket.Kind.RESPONSE && metadata.id == header.id);
+            check(digest.equals(new String(metadata.payload, 0, 64, StandardCharsets.US_ASCII)));
+            byte[] page = java.nio.ByteBuffer.allocate(68).put(digest.getBytes(StandardCharsets.US_ASCII)).putInt(0).array();
+            GalPacket query = new GalPacket(GalPacket.Kind.REQUEST, 16, GalRegistrySync.ACTION, page);
+            GalPacket response = GalPacket.decode(transfer.reply(snapshot, "survival", query));
+            check(response.payload.length == java.nio.ByteBuffer.wrap(metadata.payload).getInt(64));
+            check(GalRegistry.parse(response.payload).digest().equals(digest));
+            page[0] ^= 1;
+            check(GalPacket.decode(transfer.reply(snapshot, "survival", query)).kind == GalPacket.Kind.ERROR);
+            for (int i = 0; i < 65; i++)
+                check(GalPacket.decode(transfer.reply(snapshot, "survival", header)).kind == GalPacket.Kind.RESPONSE);
+            check(GalPacket.decode(transfer.reply(snapshot, "survival", header)).kind == GalPacket.Kind.ERROR);
             check(digest.equals(new GalRegistry(Arrays.asList(GalRegistry.parse(block).entries().get(0),
                     GalRegistry.parse(item).entries().get(0))).digest()));
             GalPacket result = GalPacket.decode(ProxyRegistry.reply(probe, digest));

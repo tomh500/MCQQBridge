@@ -42,10 +42,12 @@ public final class BungeeMaster extends Plugin implements Listener {
     private final AtomicBoolean checkingControl = new AtomicBoolean();
     private ControlMaster control;
     private ProxyRegistry registry;
+    private boolean serveRegistry;
+    private final Map<ProxiedPlayer, ProxyRegistry.Transfer> transfers = new ConcurrentHashMap<>();
 
     @Override
     public void onEnable() {
-        control = loadControlMaster();
+        control = loadSettings();
         registerControlStatus(control);
         try {
             registry = ProxyRegistry.load(getDataFolder().toPath(), getProxy().getServers().keySet());
@@ -85,7 +87,7 @@ public final class BungeeMaster extends Plugin implements Listener {
         });
     }
 
-    private ControlMaster loadControlMaster() {
+    private ControlMaster loadSettings() {
         Path config = ProxyRegistry.config(getDataFolder().toPath(), "config.yml");
         try {
             if (Files.notExists(config)) {
@@ -95,10 +97,11 @@ public final class BungeeMaster extends Plugin implements Listener {
                 }
             }
             Configuration settings = ConfigurationProvider.getProvider(YamlConfiguration.class).load(config.toFile());
+            serveRegistry = settings.getBoolean("registry.serve-union", false);
             return settings.getBoolean("master.enabled")
                     ? new ControlMaster(settings.getInt("master.port", 18776)) : null;
         } catch (IOException | RuntimeException failure) {
-            getLogger().warning("C++ Master configuration could not be loaded: " + failure.getClass().getSimpleName());
+            getLogger().warning("BungeeMaster configuration could not be loaded: " + failure.getClass().getSimpleName());
             return null;
         }
     }
@@ -124,6 +127,7 @@ public final class BungeeMaster extends Plugin implements Listener {
         getProxy().unregisterChannel(ProxyRegistry.CHANNEL);
         getProxy().unregisterChannel(PackSessions.CHANNEL);
         galSessions.clear();
+        transfers.clear();
         getProxy().unregisterChannel(ProbeFrame.CLIENT_CHANNEL);
         getProxy().unregisterChannel(ProbeFrame.BACKEND_CHANNEL);
         getProxy().unregisterChannel(BedrockForm.CHANNEL);
@@ -227,6 +231,11 @@ public final class BungeeMaster extends Plugin implements Listener {
                 galSessions.put(player, current);
             }
             if (galSessions.get(player) == current) {
+                if (serveRegistry && frame.kind == GalPacket.Kind.REQUEST && GalRegistrySync.ACTION.equals(frame.action)) {
+                    ProxyRegistry.Transfer transfer = transfers.computeIfAbsent(player, ignored -> new ProxyRegistry.Transfer());
+                    player.sendData(GalPacket.CLIENT_CHANNEL, transfer.reply(registry, current.getInfo().getName(), frame));
+                    return;
+                }
                 current.sendData(GalPacket.BACKEND_CHANNEL, event.getData());
             }
         } else if (GalPacket.BACKEND_CHANNEL.equals(event.getTag()) && event.getSender() instanceof Server
@@ -379,6 +388,7 @@ public final class BungeeMaster extends Plugin implements Listener {
         ProxiedPlayer player = event.getPlayer();
         if(packs!=null)packs.remove(player);
         galSessions.remove(player);
+        transfers.remove(player);
         pending.computeIfPresent(player.getUniqueId(), (uuid, probe) -> probe.player == player ? null : probe);
     }
 

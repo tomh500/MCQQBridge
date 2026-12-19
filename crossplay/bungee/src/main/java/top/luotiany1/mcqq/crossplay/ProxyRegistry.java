@@ -55,6 +55,22 @@ final class ProxyRegistry {
         return summary;
     }
 
+    /** Budget follows the player connection across backend switches and repeated HELLO frames. */
+    static final class Transfer {
+        private int remaining = 4 + GalRegistry.MAX_BYTES / GalPacket.MAX_PAYLOAD;
+
+        synchronized byte[] reply(ProxyRegistry snapshot, String backend, GalPacket request) {
+            byte[] page = null;
+            if (remaining > 0 && snapshot != null && snapshot.backends.containsKey(backend)
+                    && !snapshot.union.entries().isEmpty()) {
+                remaining--;
+                page = snapshot.union.page(request.payload);
+            }
+            return new GalPacket(page == null ? GalPacket.Kind.ERROR : GalPacket.Kind.RESPONSE,
+                    request.id, request.action, page == null ? new byte[0] : page).encode();
+        }
+    }
+
     static String status(GalPacket packet, ProxyRegistry snapshot, String version,
                          String backend, int online, boolean controlEnabled) {
         if (packet.kind != GalPacket.Kind.REQUEST || packet.payload.length != 0) return null;
