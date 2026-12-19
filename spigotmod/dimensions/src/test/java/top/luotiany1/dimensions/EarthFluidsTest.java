@@ -1,6 +1,8 @@
 package top.luotiany1.dimensions;
 
 import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 
 public final class EarthFluidsTest {
     public static void main(String[] args) {
@@ -60,7 +62,28 @@ public final class EarthFluidsTest {
         refinery.energy = 15000;
         refinery.refine(10000);
         check(refinery.oil == 999 && refinery.fuel == 24000 && refinery.energy == 14880);
-        System.out.println("PASS flow levels, fractional extraction, oil fields, generator, refinery capacity and power");
+        check(refinery.drainFuel(0, false) == 0 && refinery.drainFuel(-1, false) == 0);
+        check(refinery.drainFuel(23999, false) == 23999);
+        check(refinery.drainFuel(1000, true) == 0 && refinery.fuel == 1);
+        check(refinery.drainFuel(1000, false) == 1 && refinery.fuel == 0);
+        refinery.oil = 23871;
+        check(refinery.fillOil(1000, true) == 0 && refinery.oil == 23871);
+        check(refinery.fillOil(1000, false) == 129 && refinery.oil == 24000);
+        check(refinery.fillOil(871, false) == 0 && refinery.oil == 24000);
+        refinery.fuel = 1200;
+        check(refinery.drainFuel(175, false) == 175 && refinery.fuel == 1025);
+        check(refinery.drainFuel(1000, true) == 1000 && refinery.fuel == 25);
+
+        var pipes = Map.of(0, List.of(1, 2, 3, 4), 1, List.of(0, 2, 5), 2, List.of(0, 1, 5), 3, List.of(6));
+        var types = Map.of(1, "sealed_liquidpipe_stone", 2, "sealed_liquidpipe_cobblestone", 3, "oxygen_pipe",
+                4, "liquid_processor", 5, "liquid_processor", 6, "liquid_processor");
+        var grid = EarthPower.trace(0, pipes::get, types::get, EarthFluids::pipe, "liquid_processor"::equals);
+        check(grid.wires() == 2 && grid.sources().equals(List.of(4, 5)));
+        check(EarthFluids.pipe(null) == 0 && EarthFluids.pipe("aluminum_wire") == 0);
+        var oversized = EarthPower.trace(0, i -> List.of(i + 1, -1),
+                i -> i < 0 ? "liquid_processor" : "sealed_liquidpipe_stone", EarthFluids::pipe, "liquid_processor"::equals);
+        check(oversized.sources().isEmpty() && oversized.tier() == 0);
+        System.out.println("PASS fluid flow, extraction, fields, power, refinery, partial containers and sealed pipes");
     }
 
     private static void check(boolean valid) {

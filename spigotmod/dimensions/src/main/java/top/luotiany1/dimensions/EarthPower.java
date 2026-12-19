@@ -6,6 +6,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.function.Function;
 import java.util.function.IntConsumer;
+import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.NamespacedKey;
@@ -56,6 +58,11 @@ final class EarthPower implements Listener {
     record Grid<T>(List<T> sources, int tier, int wires) {}
 
     static <T> Grid<T> trace(T origin, Function<T, List<T>> neighbours, Function<T, String> identify) {
+        return trace(origin, neighbours, identify, EarthPower::tier, id -> GENERATOR.equals(id) || capacity(id) > 0);
+    }
+
+    static <T> Grid<T> trace(T origin, Function<T, List<T>> neighbours, Function<T, String> identify,
+                             ToIntFunction<String> conductorTier, Predicate<String> source) {
         var todo = new ArrayDeque<T>();
         var seen = new HashSet<T>();
         var sources = new ArrayList<T>();
@@ -66,18 +73,18 @@ final class EarthPower implements Listener {
             for (T node : neighbours.apply(todo.remove())) {
                 if (!seen.add(node)) continue;
                 String id = identify.apply(node);
-                int conductor = tier(id);
+                int conductor = conductorTier.applyAsInt(id);
                 if (conductor != 0) {
                     if (++wires > MAX_WIRES) return new Grid<>(List.of(), 0, wires);
                     tier = Math.min(tier, conductor);
                     todo.add(node);
-                } else if (GENERATOR.equals(id) || capacity(id) > 0) sources.add(node);
+                } else if (source.test(id)) sources.add(node);
             }
         }
         return new Grid<>(sources, tier, wires);
     }
 
-    private static List<Block> neighbours(Block block) {
+    static List<Block> neighbours(Block block) {
         var world = block.getWorld();
         var result = new ArrayList<Block>(6);
         for (var side : SIDES) {
