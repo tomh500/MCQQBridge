@@ -18,6 +18,7 @@ public final class ProxyRegistryTest {
         Path legacyFile = old.resolve("registry.tsv");
         Path currentFile = current.resolve("registry.tsv");
         Path backendFile = backend.resolve("registry.tsv");
+        Path dotted = current.resolve("backends/survival.2/registry.tsv");
         List<String> servers = Arrays.asList("survival", "lobby");
         try {
             Files.createDirectories(old);
@@ -39,12 +40,29 @@ public final class ProxyRegistryTest {
             check(result.kind == GalPacket.Kind.RESPONSE && result.id == probe.id && result.action.equals(probe.action));
             check(digest.equals(new String(result.payload, StandardCharsets.UTF_8)));
             check(ProxyRegistry.status(probe, null, "test", "survival", 3, false) == null);
+            GalPacket status = new GalPacket(GalPacket.Kind.REQUEST, 12, "mastergal:proxy_status", EMPTY);
+            check(ProxyRegistry.status(status, snapshot, "test", "survival", 3, false)
+                    .equals("version=test\nbackend=survival\nonline=3\nregistry=" + digest));
+            check(ProxyRegistry.status(status, null, "test", "survival", 3, false).endsWith("registry=unavailable"));
             check(ProxyRegistry.status(result, snapshot, "test", "survival", 3, true) == null);
             GalPacket bad = new GalPacket(GalPacket.Kind.REQUEST, 12, "mastergal:proxy_status", new byte[]{1});
             check(ProxyRegistry.status(bad, snapshot, "test", "survival", 3, false) == null);
             check(GalPacket.decode(ProxyRegistry.reply(bad, null)).kind == GalPacket.Kind.ERROR);
             Files.write(backendFile, item);
             check(ProxyRegistry.load(current, servers).summary().startsWith("1 IDs"));
+            Files.createDirectories(dotted.getParent());
+            Files.write(dotted, "BLOCK\tdemo:part\tminecraft:paper\n".getBytes(StandardCharsets.US_ASCII));
+            try {
+                ProxyRegistry.load(current, Arrays.asList("survival", "survival.2"));
+                throw new AssertionError("conflicting kind on dotted backend accepted");
+            } catch (IOException expected) {
+                check(expected.getMessage().contains("demo:part") && expected.getMessage().contains("survival.2"));
+            }
+            Files.write(dotted, block);
+            check(digest.equals(ProxyRegistry.status(probe,
+                    ProxyRegistry.load(current, Arrays.asList("survival.2", "survival")), "test", "survival", 3, false)));
+            check(ProxyRegistry.load(current, Arrays.asList(".", "..", "../survival.2", "survival.2/../survival.2"))
+                    .summary().endsWith("backends {}"));
             Files.write(backendFile, "ITEM\tdemo:part\tminecraft:stick\n".getBytes(StandardCharsets.US_ASCII));
             try {
                 ProxyRegistry.load(current, servers);
@@ -53,7 +71,7 @@ public final class ProxyRegistryTest {
                 check(expected.getMessage().contains("demo:part"));
             }
         } finally {
-            for (Path path : Arrays.asList(legacyFile, currentFile, backendFile, backend,
+            for (Path path : Arrays.asList(legacyFile, currentFile, backendFile, backend, dotted, dotted.getParent(),
                     backend.getParent(), current, old, root)) Files.deleteIfExists(path);
         }
         System.out.println("PASS proxy registry, migration, conflict and RPC checks");

@@ -32,7 +32,7 @@ final class ProxyRegistry {
             all.put(entry.id(), entry);
         }
         for (String backend : names) {
-            if (!backend.matches("[A-Za-z0-9_-]{1,64}")) continue;
+            if (backend.length() > 64 || !backend.matches("[A-Za-z0-9_-]+(?:[.][A-Za-z0-9_-]+)*")) continue;
             Path path = config(folder, "backends/" + backend + "/registry.tsv");
             if (Files.notExists(path)) continue;
             GalRegistry entries = GalRegistry.load(path);

@@ -2,9 +2,9 @@
 
 ## 适用版本
 
-本文对应 **BungeeMaster 0.3.6**，目标平台为 **BungeeCord**。发行 JAR 使用 Java 8 字节码，代理进程须满足其 BungeeCord、Floodgate 和 Geyser 构建各自的 Java 下限。本地测试使用 Java 25、支持 Minecraft Java 26.2 和 26.3 协议的 BungeeCord、**Floodgate 2.2.5-SNAPSHOT（b141-81b65cc）** 和 **Geyser-BungeeCord 2.12.1-b1281**。这是已核对的部署组合，以上构建号不代表最低版本要求。测试后端为 Spigot 1.12.2、26.2。其他代理实现需单独适配。
+本文对应 **BungeeMaster 0.3.7**，目标平台为 **BungeeCord**。发行 JAR 使用 Java 8 字节码，代理进程须满足其 BungeeCord、Floodgate 和 Geyser 构建各自的 Java 下限。本地测试使用 Java 25、支持 Minecraft Java 26.2 和 26.3 协议的 BungeeCord、**Floodgate 2.2.5-SNAPSHOT（b141-81b65cc）** 和 **Geyser-BungeeCord 2.12.1-b1281**。这是已核对的部署组合，以上构建号不代表最低版本要求。测试后端为 Spigot 1.12.2、26.2。其他代理实现需单独适配。
 
-把 `BungeeMaster-0.3.6.jar` 和 Floodgate 的 BungeeCord 版安装到代理的 `plugins/`。插件硬依赖 Floodgate。基岩入口另需 Geyser-BungeeCord，将 Geyser 的 Java 端鉴权模式设为 `floodgate`，后端安装 [SpigotMaster](SpigotMaster-GAL.md)。现有 Geyser 构建的配置项为 `java.auth-type`。MasterGAL 在代理查询基岩身份和发送表单，因此可以保持代理 Floodgate 的 `send-floodgate-data: false`。代理在初次连接和切换后端后向当前后端发送已确认的表单能力，配套的 SpigotMaster 0.4.9 使用该能力路由按钮菜单。
+把 `BungeeMaster-0.3.7.jar` 和 Floodgate 的 BungeeCord 版安装到代理的 `plugins/`。插件硬依赖 Floodgate。基岩入口另需 Geyser-BungeeCord，将 Geyser 的 Java 端鉴权模式设为 `floodgate`，后端安装 [SpigotMaster](SpigotMaster-GAL.md)。现有 Geyser 构建的配置项为 `java.auth-type`。MasterGAL 在代理查询基岩身份和发送表单，因此可以保持代理 Floodgate 的 `send-floodgate-data: false`。代理在初次连接和切换后端后向当前后端发送已确认的表单能力，配套的 SpigotMaster 0.4.9 使用该能力路由按钮菜单。
 
 ## 扩展点与 API 边界
 
@@ -21,6 +21,8 @@ BungeeMaster 负责会话路由。业务事件、请求处理器和结果回调�
 代理上的独立表单使用 `FloodgateApi.getInstance().isFloodgatePlayer(uuid)` 识别玩家，使用 `sendForm(uuid, builder)` 投递。Cumulus 的 `validResultHandler(...)` 接收有效响应，`closedOrInvalidResultHandler(...)` 接收关闭或无效结果。代理直接发出的表单，其回调也由代理插件直接处理。需要 Spigot 校验购买等业务时，由 Spigot 调用 `showBedrockForm(...)`，MasterGAL 会将结果送回对应后端。[Floodgate 表单 API](https://geysermc.org/wiki/geyser/forms/)
 
 ## 代理清单
+
+后端名最长 64 个字符，可用英文字母、数字、下划线和连字符。从 0.3.7 起，也可用点分隔非空片段，例如 `survival.2`。不符合格式的后端会跳过清单聚合。
 
 BungeeMaster 在启动时读取 `plugins/BungeeMaster/registry.tsv` 和 `plugins/BungeeMaster/backends/<后端名>/registry.tsv`，同 ID 的类型和载体必须一致。出现冲突时检查代理日志，修正后重启。代理通过 `mcqq:proxy` 响应[后端诊断命令](SpigotMaster-GAL.md#注册表命令)，消息处理使用内存快照。多服合并摘要可以与单服导出不同。代理不向客户端推送注册文件，也不改写游戏注册表数字 ID。
 
