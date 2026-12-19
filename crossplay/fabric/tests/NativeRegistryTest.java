@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import io.netty.buffer.Unpooled;
 import io.netty.buffer.ByteBufUtil;
 import net.fabricmc.loader.api.FabricLoader;
@@ -96,8 +97,10 @@ public final class NativeRegistryTest {
             throw new AssertionError("Unsupported carrier left partial registrations");
         Files.writeString(path, "BLOCK\tprobe:block\tminecraft:stone\nITEM\tprobe:item\tminecraft:stick\n"
                 + "ENTITY\tprobe:entity\tminecraft:item_display\n");
-        FabricNativeRegistry.install(gal, (type, renderer) -> renders.add(type));
-        if (renders.size() != 1 || renders.getFirst() != BuiltInRegistries.ENTITY_TYPE.getValue(entity))
+        Files.writeString(path, "BLOCK\tprobe:other_block\tminecraft:stone\nITEM\tprobe:other_item\tminecraft:stick\n"
+                + "ENTITY\tprobe:other_entity\tminecraft:item_display\n", java.nio.file.StandardOpenOption.APPEND);
+        var bindings = FabricNativeRegistry.install(gal, (type, renderer) -> renders.add(type));
+        if (renders.size() != 2 || renders.getFirst() != BuiltInRegistries.ENTITY_TYPE.getValue(entity))
             throw new AssertionError("Missing display renderer binding");
         if (!BuiltInRegistries.ITEM.containsKey(item)
                 || !(BuiltInRegistries.ITEM.getValue(block) instanceof BlockItem stack)
@@ -105,13 +108,24 @@ public final class NativeRegistryTest {
                 || stack.getBlock().asItem() != stack)
             throw new AssertionError("Wrong item or block mapping");
         var manifest = GalRegistrySync.preload(path);
-        if (!manifest.digest().equals(FabricNativeRegistry.report(manifest)))
+        if (!manifest.digest().equals(FabricNativeRegistry.report(manifest, bindings)))
             throw new AssertionError("Native registration not reported");
-        var missing = Identifier.parse("probe:missing");
-        var absent = new GalRegistry(java.util.List.of(new GalRegistry.Entry(
-                GalRegistry.Kind.BLOCK, missing.toString(), "minecraft:stone")));
-        if (!GalRegistry.COMPATIBILITY.equals(FabricNativeRegistry.report(absent)))
-            throw new AssertionError("Missing block was reported as native");
+        for (int i = 0; i < bindings.size(); i++) {
+            var entry = manifest.entries().get(i);
+            var missing = new GalRegistry(List.of(new GalRegistry.Entry(
+                    entry.kind(), "probe:missing", entry.carrier())));
+            if (!GalRegistry.COMPATIBILITY.equals(FabricNativeRegistry.report(missing, List.of(bindings.get(i)))))
+                throw new AssertionError("Missing ID reported as native: " + entry.id());
+            for (int j = 0; j < bindings.size(); j++) {
+                if (i == j) continue;
+                var replaced = new ArrayList<>(bindings);
+                replaced.set(i, bindings.get(j));
+                if (!GalRegistry.COMPATIBILITY.equals(FabricNativeRegistry.report(manifest, replaced)))
+                    throw new AssertionError("Replaced object reported as native: " + entry.id());
+            }
+        }
+        if (!GalRegistry.COMPATIBILITY.equals(FabricNativeRegistry.report(manifest, List.of())))
+            throw new AssertionError("Empty bindings reported as native");
         if (BuiltInRegistries.BLOCK.getId(Blocks.STONE) != stone || BuiltInRegistries.ITEM.getId(Items.STICK) != stick
                 || BuiltInRegistries.ENTITY_TYPE.getId(vanilla) != display)
             throw new AssertionError("Vanilla ID changed");
