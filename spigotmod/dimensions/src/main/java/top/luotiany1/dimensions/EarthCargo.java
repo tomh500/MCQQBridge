@@ -108,7 +108,7 @@ final class EarthCargo implements Listener {
         }
         @Override public Inventory getInventory() { return inventory; }
         Store store() {
-            if (machine != null) return buffer(machine);
+            if (machine != null) return size == 54 ? landed(machine) : buffer(machine);
             if (rocket != null) return new Store(rocket.getPersistentDataContainer(), cargo, size);
             return new Store(player.getPersistentDataContainer(), pending, size);
         }
@@ -116,7 +116,7 @@ final class EarthCargo implements Listener {
             if (!player.isOnline() || player.isDead() || !DimensionPlugin.canPlay(player)
                     || player.getGameMode() == org.bukkit.GameMode.SPECTATOR) return false;
             if (machine != null) return nearby(player, machine) && owns(player, machine)
-                    && (size == 2 ? CASE.equals(plugin.earthBlocks().idAt(machine))
+                    && (size != BUFFER ? CASE.equals(plugin.earthBlocks().idAt(machine))
                             : freight(plugin.earthBlocks().idAt(machine)));
             return rocket == null || platform.available(player, rocket);
         }
@@ -146,6 +146,26 @@ final class EarthCargo implements Listener {
         }
     }
 
+    private Store landed(Block block) {
+        return new Store(block.getChunk().getPersistentDataContainer(), key(block, "landed"), 54);
+    }
+
+    boolean land(Player pilot, Block block, Interaction rocket, ItemStack model, int remaining) {
+        if (model == null || remaining < 0 || remaining > CASE_TANK) return false;
+        var state = block.getChunk().getPersistentDataContainer();
+        if (state.has(key(block, "buffer")) || state.has(key(block, "landed")) || fuel(block) > 0) return false;
+        var contents = new Store(rocket.getPersistentDataContainer(), cargo, platform.slots(rocket)).read();
+        if (contents == null) return false;
+        var payload = encode(contents);
+        var vehicle = encode(new ItemStack[]{model});
+        if (payload == null || vehicle == null || !plugin.earthBlocks().landCase(block, pilot)) return false;
+        state.set(key(block, "owner"), PersistentDataType.STRING, pilot.getUniqueId().toString());
+        buffer(block).write(vehicle);
+        landed(block).write(payload);
+        setFuel(block, remaining);
+        return true;
+    }
+
     private Store buffer(Block block) {
         return new Store(block.getChunk().getPersistentDataContainer(), key(block, "buffer"),
                 CASE.equals(plugin.earthBlocks().idAt(block)) ? 2 : BUFFER);
@@ -161,6 +181,7 @@ final class EarthCargo implements Listener {
 
     private void show(Hold hold) {
         String info = hold.machine == null ? (hold.rocket == null ? "着陆货物 · 仅可取出" : "火箭货舱 · 随火箭运输")
+                : hold.size == 54 ? "降落补给箱 · 随箭货物"
                 : hold.size == 2 ? "补给箱 · 两格货物 · 返回主面板领取燃料"
                 : LOADER.equals(plugin.earthBlocks().idAt(hold.machine))
                 ? "输入货物 → 供电装入火箭" : "火箭 → 供电卸货至此";
@@ -272,7 +293,7 @@ final class EarthCargo implements Listener {
         String id = plugin.earthBlocks().idAt(block);
         if (!freight(id) && !FUEL.equals(id) && !CASE.equals(id)) return;
         var data = block.getChunk().getPersistentDataContainer();
-        if (data.has(key(block, "buffer")) || fuel(block) > 0) {
+        if (data.has(key(block, "buffer")) || data.has(key(block, "landed")) || fuel(block) > 0) {
             event.setCancelled(true);
             event.getPlayer().sendMessage(CASE.equals(id) ? "请先取走补给箱货物并清空燃料。"
                     : "请先清空装卸机。潜行空手右击加注机可回收剩余燃料。");
@@ -344,6 +365,11 @@ final class EarthCargo implements Listener {
         panel.add("存取货物", Material.CHEST, () -> {
             if (hold.valid()) show(hold);
         });
+        if (block.getChunk().getPersistentDataContainer().has(key(block, "landed"))) {
+            panel.add("随箭货物", Material.BARREL, () -> {
+                if (hold.valid()) show(new Hold(player, null, block, 54, "随箭货物"));
+            });
+        }
         panel.add("向手中容器装填燃料", Material.BUCKET, () -> {
             if (!hold.valid()) return;
             var held = player.getInventory().getItemInMainHand();

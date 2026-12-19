@@ -210,6 +210,32 @@ final class CatalogBlocks implements Listener {
         block.setBlockData(data, sensor);
     }
 
+    boolean landCase(Block block, org.bukkit.entity.Player owner) {
+        var entry = LunarBlockCatalog.find("descent_supply_case").orElseThrow();
+        if (!block.getType().isAir() || !block.getWorld().getWorldBorder().isInside(block.getLocation())
+                || !block.getWorld().getNearbyEntities(new org.bukkit.util.BoundingBox(
+                    block.getX(), block.getY(), block.getZ(), block.getX()+1, block.getY()+1, block.getZ()+1),
+                    e -> e instanceof org.bukkit.entity.LivingEntity).isEmpty()) return false;
+        var before = block.getState();
+        var stack = plugin.earthItem(entry.id(), 1);
+        if (stack == null) return false;
+        block.setType(entry.placedCarrier(), false);
+        var event = new BlockPlaceEvent(block, before, block.getRelative(0, -1, 0), stack, owner, true,
+                org.bukkit.inventory.EquipmentSlot.HAND);
+        try {
+            org.bukkit.Bukkit.getPluginManager().callEvent(event);
+            if (!event.isCancelled() && event.canBuild() && entry.id().equals(idAt(block))) return true;
+            return false;
+        } finally {
+            if (event.isCancelled() || !event.canBuild() || !entry.id().equals(idAt(block))) {
+                if (block.getType() == entry.placedCarrier()) {
+                    setMarker(block, null);
+                    before.update(true, false);
+                }
+            }
+        }
+    }
+
     void generateOre(Block block, EarthOres.Ore ore) {
         if (block.getType() != Material.STONE) return;
         var entry = LunarBlockCatalog.find(ore.id).orElseThrow();

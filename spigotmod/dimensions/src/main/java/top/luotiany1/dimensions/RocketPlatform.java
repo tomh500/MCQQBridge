@@ -484,6 +484,9 @@ final class RocketPlatform implements Listener {
         final ItemDisplay display;
         int ticks;
         int orbit;
+        Location drop;
+        ItemDisplay crate;
+        int delay;
 
         Flight(Player pilot, Interaction rocket) {
             this.pilot = pilot;
@@ -506,6 +509,10 @@ final class RocketPlatform implements Listener {
         }
 
         @Override public void run() {
+            if (drop != null) {
+                descend();
+                return;
+            }
             if (!valid() || ++ticks > 2600) {
                 finish(false);
                 return;
@@ -534,7 +541,7 @@ final class RocketPlatform implements Listener {
                     plugin.openActions(pilot, "星空图 · 太阳系", "地球轨道 · 一级火箭", List.of(
                             new GalMenu.Button("月球 · 着陆", "textures/ui/shenggaladimensions/moon.png"),
                             new GalMenu.Button("地球 · 返航", "textures/ui/shenggaladimensions/return.png")),
-                            List.of(Material.END_STONE, Material.GRASS_BLOCK), choice -> finish(choice == 0), true);
+                            List.of(Material.END_STONE, Material.GRASS_BLOCK), this::choose, true);
                 } else if (orbit >= 600) finish(false);
                 return;
             }
@@ -552,9 +559,79 @@ final class RocketPlatform implements Listener {
             if (ticks % 2 == 0) pad.getWorld().spawnParticle(org.bukkit.Particle.FLAME, position, 8, 0.2, 0.3, 0.2, 0.02);
         }
 
+        private void choose(int choice) {
+            if (flights.get(pilot.getUniqueId()) != this || orbit == 0 || drop != null || !valid()) return;
+            if (choice == 0) {
+                finish(true);
+                return;
+            }
+            var random = java.util.concurrent.ThreadLocalRandom.current();
+            drop = pad.clone().add(random.nextDouble(-5, 5), 0, random.nextDouble(-5, 5));
+            drop.setY(Math.min(230, pad.getWorld().getMaxHeight() - 1));
+            seat.eject();
+            seat.remove();
+            if (display != null && display.isValid()) {
+                display.teleport(pad);
+                rocket.addPassenger(display);
+            }
+            var entry = pad.clone();
+            entry.setY(Math.min(250, pad.getWorld().getMaxHeight() - 2));
+            boolean chute = plugin.earthWear().equipped(pilot)
+                    && entry.getY() > pad.getWorld().getHighestBlockYAt(entry);
+            pilot.setFallDistance(0);
+            if (!pilot.teleport(chute ? entry : pad)) {
+                finish(false);
+                return;
+            }
+            if (chute) plugin.earthWear().arrive(pilot);
+            else pilot.sendMessage("未开伞，已安全返回平台。");
+            pilot.sendMessage("补给箱即将降落。");
+        }
+
+        private void descend() {
+            var world = drop.getWorld();
+            if (!pilot.isOnline() || pilot.isDead() || pilot.getWorld() != world || !canUse(pilot)
+                    || !rocket.isValid() || !world.isChunkLoaded(drop.getBlockX() >> 4, drop.getBlockZ() >> 4)
+                    || drop.getY() < world.getMinHeight() + 1) {
+                finish(false);
+                return;
+            }
+            if (++delay < 20) return;
+            if (delay == 20) {
+                var item = plugin.earthItem("descent_supply_case", 1);
+                if (item == null || !drop.getBlock().getType().isAir()) {
+                    finish(false);
+                    return;
+                }
+                crate = world.spawn(drop, ItemDisplay.class, entity -> {
+                    entity.setPersistent(false);
+                    entity.setInvulnerable(true);
+                    entity.setItemStack(item);
+                    entity.setTeleportDuration(1);
+                });
+            }
+            var target = drop.getBlock();
+            if (target.getRelative(BlockFace.DOWN).getType().isAir()) {
+                drop.subtract(0, .25, 0);
+                crate.teleport(drop);
+                if (delay % 5 == 0) world.spawnParticle(org.bukkit.Particle.CLOUD, drop, 3, .35, .1, .35, 0);
+                return;
+            }
+            if (!cargo.land(pilot, target, rocket, model(rocket, Part.ROCKET), fuel(rocket, Part.ROCKET))) {
+                finish(false);
+                return;
+            }
+            flights.remove(pilot.getUniqueId(), this);
+            cancel();
+            crate.remove();
+            RocketPlatform.remove(rocket, display);
+            pilot.sendMessage("补给箱已降落：" + target.getX() + " " + target.getY() + " " + target.getZ());
+        }
+
         void finish(boolean moon) {
             if (!flights.remove(pilot.getUniqueId(), this)) return;
             cancel();
+            if (crate != null) crate.remove();
             boolean land = moon && orbit > 0 && valid();
             seat.eject();
             seat.remove();
@@ -568,6 +645,10 @@ final class RocketPlatform implements Listener {
             if (display != null && display.isValid() && rocket.isValid() && !rocket.equals(display.getVehicle())) {
                 display.teleport(pad);
                 rocket.addPassenger(display);
+            }
+            if (drop != null && pilot.getLocation().getY() < 1200) {
+                pilot.sendMessage("补给箱未能降落，火箭和货物已保留在平台。");
+                return;
             }
             if (!pilot.isDead() && pilot.getWorld().equals(pad.getWorld())) {
                 pilot.setFallDistance(0);

@@ -224,6 +224,15 @@ final class EarthWear implements Listener {
         Player player = event.getPlayer();
         open.remove(player.getUniqueId());
         if (!plugin.earthWorld(player.getWorld())) return;
+        arrive(player);
+    }
+
+    boolean equipped(Player player) {
+        for (int i = 0; i < 36; i++) if (worn(player, player.getInventory().getItem(i))) return true;
+        return false;
+    }
+
+    void arrive(Player player) {
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (!allowed(player) || !canDescend(player)) return;
             for (int i = 0; i < 36; i++) {

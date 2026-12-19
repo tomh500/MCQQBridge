@@ -87,6 +87,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
     private LunarLifeSupport lifeSupport;
     private LunarEquipment equipment;
     private RocketPlatform rocketPlatform;
+    private EarthWear earthWear;
     private EarthRecipes earthRecipes;
     private EarthGuide earthGuide;
     private CompatibilityItems compatibilityItems;
@@ -142,7 +143,8 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         new EarthMachines(this).register();
         new EarthBuggy(this).register();
         new EarthEvents(this).register();
-        new EarthWear(this).register();
+        earthWear = new EarthWear(this);
+        earthWear.register();
         new EarthTreasure(this).register();
         new EarthCheese(this).register();
         earthGuide = new EarthGuide(this);
@@ -474,6 +476,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
     }
 
     CatalogBlocks earthBlocks() { return blocks; }
+    EarthWear earthWear() { return earthWear; }
 
     ItemStack earthItem(String id, int amount) {
         return Objects.requireNonNull(testBlockItem(id, amount), "Missing item " + id);
