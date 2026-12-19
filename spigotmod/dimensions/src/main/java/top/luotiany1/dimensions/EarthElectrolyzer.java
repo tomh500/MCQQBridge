@@ -20,6 +20,7 @@ import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
+import top.luotiany1.dimensions.EarthFluidMenu.Option;
 
 final class EarthElectrolyzer implements Listener {
     static final String ID = "water_electrolyzer";
@@ -237,26 +238,78 @@ final class EarthElectrolyzer implements Listener {
         event.setCancelled(true);
         if (!DimensionPlugin.canPlay(player) || player.getGameMode() == GameMode.SPECTATOR
                 || !block.getWorld().getWorldBorder().isInside(block.getLocation())) return;
+        if (held.getType().isAir() && !player.isSneaking()) {
+            panel(new EarthFluidMenu(plugin, player, block, ID));
+            return;
+        }
         var state = read(plugin, block);
-        if (held.getType() == Material.WATER_BUCKET && !held.hasItemMeta()) {
-            if (state.fill()) EarthFluids.exchange(player, new ItemStack(Material.BUCKET));
-        } else if (VALVE.equals(plugin.earthId(held))) {
+        if (VALVE.equals(plugin.earthId(held))) {
             vents.put(block, new Vent(player.getUniqueId(), player.isSneaking(), block.getWorld().getGameTime()));
             player.sendMessage(player.isSneaking() ? "正在排放氧气，切换手持物品停止。" : "正在排放氢气，切换手持物品停止。");
         } else if (held.getType().isAir() && player.isSneaking()) {
             state.paused = !state.paused;
-        } else {
-            int charge = EarthPower.charge(plugin, held);
-            int accepted = Math.min(BUFFER - state.energy, charge);
-            if (accepted > 0) {
-                state.energy += accepted;
-                state.fast = false;
-                EarthFluids.exchange(player, EarthPower.battery(plugin, charge - accepted));
-            }
-        }
+        } else supply(player, state, player.getInventory().getHeldItemSlot());
         update(block, state);
         player.sendMessage("水电解器 · 水 " + state.water + " · 氧 " + state.oxygen + " · 氢 "
                 + state.hydrogen + " mB · 储能 " + state.energy + " gJ"
                 + (state.paused ? " · 已暂停" : state.fast ? " · 二级供电" : ""));
+    }
+
+    private static boolean water(ItemStack item) {
+        return item.getType() == Material.WATER_BUCKET && !item.hasItemMeta();
+    }
+
+    private void supply(org.bukkit.entity.Player player, State state, int slot) {
+        var item = player.getInventory().getItem(slot);
+        if (water(item)) {
+            if (state.fill()) EarthFluids.exchange(player, slot, new ItemStack(Material.BUCKET));
+            return;
+        }
+        int charge = EarthPower.charge(plugin, item);
+        int accepted = Math.min(BUFFER - state.energy, charge);
+        if (accepted > 0) {
+            state.energy += accepted;
+            state.fast = false;
+            EarthFluids.exchange(player, slot, EarthPower.battery(plugin, charge - accepted));
+        }
+    }
+
+    static String info(State s) {
+        int period = s.fast ? 2 : 3;
+        String status = s.paused ? "已暂停" : s.water == 0 ? "缺水" : s.remaining() == 0 ? "输出已满"
+                : s.energy < POWER * period ? "缺电" : "电解中";
+        return status + " · 每 " + period + " tick 处理 1 mB 水\n"
+                + "输入 · 水桶 " + s.water + " / " + CAPACITY + " mB，返还空桶\n"
+                + "供电 · 电池 / 电网 " + s.energy + " / " + BUFFER + " gJ\n"
+                + "输出 · 氧 " + s.oxygen + " / " + CAPACITY + " mB · 氢 " + s.hydrogen + " / " + CAPACITY + " mB\n"
+                + "单侧满时溢出。持阀右键排氢，潜行排氧";
+    }
+
+    private void panel(EarthFluidMenu menu) {
+        var state = read(plugin, menu.block());
+        update(menu.block(), state);
+        var vent = vents.get(menu.block());
+        String exhaust = vent == null ? "" : vent.oxygen ? "\n正在排氧" : "\n正在排氢";
+        menu.open("水电解器", info(state) + exhaust,
+                new Option(Material.WATER_BUCKET, "倒入背包水桶", () -> input(menu, true)),
+                new Option(Material.REDSTONE, "从背包电池供电", () -> input(menu, false)),
+                new Option(Material.LEVER, state.paused ? "继续电解" : "暂停电解", () -> {
+                    var current = read(plugin, menu.block());
+                    current.paused = !state.paused;
+                    update(menu.block(), current);
+                    panel(menu);
+                }),
+                new Option(Material.CLOCK, "刷新状态", () -> panel(menu)));
+    }
+
+    private void input(EarthFluidMenu menu, boolean bucket) {
+        int slot = menu.find(item -> bucket ? water(item) : EarthPower.charge(plugin, item) > 0);
+        if (slot < 0) menu.player().sendMessage(bucket ? "背包缺少水桶。" : "背包缺少有电的电池。");
+        else {
+            var state = read(plugin, menu.block());
+            supply(menu.player(), state, slot);
+            update(menu.block(), state);
+        }
+        panel(menu);
     }
 }

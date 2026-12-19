@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.GameRule;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Statistic;
@@ -31,6 +32,7 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.world.TimeSkipEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.persistence.PersistentDataType;
+import top.luotiany1.dimensions.EarthFluidMenu.Option;
 
 final class EarthCryogenics implements Listener {
     private static final String ID = "cryogenic_chamber";
@@ -89,13 +91,44 @@ final class EarthCryogenics implements Listener {
             player.sendMessage("此处无法使用低温仓。");
             return;
         }
-        int cooldown = remaining(player.getStatistic(Statistic.PLAY_ONE_MINUTE),
+        if (player.getInventory().getItemInMainHand().getType().isAir()) {
+            panel(new EarthFluidMenu(plugin, player, base, ID));
+        } else rest(player, base);
+    }
+
+    private int cooldown(Player player) {
+        return remaining(player.getStatistic(Statistic.PLAY_ONE_MINUTE),
                 player.getPersistentDataContainer().get(lastRest, PersistentDataType.INTEGER));
+    }
+
+    static String info(boolean clear, boolean occupied, int cooldown) {
+        return "舱位 · " + (occupied ? "已占用" : "空闲") + (clear ? " · 净空正常" : " · 上方需两格净空")
+                + "\n个人冷却 · " + Math.ceilDiv(cooldown, 20) + " 秒\n"
+                + "休眠 " + REST / 20 + " 秒可恢复 5 点生命值\n"
+                + "无需材料，保持静止，潜行退出";
+    }
+
+    private boolean occupied(Block base) {
+        return sessions.values().stream().anyMatch(s -> base.equals(s.base()));
+    }
+
+    private void panel(EarthFluidMenu menu) {
+        var player = menu.player();
+        var base = menu.block();
+        menu.open("低温仓", info(clear(base), occupied(base), cooldown(player)),
+                new Option(Material.WHITE_BED, "进入休眠", () -> rest(player, base)),
+                new Option(Material.CLOCK, "刷新状态", () -> panel(menu)));
+    }
+
+    private void rest(Player player, Block base) {
+        if (!allowed(player) || player.isSneaking() || sessions.containsKey(player.getUniqueId())
+                || !plugin.earthWorld(base.getWorld()) && !plugin.isLunar(base.getWorld())) return;
+        int cooldown = cooldown(player);
         if (cooldown > 0) {
             player.sendMessage("低温休眠冷却中，还需 " + Math.ceilDiv(cooldown, 20) + " 秒。");
             return;
         }
-        if (!clear(base) || sessions.values().stream().anyMatch(s -> base.equals(s.base()))) {
+        if (!clear(base) || occupied(base)) {
             player.sendMessage("低温仓已占用，或上方没有两格净空。");
             return;
         }

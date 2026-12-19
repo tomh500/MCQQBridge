@@ -15,6 +15,8 @@ public final class EarthElectrolyzerTest {
         check(machine.water == 4000);
         machine.process(203);
         check(machine.oxygen == 2 && machine.hydrogen == 4 && machine.energy == 14640);
+        var status = EarthElectrolyzer.info(machine);
+        check(status.contains("氧 2 / 4000") && status.contains("氢 4 / 4000") && status.contains("14640 / 15000"));
         var restored = State.decode(machine.encode(), 203);
         check(Arrays.equals(machine.encode(), restored.encode()));
         restored.process(2000);
@@ -24,6 +26,7 @@ public final class EarthElectrolyzerTest {
         check(restored.water == 3958 && restored.oxygen == 84 && restored.hydrogen == 168 && restored.energy == 0);
         restored.energy = 10000;
         restored.paused = true;
+        check(EarthElectrolyzer.info(restored).startsWith("已暂停"));
         restored.process(9999);
         check(restored.energy == 10000);
         restored.paused = false;

@@ -35,6 +35,7 @@ public final class EarthFluidsTest {
         generator.burn = 320;
         generator.generate(100);
         check(generator.energy == 0 && generator.heat == 30000);
+        check(EarthFluids.generatorInfo(generator).contains("220 tick"));
         generator.generate(1000);
         check(generator.energy >= 15000 && generator.burn == 0 && generator.heat == 0);
         var restored = EarthFluids.Machine.read(generator.encode(), 2000);
@@ -52,6 +53,8 @@ public final class EarthFluidsTest {
         check(refinery.fuel == 1 && refinery.energy == 14880);
         refinery.refine(3000);
         check(refinery.oil == 875 && refinery.fuel == 125 && refinery.energy == 0);
+        var status = EarthFluids.refineryInfo(refinery);
+        check(status.contains("缺电") && status.contains("875 / 24000") && status.contains("125 / 24000"));
         refinery.energy = 105000;
         refinery.refine(4749);
         check(refinery.oil == 1 && refinery.fuel == 999);
@@ -62,6 +65,7 @@ public final class EarthFluidsTest {
         refinery.energy = 15000;
         refinery.refine(10000);
         check(refinery.oil == 999 && refinery.fuel == 24000 && refinery.energy == 14880);
+        check(EarthFluids.refineryInfo(refinery).startsWith("输出已满"));
         check(refinery.drainFuel(0, false) == 0 && refinery.drainFuel(-1, false) == 0);
         check(refinery.drainFuel(23999, false) == 23999);
         check(refinery.drainFuel(1000, true) == 0 && refinery.fuel == 1);

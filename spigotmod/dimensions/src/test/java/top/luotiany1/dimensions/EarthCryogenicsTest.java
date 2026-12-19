@@ -2,6 +2,9 @@ package top.luotiany1.dimensions;
 
 public final class EarthCryogenicsTest {
     public static void main(String[] args) {
+        var status = EarthCryogenics.info(false, true, 21);
+        if (!status.contains("已占用") || !status.contains("上方需两格净空") || !status.contains("2 秒"))
+            throw new AssertionError("chamber status");
         if (EarthCryogenics.remaining(0, null) != 0 || EarthCryogenics.remaining(20, 20) != 6000
                 || EarthCryogenics.remaining(6019, 20) != 1 || EarthCryogenics.remaining(6020, 20) != 0
                 || EarthCryogenics.remaining(20, 999) != 0 || EarthCryogenics.remaining(20, -1) != 0)

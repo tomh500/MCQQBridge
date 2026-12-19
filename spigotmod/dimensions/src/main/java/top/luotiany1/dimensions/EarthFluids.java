@@ -1,6 +1,8 @@
 package top.luotiany1.dimensions;
 
 import java.util.Random;
+import java.util.function.Predicate;
+import top.luotiany1.dimensions.EarthFluidMenu.Option;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
@@ -257,10 +259,15 @@ final class EarthFluids implements Listener {
         if (!DimensionPlugin.canPlay(player) || player.getGameMode() == GameMode.SPECTATOR) return;
         if (!machine && player.getGameMode() == GameMode.ADVENTURE) return;
         if (machine) {
+            if (held.getType().isAir()) {
+                panel(new EarthFluidMenu(plugin, player, block, id));
+                return;
+            }
             boolean generator = GENERATOR.equals(id);
             var m = read(plugin, block, generator);
-            if (generator) generator(player, m, held);
-            else refine(player, block, m, item, bucket);
+            int slot = player.getInventory().getHeldItemSlot();
+            if (generator) generator(player, m, slot);
+            else refine(player, block, m, slot);
             save(plugin, block, m);
         } else if (source) {
             if (OIL.equals(id) && ("legacy_oil_extractor".equals(item) || "core_oil_extractor".equals(item))) {
@@ -378,41 +385,113 @@ final class EarthFluids implements Listener {
         player.sendMessage("原油罐 " + amount + " / 1000 mB");
     }
 
-    private void generator(Player player, Machine m, ItemStack held) {
+    private void panel(EarthFluidMenu menu) {
+        boolean generator = GENERATOR.equals(menu.id());
+        var m = read(plugin, menu.block(), generator);
+        if (!generator) replenish(plugin, menu.block(), m);
+        save(plugin, menu.block(), m);
+        var refresh = new Option(Material.CLOCK, "刷新状态", () -> panel(menu));
+        if (generator) {
+            menu.open("燃煤发电机", generatorInfo(m),
+                    new Option(Material.COAL, "投入背包燃料", () -> transfer(menu, s -> burnTime(s) > 0)),
+                    new Option(Material.REDSTONE, "为背包电池充电", () -> transfer(menu, s -> {
+                        int charge = EarthPower.charge(plugin, s);
+                        return charge >= 0 && charge < BATTERY;
+                    })), refresh);
+        } else {
+            menu.open("炼油机", refineryInfo(m),
+                    new Option(Material.LAVA_BUCKET, "倒入背包原油", () -> {
+                        int room = TANK - read(plugin, menu.block(), false).oil;
+                        transfer(menu, s -> oilVolume(s) > 0 && (room >= UNIT || !OIL_BUCKET.equals(plugin.earthId(s))));
+                    }),
+                    new Option(Material.BUCKET, "灌装背包容器", () -> {
+                        int available = read(plugin, menu.block(), false).fuel;
+                        transfer(menu, s -> {
+                            int volume = fuelVolume(plugin, s);
+                            return EMPTY.equals(plugin.earthId(s)) || volume > 0 && volume < UNIT
+                                    || s.getType() == Material.BUCKET && !s.hasItemMeta() && available >= UNIT;
+                        });
+                    }),
+                    new Option(Material.REDSTONE, "从背包电池供电",
+                            () -> transfer(menu, s -> EarthPower.charge(plugin, s) > 0)), refresh);
+        }
+    }
+
+    static String generatorInfo(Machine m) {
+        return "燃料槽 · 煤 / 木炭 / 煤块，剩余 " + m.burn + " tick\n"
+                + "发电 " + Math.max(0, m.heat / 1000 - 30) + " gJ/t · 储能 " + m.energy + " / 500000 gJ\n"
+                + "输出 · 电网或基础电池，充电后返还背包";
+    }
+
+    static String refineryInfo(Machine m) {
+        String status = m.fuel >= TANK ? "输出已满" : m.oil == 0 ? "缺油" : m.energy < COST ? "缺电" : "炼制中";
+        return status + " · 每 2 tick 消耗 " + COST + " gJ，转化 1 mB\n"
+                + "输入 · 原油桶 / 罐 " + m.oil + " / " + TANK + " mB\n"
+                + "供电 · 电池 / 电网 " + m.energy + " / 500000 gJ\n"
+                + "输出 · 燃料 " + m.fuel + " / " + TANK + " mB\n空桶需 1000 mB，罐可分次装，容器返还背包";
+    }
+
+    private void transfer(EarthFluidMenu menu, Predicate<ItemStack> accepts) {
+        int slot = menu.find(accepts);
+        if (slot < 0) menu.player().sendMessage("背包中没有符合条件的物品，或储量不足。");
+        else {
+            boolean generator = GENERATOR.equals(menu.id());
+            var m = read(plugin, menu.block(), generator);
+            if (generator) generator(menu.player(), m, slot);
+            else refine(menu.player(), menu.block(), m, slot);
+            save(plugin, menu.block(), m);
+        }
+        panel(menu);
+    }
+
+    private static int burnTime(ItemStack held) {
+        if (held.hasItemMeta()) return 0;
+        return switch (held.getType()) {
+            case COAL, CHARCOAL -> 320;
+            case COAL_BLOCK -> 3200;
+            default -> 0;
+        };
+    }
+
+    private void generator(Player player, Machine m, int slot) {
+        var held = player.getInventory().getItem(slot);
         int charge = EarthPower.charge(plugin, held);
         if (charge >= 0 && charge < BATTERY && m.energy > 0) {
             int output = Math.min(BATTERY - charge, m.energy);
-            exchange(player, EarthPower.battery(plugin, charge + output));
+            exchange(player, slot, EarthPower.battery(plugin, charge + output));
             m.energy -= output;
-        } else if (m.burn == 0 && !held.hasItemMeta()) {
-            m.burn = switch (held.getType()) {
-                case COAL, CHARCOAL -> 320;
-                case COAL_BLOCK -> 3200;
-                default -> 0;
-            };
-            if (m.burn > 0) exchange(player, null);
+        } else if (m.burn == 0) {
+            m.burn = burnTime(held);
+            if (m.burn > 0) exchange(player, slot, null);
         }
         player.sendMessage("燃煤发电机 · 储能 " + m.energy + " gJ · 剩余燃烧 " + m.burn + " tick。手持煤或空电池右键。");
     }
 
-    private void refine(Player player, Block block, Machine m, String id, boolean bucket) {
-        var held = player.getInventory().getItemInMainHand();
-        int input = OIL_BUCKET.equals(id) || OIL_CAN.equals(id) ? UNIT : 0;
-        if ("core_oil_canister".equals(id)) input = partial(plugin, held, true);
+    private int oilVolume(ItemStack held) {
+        String id = plugin.earthId(held);
+        if (OIL_BUCKET.equals(id) || OIL_CAN.equals(id)) return UNIT;
+        return "core_oil_canister".equals(id) ? partial(plugin, held, true) : 0;
+    }
+
+    private void refine(Player player, Block block, Machine m, int slot) {
+        var held = player.getInventory().getItem(slot);
+        String id = plugin.earthId(held);
+        boolean bucket = held.getType() == Material.BUCKET && !held.hasItemMeta();
+        int input = oilVolume(held);
         int fuel = fuelVolume(plugin, held);
         if (input > 0) {
             int accepted = m.fillOil(input, OIL_BUCKET.equals(id));
-            if (accepted > 0) exchange(player, OIL_BUCKET.equals(id)
+            if (accepted > 0) exchange(player, slot, OIL_BUCKET.equals(id)
                     ? new ItemStack(Material.BUCKET) : container(plugin, input - accepted, true));
         } else if (EMPTY.equals(id) || bucket || fuel > 0) {
             int drained = m.drainFuel(UNIT - fuel, bucket);
-            if (drained > 0) exchange(player, bucket ? plugin.earthItem(FUEL_BUCKET, 1)
+            if (drained > 0) exchange(player, slot, bucket ? plugin.earthItem(FUEL_BUCKET, 1)
                     : fuelContainer(plugin, fuel + drained));
         } else if (m.energy < 500000) {
             int charge = EarthPower.charge(plugin, held);
             if (charge > 0) {
                 int accepted = Math.min(charge, 500000 - m.energy);
-                exchange(player, EarthPower.battery(plugin, charge - accepted));
+                exchange(player, slot, EarthPower.battery(plugin, charge - accepted));
                 m.energy += accepted;
             }
         }
@@ -422,14 +501,18 @@ final class EarthFluids implements Listener {
     }
 
     static void exchange(Player player, ItemStack output) {
+        exchange(player, player.getInventory().getHeldItemSlot(), output);
+    }
+
+    static void exchange(Player player, int slot, ItemStack output) {
         var inventory = player.getInventory();
-        var held = inventory.getItemInMainHand();
+        var held = inventory.getItem(slot);
         if (held.getAmount() == 1) {
-            inventory.setItemInMainHand(output);
+            inventory.setItem(slot, output);
             return;
         }
         held.setAmount(held.getAmount() - 1);
-        inventory.setItemInMainHand(held);
+        inventory.setItem(slot, held);
         if (output != null) inventory.addItem(output).values().forEach(stack ->
                 player.getWorld().dropItemNaturally(player.getLocation(), stack));
     }
