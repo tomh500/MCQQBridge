@@ -121,10 +121,12 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         earthRecipes = new EarthRecipes(this);
         earthRecipes.register();
         new EarthOxygen(this).register();
+        new EarthLighting(this).register();
         new EarthMachines(this).register();
         new EarthBuggy(this).register();
         new EarthEvents(this).register();
         new EarthWear(this).register();
+        new EarthCheese(this).register();
         earthGuide = new EarthGuide(this);
         var blockIds = new LinkedHashSet<String>();
         blockIds.add("lunar_breccia");
@@ -463,6 +465,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         var pdc = item.getItemMeta().getPersistentDataContainer();
         String id = pdc.get(catalogKey, PersistentDataType.STRING);
         if (id == null) id = pdc.get(compatibilityKey, PersistentDataType.STRING);
+        if (id == null) id = utilityBlocks.itemId(item);
         if (id != null) return earthCarriers.get(id) == item.getType() ? id : null;
         var part = materials.partOf(item);
         return part == null ? null : part.id();
@@ -655,7 +658,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         }
     }
 
-    private boolean isLunar(World world) {
+    boolean isLunar(World world) {
         return world != null && SpaceAccess.restricted(world.getName(), world.getGenerator() instanceof LunarGenerator);
     }
 
