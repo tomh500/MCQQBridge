@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent
 DIST = ROOT / "dist"
 NAMESPACE = "shenggaladimensions"
 PACK_NAME = "圣旮旯月面材料"
-BEDROCK_VERSION = [0, 2, 16]
+BEDROCK_VERSION = [0, 2, 17]
 MENU_FOLDER = f"textures/ui/{NAMESPACE}"
 CELESTIAL = {
     "moon": "C5CAD4", "earth": "419DCC", "space_station": "CED9E7", "sun": "FFB946",
@@ -365,6 +365,27 @@ def bedrock_mappings(mappings, registry):
     return result
 
 
+def add_bedrock_displays(files, atlas, registry):
+    import importlib.util
+    path = ROOT.parents[2] / "crossplay/bedrock/registry_pack.py"
+    spec = importlib.util.spec_from_file_location("registry_pack", path)
+    generator = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(generator)
+    displays = json.loads((ROOT / "bedrock-item-displays.json").read_bytes())
+    if registry:
+        records = generator.read_registry(registry)
+        expected = {key for key, record in records.items()
+                    if key.startswith(NAMESPACE + ":") and record == ("ENTITY", "minecraft:item_display")}
+        if expected != set(displays):
+            raise ValueError(f"Display registry mismatch: {expected ^ set(displays)}")
+    for key, item in displays.items():
+        icon = atlas.get(item.replace(":", "."))
+        if not icon or icon["textures"] + ".png" not in files:
+            raise ValueError(f"Missing display texture for {item}")
+        generator.add_entity(files, key, "mastergal." + key.replace(":", "."),
+                             icon["textures"], generator.display_geometry())
+
+
 def add_native_blockstates(java, registry=None):
     blocks = set(compatibility_blocks()) - {"earth_copper_ore"}
     blocks.update({"lunar_breccia", "lunar_copper_ore", "lunar_tin_ore",
@@ -571,6 +592,15 @@ def main():
         carrier = entry["carrier"].lower()
         model = f"minecraft:item/{carrier}"
         texture = upstream.get(item_id)
+        if item_id == "legacy_flag_american" and texture is None:
+            texture = render_sprite(item_id, {
+                "palette": {"p": "adb6c3", "w": "f5f4ea", "b": "213b76", "r": "c13442"},
+                "pixels": ["..p.............", "..pbbbbbbrrrrrr.",
+                           "..pbwbwbwwwwwww.", "..pbbbbbbrrrrrr.",
+                           "..pbwbwbwwwwwww.", "..pbbbbbbrrrrrr.",
+                           "..pwwwwwwwwwwww.", "..prrrrrrrrrrrr.",
+                           "..pwwwwwwwwwwww.", "..prrrrrrrrrrrr."] + ["..p............."] * 6,
+            })
         if texture is not None:
             model = f"{NAMESPACE}:item/{item_id}"
             java[f"assets/{NAMESPACE}/textures/item/{item_id}.png"] = texture
@@ -601,6 +631,7 @@ def main():
     add_building_shapes(java, NAMESPACE)
     add_native_blockstates(java, args.registry)
     mappings = bedrock_mappings(mappings, args.registry)
+    add_bedrock_displays(bedrock, atlas, args.registry)
     java_path = args.output / "shenggala-lunar-java.zip"
     write_pack(java_path, java)
     sha1 = hashlib.sha1(java_path.read_bytes(), usedforsecurity=False).hexdigest()
