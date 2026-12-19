@@ -8,7 +8,7 @@ from collections import Counter
 from pathlib import Path
 from zipfile import ZipFile
 
-from build_packs import NAMESPACE, ROOT, compatibility_blocks, compatibility_items
+from build_packs import NAMESPACE, ROOT, compatibility_blocks, compatibility_items, variants
 
 
 def source_id(symbol):
@@ -24,10 +24,13 @@ def verify(jar_path, pack_dir):
     aliases = [row for row in items if row["record_type"] == "ALIAS"]
     item_ids = {row["id"] for row in items}
     base_ids = {row["id"] for row in bases}
-    assert len(bases) == len(base_ids) == 80
-    assert len(aliases) == 112 and len(item_ids) == len(items) == 192
-    assert len(blocks) == 73 and not item_ids.intersection(blocks)
-    assert all(row["object_id"] in base_ids and row["carrier"] == "PAPER" for row in items)
+    assert len(bases) == len(base_ids) == 83
+    assert len(aliases) == 152 and len(item_ids) == len(items) == 235
+    assert len(blocks) == 73 + len(variants("block")) and not item_ids.intersection(blocks)
+    carriers = {row["id"]: row["carrier"] for row in bases}
+    assert all(row["carrier"] == carriers[row["object_id"]] for row in items)
+    assert Counter(carriers.values()) == Counter(PAPER=67, DIAMOND_PICKAXE=4, DIAMOND_AXE=3,
+                                                 DIAMOND_SWORD=3, DIAMOND_HOE=3, DIAMOND_SHOVEL=3)
     assert {"asteroids_astro_miner", "core_basic_item", "asteroids_canister_lox"} <= base_ids
     assert all(re.fullmatch("[a-z0-9_]+", item_id) for item_id in item_ids | blocks.keys())
     assert all(row["id"] == row["component"].lower() + "_" + source_id(row["source_symbol"].split(":", 1)[1])
@@ -42,8 +45,9 @@ def verify(jar_path, pack_dir):
     with (ROOT.parent / "inventory-registry/registry-entries.csv").open(encoding="utf-8-sig", newline="") as handle:
         source = list(csv.DictReader(handle))
     assert Counter(row["source_symbol"] for row in bases) == Counter(
+        ["Core:bucketOil", "Core:bucketFuel", "Mars:bucketSludge"]) + Counter(
         f"{row['component']}:{row['source_symbol']}" for row in source if row["registration"] == "component_item_singleton")
-    assert Counter((row["legacy_alias"], row["metadata"]) for row in aliases) == Counter(
+    assert Counter((row["legacy_alias"], row["metadata"]) for row in aliases) >= Counter(
         (row["registry_key"], row["metadata"]) for row in source
         if row["kind"] == "ITEM" and row["registration"] == "named_alias")
 
@@ -68,17 +72,26 @@ def verify(jar_path, pack_dir):
             assert archive.testzip() is None
             notice = archive.read("licenses/galacticraft-legacy-mit.txt")
             assert hashlib.sha256(notice).hexdigest() == manifest["license_sha256"]
+        local = {row["id"] for kind in ("item", "block") for row in variants(kind)}
+        assert local <= item_ids | blocks.keys() | manifest["assets"].keys()
+        local_pack = f"assets/{NAMESPACE}/textures/item/core_oil_extractor.png" in java.namelist()
         for item_id in item_ids | blocks.keys():
             definition = json.loads(java.read(f"assets/{NAMESPACE}/items/{item_id}.json"))
             model_namespace, model = definition["model"]["model"].split(":", 1)
             if model_namespace == NAMESPACE:
                 json.loads(java.read(f"assets/{NAMESPACE}/models/{model}.json"))
             assert bedrock_counts[f"{NAMESPACE}:{item_id}"] == 1, item_id
-            if item_id in manifest["assets"]:
+            if local_pack and item_id in local:
+                category = "item" if item_id in item_ids else "block"
+                assert java.read(f"assets/{NAMESPACE}/textures/{category}/{item_id}.png") == bedrock.read(
+                    f"textures/items/{NAMESPACE}/{item_id}.png"), item_id
+            elif item_id in manifest["assets"]:
                 category = "item" if item_id in item_ids else "block"
                 texture = java.read(f"assets/{NAMESPACE}/textures/{category}/{item_id}.png")
                 assert hashlib.sha256(texture).hexdigest() == manifest["assets"][item_id]["sha256"], item_id
         selected = set(manifest["assets"])
+        if local_pack:
+            selected.update(local)
         for mesh in manifest["inventory_models"].values():
             for key in mesh["ids"]:
                 path = f"assets/{NAMESPACE}/textures/item/{key}.png"

@@ -108,6 +108,9 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         }, this::canGive);
         if (packEnabled && master.sdk().enabled()) {
             var playable = new LinkedHashSet<>(LunarMaterials.itemIds());
+            compatibilityItems.ids().stream().filter(id -> GalacticAttributes.food(id) != null)
+                    .forEach(playable::add);
+            playable.add("legacy_tin_canister");
             for (var entry : LunarBlockCatalog.entries()) {
                 if (entry.decorativePlacement()) playable.add(entry.id());
                 entry.existingFeatures().forEach(feature -> playable.add(feature.key().getKey()));
@@ -274,11 +277,16 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
             player.sendMessage("数量应为 1 至 64。");
             return true;
         }
-        ItemStack item = testBlockItem(args[1], amount);
+        ItemStack item = testBlockItem(args[1], 1);
         if (item == null) {
             player.sendMessage("该物品暂不可领取。使用 /space items 查看目录。");
             return true;
         }
+        if (amount > item.getMaxStackSize()) {
+            player.sendMessage("该物品每次最多领取 " + item.getMaxStackSize() + " 件。");
+            return true;
+        }
+        item.setAmount(amount);
         giveItem(player, item);
         player.sendMessage("已领取 " + args[1] + " × " + amount + "。");
         return true;

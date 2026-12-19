@@ -1,0 +1,129 @@
+package top.luotiany1.dimensions;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.block.Block;
+import org.bukkit.entity.Display;
+import org.bukkit.entity.ItemDisplay;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.world.ChunkLoadEvent;
+import org.bukkit.event.world.ChunkUnloadEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.joml.Matrix4f;
+
+/** Chunk markers are authoritative. Displays are temporary and never saved to the world. */
+final class CatalogDisplays implements Listener {
+    // Legacy machines, flat sprites and partial models share the same collision carrier.
+    private static final Set<String> CUBE_FAMILIES = Set.of(
+            "asteroid_matrix", "extractor_berth", "pressure_hatch_frame", "foundry_stock",
+            "lunar_regolith_family", "freight_transfer", "propellant_transfer", "workshop_station",
+            "component_station", "power_station", "flight_assembly_bench", "air_harvester",
+            "air_pressure_pump", "air_sensor", "air_distributor", "air_regulator", "radio_array",
+            "liquid_processor", "sealed_service_port", "orbital_slab_double", "photovoltaic_array",
+            "orbital_hub", "telemetry_node", "planetary_control_station", "planetary_process_station",
+            "red_planet_matrix", "unrefined_feedstock", "liquid_propellant", "bio_suspension");
+
+    private record ChunkId(UUID world, int x, int z) {
+        ChunkId(Chunk chunk) {
+            this(chunk.getWorld().getUID(), chunk.getX(), chunk.getZ());
+        }
+    }
+
+    private final JavaPlugin plugin;
+    private final String namespace;
+    private final Map<ChunkId, Map<NamespacedKey, ItemDisplay>> active = new HashMap<>();
+
+    CatalogDisplays(JavaPlugin plugin, String namespace) {
+        this.plugin = plugin;
+        this.namespace = namespace;
+    }
+
+    void register() {
+        Bukkit.getPluginManager().registerEvents(this, plugin);
+        for (var world : Bukkit.getWorlds()) {
+            for (Chunk chunk : world.getLoadedChunks()) restore(chunk);
+        }
+    }
+
+    void unregister() {
+        HandlerList.unregisterAll(this);
+        active.values().forEach(displays -> displays.values().forEach(ItemDisplay::remove));
+        active.clear();
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onLoad(ChunkLoadEvent event) {
+        if (!event.isNewChunk()) restore(event.getChunk());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onUnload(ChunkUnloadEvent event) {
+        var displays = active.remove(new ChunkId(event.getChunk()));
+        if (displays != null) displays.values().forEach(ItemDisplay::remove);
+    }
+
+    private void restore(Chunk chunk) {
+        var data = chunk.getPersistentDataContainer();
+        if (data.isEmpty()) return;
+        for (var key : data.getKeys()) {
+            if (!key.getNamespace().equals(namespace) || !key.getKey().startsWith(CatalogBlocks.MARKER_PREFIX)
+                    || !data.has(key, PersistentDataType.STRING)) continue;
+            var entry = LunarBlockCatalog.find(data.get(key, PersistentDataType.STRING)).orElse(null);
+            if (!isCube(entry)) continue;
+            int position;
+            try {
+                position = Integer.parseInt(key.getKey().substring(CatalogBlocks.MARKER_PREFIX.length()));
+            } catch (NumberFormatException ignored) {
+                continue;
+            }
+            int y = position >> 8;
+            if (y < chunk.getWorld().getMinHeight() || y >= chunk.getWorld().getMaxHeight()) continue;
+            Block block = chunk.getBlock(position & 15, y, (position >> 4) & 15);
+            if (block.getType() == entry.placedCarrier()) update(block, key, entry);
+        }
+    }
+
+    private static boolean isCube(LunarBlockCatalog.Entry entry) {
+        return entry != null && entry.placedCarrier() == Material.SMOOTH_STONE
+                && (entry.source().metadata() >= 0 || CUBE_FAMILIES.contains(entry.id()));
+    }
+
+    void update(Block block, NamespacedKey key, LunarBlockCatalog.Entry entry) {
+        var chunkId = new ChunkId(block.getChunk());
+        var displays = active.get(chunkId);
+        if (displays != null) {
+            var previous = displays.remove(key);
+            if (previous != null) previous.remove();
+            if (displays.isEmpty()) active.remove(chunkId);
+        }
+        if (!isCube(entry)) return;
+        var model = new ItemStack(Material.SMOOTH_STONE);
+        var meta = model.getItemMeta();
+        meta.setItemModel(new NamespacedKey(plugin, entry.id()));
+        model.setItemMeta(meta);
+        var center = block.getLocation().add(0.5, 0.5, 0.5);
+        var display = block.getWorld().spawn(center, ItemDisplay.class, entity -> {
+            entity.setPersistent(false);
+            entity.setInvulnerable(true);
+            entity.setItemStack(model);
+            entity.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+            // Clear the carrier faces and avoid sampling light from inside opaque stone.
+            entity.setTransformationMatrix(new Matrix4f().scaling(1.003f));
+            entity.setBrightness(new Display.Brightness(8, 15));
+            entity.setDisplayWidth(1.1f);
+            entity.setDisplayHeight(1.1f);
+        });
+        if (display.isValid()) active.computeIfAbsent(chunkId, ignored -> new HashMap<>()).put(key, display);
+    }
+}

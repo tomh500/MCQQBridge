@@ -26,6 +26,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 /** Preserves the identity of catalog blocks carried by vanilla building materials. */
 final class CatalogBlocks implements Listener {
+    static final String MARKER_PREFIX = "catalog_block_v1/";
+    private final CatalogDisplays displays;
     private final JavaPlugin plugin;
     private final boolean packEnabled;
     private final NamespacedKey itemKey;
@@ -35,6 +37,7 @@ final class CatalogBlocks implements Listener {
         this.packEnabled = packEnabled;
         this.plugin = plugin;
         itemKey = new NamespacedKey(plugin, "catalog_item_v1");
+        displays = packEnabled ? new CatalogDisplays(plugin, itemKey.getNamespace()) : null;
         carriers = LunarBlockCatalog.entries().stream()
                 .map(LunarBlockCatalog.Entry::placedCarrier)
                 .collect(Collectors.toUnmodifiableSet());
@@ -42,10 +45,12 @@ final class CatalogBlocks implements Listener {
 
     void register() {
         Bukkit.getPluginManager().registerEvents(this, plugin);
+        if (displays != null) displays.register();
     }
 
     void unregister() {
         HandlerList.unregisterAll(this);
+        if (displays != null) displays.unregister();
     }
 
     ItemStack item(String id, int amount) {
@@ -182,7 +187,9 @@ final class CatalogBlocks implements Listener {
     private ItemStack taggedItem(LunarBlockCatalog.Entry entry, ItemStack item) {
         var meta = item.getItemMeta();
         meta.setDisplayName(entry.displayName());
-        if (!entry.decorativePlacement()) {
+        if (entry.source().metadata() >= 0) {
+            meta.setLore(java.util.List.of(entry.scope()));
+        } else if (!entry.decorativePlacement()) {
             meta.setLore(java.util.List.of("兼容方块 · 基础放置与回收", entry.scope()));
         }
         if (packEnabled) meta.setItemModel(new NamespacedKey(plugin, entry.id()));
@@ -209,11 +216,12 @@ final class CatalogBlocks implements Listener {
         } else if (data.has(key)) {
             data.remove(key);
         }
+        if (displays != null) displays.update(block, key, entry);
     }
 
     private NamespacedKey markerKey(Block block) {
         int position = (block.getY() << 8) | ((block.getZ() & 15) << 4) | (block.getX() & 15);
-        return new NamespacedKey(plugin, "catalog_block_v1/" + position);
+        return new NamespacedKey(plugin, MARKER_PREFIX + position);
     }
 
     private static LunarBlockCatalog.Entry entryForCarrier(String id, Material type) {

@@ -10,15 +10,15 @@ BASE,asteroids_methane_canister,Asteroids,Asteroids:methaneCanister,asteroids_me
 BASE,asteroids_orion_drive,Asteroids,Asteroids:orionDrive,asteroids_orion_drive,PAPER,兼容物品 · 猎户座驱动器,,
 BASE,asteroids_thermal_padding,Asteroids,Asteroids:thermalPadding,asteroids_thermal_padding,PAPER,兼容物品 · 隔热衬垫,,
 BASE,asteroids_tier3_rocket,Asteroids,Asteroids:tier3Rocket,asteroids_tier3_rocket,PAPER,兼容物品 · 三级火箭,,
-BASE,asteroids_titanium_axe,Asteroids,Asteroids:titaniumAxe,asteroids_titanium_axe,PAPER,兼容物品 · 钛合金斧,,
+BASE,asteroids_titanium_axe,Asteroids,Asteroids:titaniumAxe,asteroids_titanium_axe,DIAMOND_AXE,兼容物品 · 钛合金斧,,
 BASE,asteroids_titanium_boots,Asteroids,Asteroids:titaniumBoots,asteroids_titanium_boots,PAPER,兼容物品 · 钛合金靴,,
 BASE,asteroids_titanium_chestplate,Asteroids,Asteroids:titaniumChestplate,asteroids_titanium_chestplate,PAPER,兼容物品 · 钛合金胸甲,,
 BASE,asteroids_titanium_helmet,Asteroids,Asteroids:titaniumHelmet,asteroids_titanium_helmet,PAPER,兼容物品 · 钛合金头盔,,
-BASE,asteroids_titanium_hoe,Asteroids,Asteroids:titaniumHoe,asteroids_titanium_hoe,PAPER,兼容物品 · 钛合金锄,,
+BASE,asteroids_titanium_hoe,Asteroids,Asteroids:titaniumHoe,asteroids_titanium_hoe,DIAMOND_HOE,兼容物品 · 钛合金锄,,
 BASE,asteroids_titanium_leggings,Asteroids,Asteroids:titaniumLeggings,asteroids_titanium_leggings,PAPER,兼容物品 · 钛合金护腿,,
-BASE,asteroids_titanium_pickaxe,Asteroids,Asteroids:titaniumPickaxe,asteroids_titanium_pickaxe,PAPER,兼容物品 · 钛合金镐,,
-BASE,asteroids_titanium_spade,Asteroids,Asteroids:titaniumSpade,asteroids_titanium_spade,PAPER,兼容物品 · 钛合金铲,,
-BASE,asteroids_titanium_sword,Asteroids,Asteroids:titaniumSword,asteroids_titanium_sword,PAPER,兼容物品 · 钛合金剑,,
+BASE,asteroids_titanium_pickaxe,Asteroids,Asteroids:titaniumPickaxe,asteroids_titanium_pickaxe,DIAMOND_PICKAXE,兼容物品 · 钛合金镐,,
+BASE,asteroids_titanium_spade,Asteroids,Asteroids:titaniumSpade,asteroids_titanium_spade,DIAMOND_SHOVEL,兼容物品 · 钛合金铲,,
+BASE,asteroids_titanium_sword,Asteroids,Asteroids:titaniumSword,asteroids_titanium_sword,DIAMOND_SWORD,兼容物品 · 钛合金剑,,
 BASE,core_basic_item,Core,Core:basicItem,core_basic_item,PAPER,兼容物品 · 基础组件,,
 BASE,core_battery,Core,Core:battery,core_battery,PAPER,兼容物品 · 电池,,
 BASE,core_buggy,Core,Core:buggy,core_buggy,PAPER,兼容物品 · 月面车,,
@@ -54,31 +54,34 @@ BASE,core_rocket_tier1,Core,Core:rocketTier1,core_rocket_tier1,PAPER,兼容物�
 BASE,core_schematic,Core,Core:schematic,core_schematic,PAPER,兼容物品 · 航行蓝图,,
 BASE,core_sensor_glasses,Core,Core:sensorGlasses,core_sensor_glasses,PAPER,兼容物品 · 传感眼镜,,
 BASE,core_sensor_lens,Core,Core:sensorLens,core_sensor_lens,PAPER,兼容物品 · 传感镜片,,
-BASE,core_steel_axe,Core,Core:steelAxe,core_steel_axe,PAPER,兼容物品 · 重型合金斧,,
+BASE,core_steel_axe,Core,Core:steelAxe,core_steel_axe,DIAMOND_AXE,兼容物品 · 重型合金斧,,
 BASE,core_steel_boots,Core,Core:steelBoots,core_steel_boots,PAPER,兼容物品 · 重型合金靴,,
 BASE,core_steel_chestplate,Core,Core:steelChestplate,core_steel_chestplate,PAPER,兼容物品 · 重型合金胸甲,,
 BASE,core_steel_helmet,Core,Core:steelHelmet,core_steel_helmet,PAPER,兼容物品 · 重型合金头盔,,
-BASE,core_steel_hoe,Core,Core:steelHoe,core_steel_hoe,PAPER,兼容物品 · 重型合金锄,,
+BASE,core_steel_hoe,Core,Core:steelHoe,core_steel_hoe,DIAMOND_HOE,兼容物品 · 重型合金锄,,
 BASE,core_steel_leggings,Core,Core:steelLeggings,core_steel_leggings,PAPER,兼容物品 · 重型合金护腿,,
-BASE,core_steel_pickaxe,Core,Core:steelPickaxe,core_steel_pickaxe,PAPER,兼容物品 · 重型合金镐,,
-BASE,core_steel_spade,Core,Core:steelSpade,core_steel_spade,PAPER,兼容物品 · 重型合金铲,,
-BASE,core_steel_sword,Core,Core:steelSword,core_steel_sword,PAPER,兼容物品 · 重型合金剑,,
+BASE,core_steel_pickaxe,Core,Core:steelPickaxe,core_steel_pickaxe,DIAMOND_PICKAXE,兼容物品 · 重型合金镐,,
+BASE,core_steel_spade,Core,Core:steelSpade,core_steel_spade,DIAMOND_SHOVEL,兼容物品 · 重型合金铲,,
+BASE,core_steel_sword,Core,Core:steelSword,core_steel_sword,DIAMOND_SWORD,兼容物品 · 重型合金剑,,
 BASE,core_wrench,Core,Core:wrench,core_wrench,PAPER,兼容物品 · 通用扳手,,
 BASE,mars_carbon_fragments,Mars,Mars:carbonFragments,mars_carbon_fragments,PAPER,兼容物品 · 碳碎片,,
-BASE,mars_desh_axe,Mars,Mars:deshAxe,mars_desh_axe,PAPER,兼容物品 · 德希斧,,
+BASE,mars_desh_axe,Mars,Mars:deshAxe,mars_desh_axe,DIAMOND_AXE,兼容物品 · 德希斧,,
 BASE,mars_desh_boots,Mars,Mars:deshBoots,mars_desh_boots,PAPER,兼容物品 · 德希靴,,
 BASE,mars_desh_chestplate,Mars,Mars:deshChestplate,mars_desh_chestplate,PAPER,兼容物品 · 德希胸甲,,
 BASE,mars_desh_helmet,Mars,Mars:deshHelmet,mars_desh_helmet,PAPER,兼容物品 · 德希头盔,,
-BASE,mars_desh_hoe,Mars,Mars:deshHoe,mars_desh_hoe,PAPER,兼容物品 · 德希锄,,
+BASE,mars_desh_hoe,Mars,Mars:deshHoe,mars_desh_hoe,DIAMOND_HOE,兼容物品 · 德希锄,,
 BASE,mars_desh_leggings,Mars,Mars:deshLeggings,mars_desh_leggings,PAPER,兼容物品 · 德希护腿,,
-BASE,mars_desh_pick_slime,Mars,Mars:deshPickSlime,mars_desh_pick_slime,PAPER,兼容物品 · 黏性德希镐,,
-BASE,mars_desh_pickaxe,Mars,Mars:deshPickaxe,mars_desh_pickaxe,PAPER,兼容物品 · 德希镐,,
-BASE,mars_desh_spade,Mars,Mars:deshSpade,mars_desh_spade,PAPER,兼容物品 · 德希铲,,
-BASE,mars_desh_sword,Mars,Mars:deshSword,mars_desh_sword,PAPER,兼容物品 · 德希剑,,
+BASE,mars_desh_pick_slime,Mars,Mars:deshPickSlime,mars_desh_pick_slime,DIAMOND_PICKAXE,兼容物品 · 黏性德希镐,,
+BASE,mars_desh_pickaxe,Mars,Mars:deshPickaxe,mars_desh_pickaxe,DIAMOND_PICKAXE,兼容物品 · 德希镐,,
+BASE,mars_desh_spade,Mars,Mars:deshSpade,mars_desh_spade,DIAMOND_SHOVEL,兼容物品 · 德希铲,,
+BASE,mars_desh_sword,Mars,Mars:deshSword,mars_desh_sword,DIAMOND_SWORD,兼容物品 · 德希剑,,
 BASE,mars_key,Mars,Mars:key,mars_key,PAPER,兼容物品 · 遗迹钥匙,,
 BASE,mars_mars_item_basic,Mars,Mars:marsItemBasic,mars_mars_item_basic,PAPER,兼容物品 · 火星组件,,
 BASE,mars_schematic,Mars,Mars:schematic,mars_schematic,PAPER,兼容物品 · 航行蓝图,,
 BASE,mars_spaceship,Mars,Mars:spaceship,mars_spaceship,PAPER,兼容物品 · 二级火箭,,
+BASE,core_bucket_oil,Core,Core:bucketOil,core_bucket_oil,PAPER,兼容物品 · 原油桶,,
+BASE,core_bucket_fuel,Core,Core:bucketFuel,core_bucket_fuel,PAPER,兼容物品 · 燃料桶,,
+BASE,mars_bucket_sludge,Mars,Mars:bucketSludge,mars_bucket_sludge,PAPER,兼容物品 · 细菌污泥桶,,
 ALIAS,legacy_ln2_canister_full,Asteroids,Asteroids:canisterLN2,asteroids_canister_ln2,PAPER,兼容物品 · 液氮罐 · 变体 1,LN2CanisterFull,1
 ALIAS,legacy_lox_canister_full,Asteroids,Asteroids:canisterLOX,asteroids_canister_lox,PAPER,兼容物品 · 液氧罐 · 变体 1,LOXCanisterFull,1
 ALIAS,legacy_methane_canister_full,Asteroids,Asteroids:methaneCanister,asteroids_methane_canister,PAPER,兼容物品 · 甲烷罐 · 变体 1,methaneCanisterFull,1
@@ -95,10 +98,10 @@ ALIAS,legacy_compressed_iron,Core,Core:basicItem,core_basic_item,PAPER,兼容物
 ALIAS,legacy_compressed_steel,Core,Core:basicItem,core_basic_item,PAPER,兼容物品 · 基础组件 · 变体 9,compressedSteel,9
 ALIAS,legacy_compressed_tin,Core,Core:basicItem,core_basic_item,PAPER,兼容物品 · 基础组件 · 变体 7,compressedTin,7
 ALIAS,legacy_copper_canister,Core,Core:canister,core_canister,PAPER,兼容物品 · 金属罐 · 变体 1,copperCanister,1
-ALIAS,legacy_dehydrated_apple,Core,Core:basicItem,core_basic_item,PAPER,兼容物品 · 基础组件 · 变体 15,dehydratedApple,15
-ALIAS,legacy_dehydrated_carrot,Core,Core:basicItem,core_basic_item,PAPER,兼容物品 · 基础组件 · 变体 16,dehydratedCarrot,16
-ALIAS,legacy_dehydrated_melon,Core,Core:basicItem,core_basic_item,PAPER,兼容物品 · 基础组件 · 变体 17,dehydratedMelon,17
-ALIAS,legacy_dehydrated_potato,Core,Core:basicItem,core_basic_item,PAPER,兼容物品 · 基础组件 · 变体 18,dehydratedPotato,18
+ALIAS,legacy_dehydrated_apple,Core,Core:basicItem,core_basic_item,PAPER,兼容物品 · 苹果罐头,dehydratedApple,15
+ALIAS,legacy_dehydrated_carrot,Core,Core:basicItem,core_basic_item,PAPER,兼容物品 · 胡萝卜罐头,dehydratedCarrot,16
+ALIAS,legacy_dehydrated_melon,Core,Core:basicItem,core_basic_item,PAPER,兼容物品 · 西瓜罐头,dehydratedMelon,17
+ALIAS,legacy_dehydrated_potato,Core,Core:basicItem,core_basic_item,PAPER,兼容物品 · 马铃薯罐头,dehydratedPotato,18
 ALIAS,legacy_flag_american,Core,Core:flag,core_flag,PAPER,兼容物品 · 旗帜,flagAmerican,0
 ALIAS,legacy_flag_black,Core,Core:flag,core_flag,PAPER,兼容物品 · 旗帜 · 变体 1,flagBlack,1
 ALIAS,legacy_flag_blue,Core,Core:flag,core_flag,PAPER,兼容物品 · 旗帜 · 变体 5,flagBlue,5
@@ -118,15 +121,15 @@ ALIAS,legacy_flag_white,Core,Core:flag,core_flag,PAPER,兼容物品 · 旗帜 ·
 ALIAS,legacy_flag_yellow,Core,Core:flag,core_flag,PAPER,兼容物品 · 旗帜 · 变体 15,flagYellow,15
 ALIAS,legacy_frequency_module,Core,Core:basicItem,core_basic_item,PAPER,兼容物品 · 基础组件 · 变体 19,frequencyModule,19
 ALIAS,legacy_fuel_canister_full,Core,Core:fuelCanister,core_fuel_canister,PAPER,兼容物品 · 燃料罐 · 变体 1,fuelCanisterFull,1
-ALIAS,legacy_heavy_duty_axe,Core,Core:steelAxe,core_steel_axe,PAPER,兼容物品 · 重型合金斧,heavyDutyAxe,0
+ALIAS,legacy_heavy_duty_axe,Core,Core:steelAxe,core_steel_axe,DIAMOND_AXE,兼容物品 · 重型合金斧,heavyDutyAxe,0
 ALIAS,legacy_heavy_duty_boots,Core,Core:steelBoots,core_steel_boots,PAPER,兼容物品 · 重型合金靴,heavyDutyBoots,0
 ALIAS,legacy_heavy_duty_chestplate,Core,Core:steelChestplate,core_steel_chestplate,PAPER,兼容物品 · 重型合金胸甲,heavyDutyChestplate,0
 ALIAS,legacy_heavy_duty_helmet,Core,Core:steelHelmet,core_steel_helmet,PAPER,兼容物品 · 重型合金头盔,heavyDutyHelmet,0
-ALIAS,legacy_heavy_duty_hoe,Core,Core:steelHoe,core_steel_hoe,PAPER,兼容物品 · 重型合金锄,heavyDutyHoe,0
+ALIAS,legacy_heavy_duty_hoe,Core,Core:steelHoe,core_steel_hoe,DIAMOND_HOE,兼容物品 · 重型合金锄,heavyDutyHoe,0
 ALIAS,legacy_heavy_duty_leggings,Core,Core:steelLeggings,core_steel_leggings,PAPER,兼容物品 · 重型合金护腿,heavyDutyLeggings,0
-ALIAS,legacy_heavy_duty_pickaxe,Core,Core:steelPickaxe,core_steel_pickaxe,PAPER,兼容物品 · 重型合金镐,heavyDutyPickaxe,0
-ALIAS,legacy_heavy_duty_shovel,Core,Core:steelSpade,core_steel_spade,PAPER,兼容物品 · 重型合金铲,heavyDutyShovel,0
-ALIAS,legacy_heavy_duty_sword,Core,Core:steelSword,core_steel_sword,PAPER,兼容物品 · 重型合金剑,heavyDutySword,0
+ALIAS,legacy_heavy_duty_pickaxe,Core,Core:steelPickaxe,core_steel_pickaxe,DIAMOND_PICKAXE,兼容物品 · 重型合金镐,heavyDutyPickaxe,0
+ALIAS,legacy_heavy_duty_shovel,Core,Core:steelSpade,core_steel_spade,DIAMOND_SHOVEL,兼容物品 · 重型合金铲,heavyDutyShovel,0
+ALIAS,legacy_heavy_duty_sword,Core,Core:steelSword,core_steel_sword,DIAMOND_SWORD,兼容物品 · 重型合金剑,heavyDutySword,0
 ALIAS,legacy_heavy_plating_tier1,Core,Core:heavyPlatingTier1,core_heavy_plating_tier1,PAPER,兼容物品 · 一级重型装甲板,heavyPlatingTier1,0
 ALIAS,legacy_infinite_battery,Core,Core:infiniteBatery,core_infinite_batery,PAPER,兼容物品 · 无限电池,infiniteBattery,0
 ALIAS,legacy_infinite_oxygen,Core,Core:oxygenCanisterInfinite,core_oxygen_canister_infinite,PAPER,兼容物品 · 无限氧气瓶,infiniteOxygen,0
@@ -191,3 +194,43 @@ ALIAS,legacy_tin_canister,Core,Core:canister,core_canister,PAPER,兼容物品 ·
 ALIAS,legacy_wafer_advanced,Core,Core:basicItem,core_basic_item,PAPER,兼容物品 · 基础组件 · 变体 14,waferAdvanced,14
 ALIAS,legacy_wafer_basic,Core,Core:basicItem,core_basic_item,PAPER,兼容物品 · 基础组件 · 变体 13,waferBasic,13
 ALIAS,legacy_wafer_solar,Core,Core:basicItem,core_basic_item,PAPER,兼容物品 · 基础组件 · 变体 12,waferSolar,12
+ALIAS,legacy_ambient_thermal_controller,Core,Core:basicItem,core_basic_item,PAPER,兼容物品 · 环境热控器,ambientThermalController,20
+ALIAS,legacy_ingot_meteoric_iron,Core,Core:meteoricIronIngot,core_meteoric_iron_ingot,PAPER,兼容物品 · 陨铁锭,ingotMeteoricIron,0
+ALIAS,legacy_compressed_meteoric_iron,Core,Core:meteoricIronIngot,core_meteoric_iron_ingot,PAPER,兼容物品 · 压缩陨铁,compressedMeteoricIron,1
+ALIAS,legacy_reinforced_plate_t3,Asteroids,Asteroids:basicItem,asteroids_basic_item,PAPER,兼容物品 · 三级重型防护板,reinforcedPlateT3,0
+ALIAS,legacy_engine_t2,Asteroids,Asteroids:basicItem,asteroids_basic_item,PAPER,兼容物品 · 二级火箭引擎,engineT2,1
+ALIAS,legacy_rocket_fins_t2,Asteroids,Asteroids:basicItem,asteroids_basic_item,PAPER,兼容物品 · 二级火箭尾翼,rocketFinsT2,2
+ALIAS,legacy_shard_iron,Asteroids,Asteroids:basicItem,asteroids_basic_item,PAPER,兼容物品 · 铁碎片,shardIron,3
+ALIAS,legacy_shard_titanium,Asteroids,Asteroids:basicItem,asteroids_basic_item,PAPER,兼容物品 · 钛碎片,shardTitanium,4
+ALIAS,legacy_ingot_titanium,Asteroids,Asteroids:basicItem,asteroids_basic_item,PAPER,兼容物品 · 钛锭,ingotTitanium,5
+ALIAS,legacy_compressed_titanium,Asteroids,Asteroids:basicItem,asteroids_basic_item,PAPER,兼容物品 · 压缩钛,compressedTitanium,6
+ALIAS,legacy_thermal_cloth,Asteroids,Asteroids:basicItem,asteroids_basic_item,PAPER,兼容物品 · 隔热布,thermalCloth,7
+ALIAS,legacy_beam_core,Asteroids,Asteroids:basicItem,asteroids_basic_item,PAPER,兼容物品 · 能量束核心,beamCore,8
+ALIAS,legacy_thermal_helm,Asteroids,Asteroids:thermalPadding,asteroids_thermal_padding,PAPER,兼容物品 · 隔热头盔,thermalHelm,0
+ALIAS,legacy_thermal_chestplate,Asteroids,Asteroids:thermalPadding,asteroids_thermal_padding,PAPER,兼容物品 · 隔热胸甲,thermalChestplate,1
+ALIAS,legacy_thermal_leggings,Asteroids,Asteroids:thermalPadding,asteroids_thermal_padding,PAPER,兼容物品 · 隔热护腿,thermalLeggings,2
+ALIAS,legacy_thermal_boots,Asteroids,Asteroids:thermalPadding,asteroids_thermal_padding,PAPER,兼容物品 · 隔热靴,thermalBoots,3
+ALIAS,legacy_raw_desh,Mars,Mars:marsItemBasic,mars_mars_item_basic,PAPER,兼容物品 · 戴斯原矿,rawDesh,0
+ALIAS,legacy_desh_stick,Mars,Mars:marsItemBasic,mars_mars_item_basic,PAPER,兼容物品 · 戴斯棒,deshStick,1
+ALIAS,legacy_ingot_desh,Mars,Mars:marsItemBasic,mars_mars_item_basic,PAPER,兼容物品 · 戴斯锭,ingotDesh,2
+ALIAS,legacy_reinforced_plate_t2,Mars,Mars:marsItemBasic,mars_mars_item_basic,PAPER,兼容物品 · 二级重型防护板,reinforcedPlateT2,3
+ALIAS,legacy_slimeling_cargo,Mars,Mars:marsItemBasic,mars_mars_item_basic,PAPER,兼容物品 · 史莱姆宝宝背包,slimelingCargo,4
+ALIAS,legacy_compressed_desh,Mars,Mars:marsItemBasic,mars_mars_item_basic,PAPER,兼容物品 · 压缩戴斯,compressedDesh,5
+ALIAS,legacy_fluid_manip,Mars,Mars:marsItemBasic,mars_mars_item_basic,PAPER,兼容物品 · 流体操纵器,fluidManip,6
+ALIAS,legacy_schematic_rocket_tier3,Mars,Mars:schematic,mars_schematic,PAPER,兼容物品 · 三级火箭蓝图,schematicRocketTier3,0
+ALIAS,legacy_schematic_cargo_rocket,Mars,Mars:schematic,mars_schematic,PAPER,兼容物品 · 货运火箭蓝图,schematicCargoRocket,1
+ALIAS,legacy_schematic_astro_miner,Mars,Mars:schematic,mars_schematic,PAPER,兼容物品 · 自动采矿器蓝图,schematicAstroMiner,2
+ALIAS,legacy_rocket_tier2,Mars,Mars:spaceship,mars_spaceship,PAPER,兼容物品 · 二级火箭,rocketTier2,0
+ALIAS,legacy_rocket_tier2_18cargo,Mars,Mars:spaceship,mars_spaceship,PAPER,兼容物品 · 二级火箭（18格）,rocketTier2_18cargo,1
+ALIAS,legacy_rocket_tier2_36cargo,Mars,Mars:spaceship,mars_spaceship,PAPER,兼容物品 · 二级火箭（36格）,rocketTier2_36cargo,2
+ALIAS,legacy_rocket_tier2_54cargo,Mars,Mars:spaceship,mars_spaceship,PAPER,兼容物品 · 二级火箭（54格）,rocketTier2_54cargo,3
+ALIAS,legacy_rocket_tier2_prefueled,Mars,Mars:spaceship,mars_spaceship,PAPER,兼容物品 · 二级火箭（满燃料）,rocketTier2_prefueled,4
+ALIAS,legacy_cargo_rocket_18cargo,Mars,Mars:spaceship,mars_spaceship,PAPER,兼容物品 · 货运火箭（18格）,cargoRocket_18cargo,11
+ALIAS,legacy_cargo_rocket_36cargo,Mars,Mars:spaceship,mars_spaceship,PAPER,兼容物品 · 货运火箭（36格）,cargoRocket_36cargo,12
+ALIAS,legacy_cargo_rocket_54cargo,Mars,Mars:spaceship,mars_spaceship,PAPER,兼容物品 · 货运火箭（54格）,cargoRocket_54cargo,13
+ALIAS,legacy_cargo_rocket_prefueled,Mars,Mars:spaceship,mars_spaceship,PAPER,兼容物品 · 货运火箭（满燃料）,cargoRocket_prefueled,14
+ALIAS,legacy_rocket_tier3,Asteroids,Asteroids:tier3Rocket,asteroids_tier3_rocket,PAPER,兼容物品 · 三级火箭,rocketTier3,0
+ALIAS,legacy_rocket_tier3_18cargo,Asteroids,Asteroids:tier3Rocket,asteroids_tier3_rocket,PAPER,兼容物品 · 三级火箭（18格）,rocketTier3_18cargo,1
+ALIAS,legacy_rocket_tier3_36cargo,Asteroids,Asteroids:tier3Rocket,asteroids_tier3_rocket,PAPER,兼容物品 · 三级火箭（36格）,rocketTier3_36cargo,2
+ALIAS,legacy_rocket_tier3_54cargo,Asteroids,Asteroids:tier3Rocket,asteroids_tier3_rocket,PAPER,兼容物品 · 三级火箭（54格）,rocketTier3_54cargo,3
+ALIAS,legacy_rocket_tier3_prefueled,Asteroids,Asteroids:tier3Rocket,asteroids_tier3_rocket,PAPER,兼容物品 · 三级火箭（满燃料）,rocketTier3_prefueled,4

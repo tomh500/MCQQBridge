@@ -11,6 +11,7 @@ import org.bukkit.Keyed;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.event.player.PlayerRecipeDiscoverEvent;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -67,6 +68,8 @@ final class LunarMaterials implements Listener {
 
     private static final int LAMP_ID = 4;
     private static final int ROCK_ID = 5;
+    private static final List<BlockFace> NEIGHBORS = List.of(BlockFace.UP, BlockFace.DOWN,
+            BlockFace.NORTH, BlockFace.SOUTH, BlockFace.WEST, BlockFace.EAST);
     static final Material LAMP = Material.PEARLESCENT_FROGLIGHT;
     private static final String LAMP_NAME = "月面勘测灯";
     private static final int ID_BITS = 3;
@@ -182,6 +185,7 @@ final class LunarMaterials implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPlace(BlockPlaceEvent event) {
         Block block = event.getBlockPlaced();
+        if (event.canBuild()) refreshRockFaces(block, event.getPlayer());
         int carrierId = carrierId(block.getType());
         if (carrierId == 0 || !event.canBuild()) {
             return;
@@ -213,10 +217,39 @@ final class LunarMaterials implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBreakWithoutDrops(BlockBreakEvent event) {
+        refreshRockFaces(event.getBlock(), event.getPlayer());
         if ((!event.isDropItems() || event.getPlayer().getGameMode() == GameMode.CREATIVE)
                 && markedId(event.getBlock(), event.getBlock().getType()) != 0) {
             setMarker(event.getBlock(), 0);
         }
+    }
+
+    // Vanilla neighbor updates and client prediction can both alter mushroom faces.
+    private void refreshRockFaces(Block origin, org.bukkit.entity.Player player) {
+        var world = origin.getWorld();
+        var candidates = new java.util.ArrayList<Block>();
+        for (BlockFace face : NEIGHBORS) {
+            int x = origin.getX() + face.getModX();
+            int y = origin.getY() + face.getModY();
+            int z = origin.getZ() + face.getModZ();
+            if (y < world.getMinHeight() || y >= world.getMaxHeight() || !world.isChunkLoaded(x >> 4, z >> 4)) continue;
+            Block block = world.getBlockAt(x, y, z);
+            if (block.getType() == Material.BROWN_MUSHROOM_BLOCK && (isMarked(block)
+                    || world.getGenerator() instanceof LunarGenerator
+                    && block.getBlockData().getAsString().equals(LunarGenerator.ROCK_STATE))) {
+                candidates.add(block);
+            }
+        }
+        if (candidates.isEmpty()) return;
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            var rock = Bukkit.createBlockData(LunarGenerator.ROCK_STATE);
+            for (Block block : candidates) {
+                if (!world.isChunkLoaded(block.getX() >> 4, block.getZ() >> 4)
+                        || block.getType() != Material.BROWN_MUSHROOM_BLOCK) continue;
+                if (!block.getBlockData().equals(rock)) block.setBlockData(rock, false);
+                if (player.isOnline() && player.getWorld() == world) player.sendBlockChange(block.getLocation(), rock);
+            }
+        });
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)

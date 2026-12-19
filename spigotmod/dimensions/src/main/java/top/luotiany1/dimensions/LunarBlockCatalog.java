@@ -76,7 +76,11 @@ final class LunarBlockCatalog {
         }
     }
 
-    record Source(Module module, String symbol, Registration registration) {}
+    record Source(Module module, String symbol, Registration registration, int metadata) {
+        Source(Module module, String symbol, Registration registration) {
+            this(module, symbol, registration, -1);
+        }
+    }
 
     record Entry(NamespacedKey key, String displayName, Source source, Material carrier, Category category,
                  Status status, boolean decorativePlacement, List<ExistingFeature> existingFeatures, String scope) {
@@ -93,9 +97,9 @@ final class LunarBlockCatalog {
         }
     }
 
-    private record SourceId(Module module, String symbol) {}
+    private record SourceId(Module module, String symbol, int metadata) {}
 
-    private static final List<Entry> ENTRIES = List.of(
+    private static final List<Entry> FAMILIES = List.of(
             planned(ASTEROIDS, "beamReceiver", "beam_intake", "定向能束接收器", Material.TARGET, ENERGY, "接收和计量定向能量"),
             planned(ASTEROIDS, "beamReflector", "beam_relay", "定向能束转发器", Material.LODESTONE, ENERGY, "转发路径和信号衰减"),
             planned(ASTEROIDS, "blockBasic", "asteroid_matrix", "小行星基岩", Material.BASALT, TERRAIN, "小行星地层、矿物和掉落变体"),
@@ -186,11 +190,130 @@ final class LunarBlockCatalog {
                     Material.LIME_STAINED_GLASS, FLUID, "流动、接触和生物互作")
     );
 
+    // Only inventory subtypes have IDs. Facing, growth and multiblock state stay on the block.
+    private static final List<Entry> VARIANTS = List.of(
+            variant(CORE, "basicBlock", 3, "tin_decoration_1", "装饰锡块Ⅰ"),
+            variant(CORE, "basicBlock", 4, "tin_decoration_2", "装饰锡块Ⅱ"),
+            variant(CORE, "basicBlock", 5, "earth_copper_ore", "铜矿石"),
+            variant(CORE, "basicBlock", 6, "earth_tin_ore", "锡矿石"),
+            variant(CORE, "basicBlock", 7, "earth_aluminum_ore", "铝矿石"),
+            variant(CORE, "basicBlock", 8, "earth_silicon_ore", "硅矿石"),
+            variant(CORE, "basicBlock", 9, "copper_storage_block", "铜块"),
+            variant(CORE, "basicBlock", 10, "tin_storage_block", "锡块"),
+            variant(CORE, "basicBlock", 11, "aluminum_storage_block", "铝块"),
+            variant(CORE, "basicBlock", 12, "meteor_iron_block", "陨铁块"),
+            variant(CORE, "blockMoon", 0, "moon_copper_ore", "月球铜矿石"),
+            variant(CORE, "blockMoon", 1, "moon_tin_ore", "月球锡矿石"),
+            variant(CORE, "blockMoon", 2, "moon_cheese_ore", "奶酪矿石"),
+            variant(CORE, "blockMoon", 3, "moon_dirt", "月球泥土"),
+            variant(CORE, "blockMoon", 4, "moon_stone", "月球石头"),
+            variant(CORE, "blockMoon", 5, "moon_grass", "月面草皮"),
+            variant(CORE, "blockMoon", 14, "moon_dungeon_bricks", "月球地牢砖"),
+            variant(MARS, "marsBlock", 0, "mars_copper_ore", "火星铜矿石"),
+            variant(MARS, "marsBlock", 1, "mars_tin_ore", "火星锡矿石"),
+            variant(MARS, "marsBlock", 2, "mars_desh_ore", "戴斯矿石"),
+            variant(MARS, "marsBlock", 3, "mars_iron_ore", "火星铁矿石"),
+            variant(MARS, "marsBlock", 4, "mars_cobblestone", "火星圆石"),
+            variant(MARS, "marsBlock", 5, "mars_surface", "火星地表岩石"),
+            variant(MARS, "marsBlock", 6, "mars_subsoil", "火星地底岩石"),
+            variant(MARS, "marsBlock", 7, "mars_dungeon_bricks", "火星地牢砖"),
+            variant(MARS, "marsBlock", 8, "desh_block", "戴斯块"),
+            variant(MARS, "marsBlock", 9, "mars_stone", "火星石头"),
+            variant(ASTEROIDS, "blockBasic", 0, "asteroid_rock_0", "行星岩Ⅰ"),
+            variant(ASTEROIDS, "blockBasic", 1, "asteroid_rock_1", "行星岩Ⅱ"),
+            variant(ASTEROIDS, "blockBasic", 2, "asteroid_rock_2", "行星岩Ⅲ"),
+            variant(ASTEROIDS, "blockBasic", 3, "asteroid_aluminum_ore", "小行星铝矿石"),
+            variant(ASTEROIDS, "blockBasic", 4, "asteroid_ilmenite_ore", "钛铁矿石"),
+            variant(ASTEROIDS, "blockBasic", 5, "asteroid_iron_ore", "小行星铁矿石"),
+            variant(CORE, "machineBase", 0, "coal_generator", "燃煤发电机"),
+            variant(CORE, "machineBase", 12, "ingot_compressor", "压缩机"),
+            variant(CORE, "machineBase2", 0, "electric_compressor", "电动压缩机"),
+            variant(CORE, "machineBase2", 4, "circuit_fabricator", "元件制造台"),
+            variant(CORE, "machineBase2", 8, "oxygen_storage_module", "储氧模块"),
+            variant(CORE, "machineTiered", 0, "energy_storage_module", "能量存储模块"),
+            variant(CORE, "machineTiered", 4, "electric_furnace", "电炉"),
+            variant(CORE, "machineTiered", 8, "energy_storage_cluster", "储能簇"),
+            variant(CORE, "machineTiered", 12, "electric_arc_furnace", "电弧炉"),
+            variant(MARS, "machine", 0, "terraformer", "地形改造机"),
+            variant(MARS, "machine", 4, "cryogenic_chamber", "低温仓"),
+            variant(MARS, "machine", 8, "launch_controller", "发射控制器"),
+            variant(MARS, "machineT2", 0, "gas_liquefier", "气体液化器"),
+            variant(MARS, "machineT2", 4, "methane_synthesizer", "甲烷合成器"),
+            variant(MARS, "machineT2", 8, "water_electrolyzer", "水电解器"),
+            variant(MARS, "rock", 0, "slimeling_egg_red", "红色黏滑怪蛋"),
+            variant(MARS, "rock", 1, "slimeling_egg_blue", "蓝色黏滑怪蛋"),
+            variant(MARS, "rock", 2, "slimeling_egg_yellow", "黄色黏滑怪蛋"),
+            variant(CORE, "aluminumWire", 0, "aluminum_wire", "铝线"),
+            variant(CORE, "aluminumWire", 1, "heavy_aluminum_wire", "重型铝线"),
+            variant(CORE, "cargoLoader", 0, "cargo_loader", "货物装载机"),
+            variant(CORE, "cargoLoader", 4, "cargo_unloader", "货物卸载机"),
+            variant(CORE, "solarPanel", 0, "basic_solar_panel", "基础太阳能板"),
+            variant(CORE, "solarPanel", 4, "advanced_solar_panel", "高级太阳能板"),
+            variant(CORE, "oxygenCompressor", 0, "oxygen_compressor", "氧气压缩机"),
+            variant(CORE, "oxygenCompressor", 4, "oxygen_decompressor", "氧气解压机"),
+            variant(CORE, "landingPad", 1, "buggy_fueling_pad", "月球车加油平台"),
+            variant(CORE, "landingPad", 2, "cargo_pad", "货运平台"),
+            variant(CORE, "sealableBlock", 0, "sealed_hv_cable", "气密高压电缆"),
+            variant(CORE, "sealableBlock", 1, "sealed_oxygen_pipe", "气密氧气管"),
+            variant(CORE, "sealableBlock", 2, "sealed_copper_cable", "气密铜缆"),
+            variant(CORE, "sealableBlock", 3, "sealed_gold_cable", "气密金缆"),
+            variant(CORE, "sealableBlock", 4, "sealed_te_conduit", "气密能量导管"),
+            variant(CORE, "sealableBlock", 5, "sealed_glassfibre_cable", "气密玻璃纤维电缆"),
+            variant(CORE, "sealableBlock", 6, "sealed_lv_cable", "气密低压电缆"),
+            variant(CORE, "sealableBlock", 7, "sealed_itempipe_stone", "气密石质物品管"),
+            variant(CORE, "sealableBlock", 8, "sealed_itempipe_cobblestone", "气密圆石物品管"),
+            variant(CORE, "sealableBlock", 9, "sealed_liquidpipe_stone", "气密石质流体管"),
+            variant(CORE, "sealableBlock", 10, "sealed_liquidpipe_cobblestone", "气密圆石流体管"),
+            variant(CORE, "sealableBlock", 11, "sealed_powerpipe_stone", "气密石质能量管"),
+            variant(CORE, "sealableBlock", 12, "sealed_powerpipe_gold", "气密金质能量管"),
+            variant(CORE, "sealableBlock", 13, "sealed_me_cable", "气密ME线缆"),
+            variant(CORE, "sealableBlock", 14, "sealed_aluminum_wire", "气密铝线"),
+            variant(CORE, "sealableBlock", 15, "sealed_heavy_aluminum_wire", "气密重型铝线"),
+            variant(CORE, "oxygenPipe", 0, "oxygen_pipe_black", "黑色氧气管"),
+            variant(CORE, "oxygenPipe", 1, "oxygen_pipe_red", "红色氧气管"),
+            variant(CORE, "oxygenPipe", 2, "oxygen_pipe_green", "绿色氧气管"),
+            variant(CORE, "oxygenPipe", 3, "oxygen_pipe_brown", "棕色氧气管"),
+            variant(CORE, "oxygenPipe", 4, "oxygen_pipe_blue", "蓝色氧气管"),
+            variant(CORE, "oxygenPipe", 5, "oxygen_pipe_purple", "紫色氧气管"),
+            variant(CORE, "oxygenPipe", 6, "oxygen_pipe_cyan", "青色氧气管"),
+            variant(CORE, "oxygenPipe", 7, "oxygen_pipe_silver", "浅灰色氧气管"),
+            variant(CORE, "oxygenPipe", 8, "oxygen_pipe_gray", "灰色氧气管"),
+            variant(CORE, "oxygenPipe", 9, "oxygen_pipe_pink", "粉色氧气管"),
+            variant(CORE, "oxygenPipe", 10, "oxygen_pipe_lime", "黄绿色氧气管"),
+            variant(CORE, "oxygenPipe", 11, "oxygen_pipe_yellow", "黄色氧气管"),
+            variant(CORE, "oxygenPipe", 12, "oxygen_pipe_light_blue", "淡蓝色氧气管"),
+            variant(CORE, "oxygenPipe", 13, "oxygen_pipe_magenta", "品红色氧气管"),
+            variant(CORE, "oxygenPipe", 14, "oxygen_pipe_orange", "橙色氧气管"),
+            variant(CORE, "oxygenPipe", 15, "oxygen_pipe_white", "白色氧气管"),
+            variant(CORE, "slabGCHalf", 0, "tin_panel_slab", "装饰锡块Ⅰ台阶"),
+            variant(CORE, "slabGCHalf", 1, "tin_trim_slab", "装饰锡块Ⅱ台阶"),
+            variant(CORE, "slabGCHalf", 2, "moon_stone_slab", "月岩台阶"),
+            variant(CORE, "slabGCHalf", 3, "moon_brick_slab", "月球地牢砖台阶"),
+            variant(CORE, "slabGCHalf", 4, "mars_cobble_slab", "火星圆石台阶"),
+            variant(CORE, "slabGCHalf", 5, "mars_brick_slab", "火星地牢砖台阶"),
+            variant(CORE, "wallGC", 0, "tin_panel_wall", "装饰锡块Ⅰ墙"),
+            variant(CORE, "wallGC", 1, "tin_trim_wall", "装饰锡块Ⅱ墙"),
+            variant(CORE, "wallGC", 2, "moon_stone_wall", "月岩墙"),
+            variant(CORE, "wallGC", 3, "moon_brick_wall", "月球地牢砖墙"),
+            variant(CORE, "wallGC", 4, "mars_cobble_wall", "火星圆石墙"),
+            variant(CORE, "wallGC", 5, "mars_brick_wall", "火星地牢砖墙")
+    );
+
+    private static Entry variant(Module module, String symbol, int metadata, String id, String displayName) {
+        Entry family = FAMILIES.stream().filter(entry -> entry.source().module() == module
+                && entry.source().symbol().equals(symbol)).findFirst().orElseThrow();
+        var source = new Source(module, symbol, family.source().registration(), metadata);
+        return new Entry(catalogKey(id), displayName, source, family.carrier(), family.category(),
+                Status.CARRIER_ONLY, family.decorativePlacement(), List.of(), "仅支持基础放置与回收");
+    }
+
+    private static final List<Entry> ENTRIES = java.util.stream.Stream.concat(FAMILIES.stream(), VARIANTS.stream()).toList();
     private static final Map<NamespacedKey, Entry> BY_KEY = ENTRIES.stream()
             .collect(Collectors.toUnmodifiableMap(Entry::key, Function.identity()));
     private static final Map<SourceId, Entry> BY_SOURCE = ENTRIES.stream()
             .collect(Collectors.toUnmodifiableMap(
-                    entry -> new SourceId(entry.source().module(), entry.source().symbol()), Function.identity()));
+                    entry -> new SourceId(entry.source().module(), entry.source().symbol(), entry.source().metadata()),
+                    Function.identity()));
 
     private LunarBlockCatalog() {}
 
@@ -214,7 +337,12 @@ final class LunarBlockCatalog {
     }
 
     static Optional<Entry> findSource(Module module, String symbol) {
-        return Optional.ofNullable(BY_SOURCE.get(new SourceId(module, symbol)));
+        return findSource(module, symbol, -1);
+    }
+
+    static Optional<Entry> findSource(Module module, String symbol, int metadata) {
+        if (module == CORE && symbol.equals("landingPad") && metadata == 0) return findSource(module, symbol);
+        return Optional.ofNullable(BY_SOURCE.get(new SourceId(module, symbol, metadata)));
     }
 
     private static NamespacedKey catalogKey(String id) {
