@@ -59,6 +59,7 @@ final class EarthRecipeBook {
             pair(IRON, "IRON_INGOT"), new Plan(BRONZE, 1, "", List.of(COPPER, TIN)),
             new Plan(STEEL, 1, "", List.of("COAL", IRON, "COAL")),
             new Plan(METEOR_PLATE, 1, "", List.of(METEOR)),
+            new Plan("legacy_reinforced_plate_t2", 1, "", List.of(PLATE, METEOR_PLATE)),
             new Plan(PLATE, 2, "ABC/ABC", List.of(STEEL, AL, BRONZE)));
 
     private static Plan pair(String result, String input) {

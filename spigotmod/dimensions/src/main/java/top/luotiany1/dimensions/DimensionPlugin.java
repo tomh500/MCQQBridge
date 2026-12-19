@@ -129,6 +129,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         new EarthBuggy(this).register();
         new EarthEvents(this).register();
         new EarthWear(this).register();
+        new EarthTreasure(this).register();
         new EarthCheese(this).register();
         earthGuide = new EarthGuide(this);
         var blockIds = new LinkedHashSet<String>();
@@ -149,7 +150,9 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
             return meta != null && meta.hasItemModel() ? meta.getItemModel().toString() : null;
         }, this::canGive);
         if (packEnabled && master.sdk().enabled()) {
-            var playable = new LinkedHashSet<>(LunarMaterials.itemIds());
+            var playable = new LinkedHashSet<>(CreativeOrder.BLOCKS);
+            playable.addAll(CreativeOrder.ITEMS);
+            playable.addAll(LunarMaterials.itemIds());
             compatibilityItems.ids().stream().filter(id -> GalacticAttributes.food(id) != null)
                     .forEach(playable::add);
             playable.add("legacy_tin_canister");

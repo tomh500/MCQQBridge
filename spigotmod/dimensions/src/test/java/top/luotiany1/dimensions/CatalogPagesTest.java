@@ -7,6 +7,10 @@ import com.google.gson.JsonParser;
 
 public final class CatalogPagesTest {
     public static void main(String[] args) {
+        assert CreativeOrder.BLOCKS.stream().distinct().count() == 90;
+        assert CreativeOrder.ITEMS.stream().distinct().count() == 45;
+        assert CreativeOrder.BLOCKS.get(2).equals(RocketPlatform.PAD_ID);
+        for (String id : CreativeOrder.ITEMS.subList(2, 7)) assert RocketPlatform.tierOne(id);
         for (int size : new int[]{0, 1, 96, 97, 128, 437, 1536}) {
             var pages = LunarMaterials.pages("test", IntStream.range(0, size).boxed().toList(), List.of(1));
             int next = 0;
