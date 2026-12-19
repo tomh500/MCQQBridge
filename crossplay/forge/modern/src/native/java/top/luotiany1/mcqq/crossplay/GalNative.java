@@ -37,7 +37,8 @@ final class GalNative {
             if (definitions.entries().isEmpty()) return null;
             GalNative state = new GalNative(definitions);
             endpoint.onRequest(GalRegistry.ACTION, (client, payload) ->
-                    payload.length == 0 && state.ready() ? definitions.digest().getBytes(StandardCharsets.US_ASCII) : null);
+                    payload.length == 0 ? (state.ready() ? definitions.digest() : GalRegistry.COMPATIBILITY)
+                            .getBytes(StandardCharsets.US_ASCII) : null);
             return state;
         } catch (IOException | IllegalArgumentException invalid) {
             LoggerFactory.getLogger("MasterGAL").warn("Cannot load local native registry", invalid);
