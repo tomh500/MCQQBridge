@@ -1,6 +1,7 @@
 package top.luotiany1.mcqq.crossplay;
 
 import java.util.*;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import org.bukkit.Bukkit;
@@ -15,6 +16,7 @@ import org.bukkit.plugin.Plugin;
 /** Server-owned prototypes. Does not alter the vanilla command or registry. */
 public final class GalItems implements Listener, TabExecutor {
     private final Map<String, Predicate<Player>> access = new HashMap<>();
+    private final Map<String, BiPredicate<Player, String>> creativeAccess = new HashMap<>();
     private boolean creativeSync;
     void setCreativeSync(boolean enabled) { this.creativeSync = enabled; }
     private final Map<String, ItemStack> items = new TreeMap<>();
@@ -37,6 +39,13 @@ public final class GalItems implements Listener, TabExecutor {
 
     public void register(Plugin owner, Map<String, ItemStack> prototypes,
                          Function<ItemStack, String> modelId, Predicate<Player> permitted) {
+        register(owner, prototypes, modelId, permitted, (player, key) -> permitted.test(player));
+    }
+
+    public void register(Plugin owner, Map<String, ItemStack> prototypes,
+                         Function<ItemStack, String> modelId, Predicate<Player> permitted,
+                         BiPredicate<Player, String> creativePermitted) {
+        Objects.requireNonNull(creativePermitted);
         Objects.requireNonNull(permitted);
         Objects.requireNonNull(modelId);
         String prefix = owner.getName().toLowerCase(Locale.ROOT) + ":";
@@ -52,6 +61,7 @@ public final class GalItems implements Listener, TabExecutor {
             items.put(key, stack.clone());
             owners.put(key, owner);
             access.put(key, permitted);
+            creativeAccess.put(key, creativePermitted);
         });
         readers.put(owner, modelId);
     }
@@ -60,6 +70,7 @@ public final class GalItems implements Listener, TabExecutor {
     public void onDisable(PluginDisableEvent event) {
         Plugin owner = event.getPlugin();
         readers.remove(owner);
+        creativeAccess.keySet().removeIf(id -> owners.get(id) == owner);
         access.keySet().removeIf(id -> owners.get(id) == owner);
         items.keySet().removeIf(id -> owners.get(id) == owner);
         owners.values().removeIf(plugin -> plugin == owner);
@@ -73,7 +84,8 @@ public final class GalItems implements Listener, TabExecutor {
         for (Map.Entry<Plugin, Function<ItemStack, String>> reader : readers.entrySet()) {
             String key = reader.getValue().apply(cursor);
             if (key == null || owners.get(key) != reader.getKey()) continue;
-            if (!(event.getWhoClicked() instanceof Player) || !access.get(key).test((Player) event.getWhoClicked())) {
+            if (!(event.getWhoClicked() instanceof Player)
+                    || !creativeAccess.get(key).test((Player) event.getWhoClicked(), key)) {
                 event.setCancelled(true);
                 return;
             }
