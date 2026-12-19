@@ -8,7 +8,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.3.15"
+VERSION = "0.3.16"
 NATIVE_TARGETS = ("26.2", "26.3", "26.4", "26.4.1")
 TARGETS = ("26.1", "26.1.1", "26.1.2") + NATIVE_TARGETS
 PACKAGE = "top/luotiany1/mcqq/crossplay/"
@@ -34,7 +34,8 @@ def modern_entries(version, implementation="ForgeModernClient", classifier=""):
 def main(java, output=None):
     build = ROOT / "build"
     entries = read(build / "libs" / f"ForgeMaster-{VERSION}.jar")
-    for component in ("GalRegistry", "GalRegistrySync", "LegacyJei", "LegacyCatalogPages", "LegacyCatalogConsent"):
+    for component in ("GalRegistry", "GalRegistrySync", "LegacyJei", "LegacyCatalogPages", "LegacyCatalogConsent",
+                      "GalDisplayClass", "GalDisplayBatch"):
         if PACKAGE + component + ".class" not in entries:
             raise ValueError(f"Missing {component} in Forge base")
     for game, suffix in (("1.8", "18"), ("1.8.8", "188"), ("1.8.9", "189")):
@@ -58,9 +59,13 @@ def main(java, output=None):
         renderer = PACKAGE + ("ForgeRender262" if version in ("26.2", "26.3") else "ForgeRender264") + ".class"
         if entries.setdefault(renderer, compiled[renderer]) != compiled[renderer]:
             raise ValueError(f"Renderer ABI mismatch for {version}")
-        prefixes = ("ServerContent", "ForgeContent", "GalTrust", "GalCatalogPages", "GalDisplay", "GalScreen",
+        # Keep the Java 8 base's GalDisplayClass and GalDisplayBatch in the universal JAR.
+        prefixes = ("ServerContent", "ForgeContent", "GalTrust", "GalCatalogPages", "GalDisplay.class", "GalDisplay$", "GalScreen",
                     "ForgeNative", "GalNative", "GalGeneration")
         content.append({k: v for k, v in compiled.items() if k.startswith(tuple(PACKAGE + p for p in prefixes))})
+        if not any(name.startswith(PACKAGE + "GalDisplay$Prompt$") and b"/BookViewScreen" in data
+                   for name, data in content[-1].items()):
+            raise ValueError(f"Missing display book preview for {version}")
         for name in ("ForgeNative", "GalNative", "GalNativeStatus", "GalNative$Renderer",
                      "GalNative$RendererFactory", "GalGeneration"):
             if PACKAGE + name + ".class" not in content[-1]:

@@ -162,8 +162,8 @@ public final class GalDisplay {
         private void openBook() {
             if (!current() || classes.isEmpty() || preview != null) return;
             String text = trust.address() + "\n" + classes.get(index) + "\n\n" + trust.batchListing(offer, index);
-            var pages = new ArrayList<Component>();
-            var lines = new ArrayList<String>();
+            List<Component> pages = new ArrayList<>();
+            List<String> lines = new ArrayList<>();
             // Vanilla's page area is 114 x 128. Use literal text only, without click actions.
             for (String line : text.replace('\u00a7', '?').split("\\R", -1)) {
                 do {
