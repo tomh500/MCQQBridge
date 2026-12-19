@@ -37,6 +37,29 @@ final class CatalogBlocks implements Listener {
     private final boolean packEnabled;
     private final NamespacedKey itemKey;
     private final Set<Material> carriers;
+    private final Set<Block> restoring = new java.util.LinkedHashSet<>();
+    private final LaunchPads<Block> pads = new LaunchPads<>() {
+        Block relative(Block block, int dx, int dz) { return block.getRelative(dx, 0, dz); }
+        boolean loaded(Block block) { return block.getWorld().isChunkLoaded(block.getX() >> 4, block.getZ() >> 4); }
+        boolean part(Block block) { return RocketPlatform.PAD_ID.equals(idAt(block)); }
+        void remove(Block block) { removeMarked(block, RocketPlatform.PAD_ID); }
+        private NamespacedKey key(Block block) {
+            return new NamespacedKey(plugin, "pad_link_v1/" + position(block));
+        }
+        Byte link(Block block) {
+            var data = block.getChunk().getPersistentDataContainer();
+            var key = key(block);
+            return data.has(key, PersistentDataType.BYTE) ? data.get(key, PersistentDataType.BYTE) : null;
+        }
+        void link(Block block, Byte value) {
+            var data = block.getChunk().getPersistentDataContainer();
+            if (value == null) data.remove(key(block));
+            else data.set(key(block), PersistentDataType.BYTE, value);
+        }
+    };
+
+    Block padCenter(Block component) { return pads.center(component); }
+    void padOccupiedBy(java.util.function.Predicate<Block> occupied) { pads.occupied = occupied; }
 
     CatalogBlocks(DimensionPlugin plugin, boolean packEnabled) {
         this.packEnabled = packEnabled;
@@ -77,8 +100,22 @@ final class CatalogBlocks implements Listener {
             int y = pos >> 8;
             if (y < chunk.getWorld().getMinHeight() || y >= chunk.getWorld().getMaxHeight()) continue;
             var block = chunk.getBlock(pos & 15, y, (pos >> 4) & 15);
-            if (key.equals(markerKey(plugin, block))) normalizePad(block);
+            if (key.equals(markerKey(plugin, block)) && RocketPlatform.padCarrier(block.getType())) {
+                normalizePad(block);
+                if (restoring.isEmpty()) Bukkit.getScheduler().runTask(plugin, this::assembleRestored);
+                restoring.add(block);
+            }
         }
+    }
+
+    private void assembleRestored() {
+        var iterator = restoring.iterator();
+        for (int budget = 16; budget > 0 && iterator.hasNext(); budget--) {
+            var block = iterator.next();
+            iterator.remove();
+            padCenter(block);
+        }
+        if (!restoring.isEmpty()) Bukkit.getScheduler().runTask(plugin, this::assembleRestored);
     }
 
     static boolean flatten(TrapDoor door) {
@@ -192,6 +229,7 @@ final class CatalogBlocks implements Listener {
             }
             if (entry != null && RocketPlatform.PAD_ID.equals(entry.id())) normalizePad(block);
             setMarker(block, entry);
+            if (entry != null && RocketPlatform.PAD_ID.equals(entry.id())) padCenter(block);
         }
     }
 
@@ -200,6 +238,11 @@ final class CatalogBlocks implements Listener {
         String id = idAt(event.getBlock());
         if (id != null && !DimensionPlugin.canPlay(event.getPlayer())) {
             event.setCancelled(true);
+            return;
+        }
+        if (RocketPlatform.PAD_ID.equals(id) && !pads.canBreak(event.getBlock())) {
+            event.setCancelled(true);
+            event.getPlayer().sendMessage("请等待平台全部加载，并先回收平台上的火箭。");
             return;
         }
         var ore = EarthOres.Ore.find(id);
@@ -229,6 +272,7 @@ final class CatalogBlocks implements Listener {
                 pendingDrops.remove(block);
                 if (block.getWorld().isChunkLoaded(block.getX() >> 4, block.getZ() >> 4)
                         && block.getType() != formerType && idAt(block) == null) {
+                    if (RocketPlatform.PAD_ID.equals(entry.id())) pads.dismantle(block);
                     setMarker(block, null);
                 }
             });
@@ -244,6 +288,7 @@ final class CatalogBlocks implements Listener {
             return;
         }
 
+        int padCount = RocketPlatform.PAD_ID.equals(entry.id()) ? pads.dismantle(block) : 0;
         setMarker(block, null);
         var result = pendingDrops.remove(block);
         if (event.isCancelled()) {
@@ -264,7 +309,8 @@ final class CatalogBlocks implements Listener {
         for (var entity : event.getItems()) {
             ItemStack drop = entity.getItemStack();
             if (RocketPlatform.PAD_ID.equals(entry.id()) && drop.getType() == formerType && !drop.hasItemMeta()) {
-                entity.setItemStack(item(entry.id(), drop.getAmount()));
+                entity.setItemStack(item(entry.id(), padCount));
+                return;
             } else if (EarthLighting.matches(entry.id(), formerType)
                     && drop.getType() == EarthLighting.dropped(formerType) && !drop.hasItemMeta()) {
                 entity.setItemStack(item(entry.id(), drop.getAmount()));
@@ -355,8 +401,11 @@ final class CatalogBlocks implements Listener {
     }
 
     static NamespacedKey markerKey(org.bukkit.plugin.Plugin plugin, Block block) {
-        int position = (block.getY() << 8) | ((block.getZ() & 15) << 4) | (block.getX() & 15);
-        return new NamespacedKey(plugin, MARKER_PREFIX + position);
+        return new NamespacedKey(plugin, MARKER_PREFIX + position(block));
+    }
+
+    private static int position(Block block) {
+        return (block.getY() << 8) | ((block.getZ() & 15) << 4) | (block.getX() & 15);
     }
 
     private static LunarBlockCatalog.Entry entryForCarrier(String id, Material type) {
