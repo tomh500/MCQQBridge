@@ -123,7 +123,26 @@ final class EarthTreasure implements Listener {
                     && half.getRelative(BlockFace.UP).getType().isOccluding()) return;
         }
         var menu = new Menu(player, block, blocks, id);
-        var items = read(blocks);
+        new StorageMenu(plugin, player, LunarBlockCatalog.find(id).orElseThrow().displayName(),
+                tier + " 级补给箱 · " + blocks.size() * SLOTS + " 格", true,
+                () -> valid(menu), () -> read(blocks),
+                (take, slot, expected, limit) -> transfer(menu, take, slot, expected, limit),
+                () -> fallback(menu)).open();
+    }
+
+    private boolean valid(Menu menu) {
+        if (!usable(menu.player, menu.origin)) return false;
+        for (var block : menu.blocks) {
+            if (!loaded(block) || !menu.id.equals(plugin.earthBlocks().idAt(block))
+                    || !unlocked(block, tier(menu.id)) || block.getY() + 1 < block.getWorld().getMaxHeight()
+                    && block.getRelative(BlockFace.UP).getType().isOccluding()) return false;
+        }
+        return menu.blocks.equals(halves(menu.origin, menu.id));
+    }
+
+    private void fallback(Menu menu) {
+        var player = menu.player;
+        var items = read(menu.blocks);
         if (items == null) {
             player.sendMessage("补给箱数据读取失败，已保留原库存。");
             return;
@@ -211,23 +230,28 @@ final class EarthTreasure implements Listener {
         var player = menu.player;
         if (player != event.getWhoClicked() || !usable(player, menu.origin) || event.getClickedInventory() == null
                 || !event.getCursor().getType().isAir() || !(event.isLeftClick() || event.isRightClick())) return;
-        for (var block : menu.blocks) {
-            if (!loaded(block) || !menu.id.equals(plugin.earthBlocks().idAt(block))
-                    || !unlocked(block, tier(menu.id))) return;
-        }
+        if (event.getRawSlot() < 0) return;
+        transfer(menu, event.getClickedInventory() == menu.inventory, event.getSlot(),
+                event.getCurrentItem(), event.isRightClick() ? 1 : Integer.MAX_VALUE);
+    }
+
+    private void transfer(Menu menu, boolean take, int slot, ItemStack expected, int limit) {
+        if (!valid(menu)) return;
+        var player = menu.player;
         var items = read(menu.blocks);
         if (items == null) return;
-        if (!Arrays.equals(items, menu.inventory.getContents())) {
+        if (player.getOpenInventory().getTopInventory().getHolder() == menu
+                && !Arrays.equals(items, menu.inventory.getContents())) {
             menu.inventory.setContents(items);
             return;
         }
         var bag = player.getInventory().getStorageContents();
-        if (event.getRawSlot() < 0) return;
-        boolean take = event.getRawSlot() < items.length;
-        int slot = event.getSlot();
         var from = take ? items : bag;
-        if (slot < 0 || slot >= from.length || from[slot] == null || !from[slot].equals(event.getCurrentItem())) return;
-        if (!EarthCargo.move(from, slot, take ? bag : items, event.isRightClick() ? 1 : Integer.MAX_VALUE)) return;
+        if (slot < 0 || slot >= from.length || from[slot] == null || !from[slot].equals(expected)) return;
+        if (!EarthCargo.move(from, slot, take ? bag : items, limit)) {
+            player.sendMessage("目标库存没有可用空间。");
+            return;
+        }
 
         // Validate both halves before changing either chunk or the player's inventory.
         var encoded = new byte[menu.blocks.size()][];

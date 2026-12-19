@@ -503,6 +503,10 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
                 }, galMenu);
     }
 
+    void machineMenu(Player player, GalMenu menu, IntConsumer result, Runnable vanilla) {
+        master.sdk().menu(player, menu, result, vanilla);
+    }
+
     void openActions(Player player, String title, String description, List<GalMenu.Button> buttons,
                      List<Material> icons, IntConsumer action, boolean useGal) {
         UUID world = player.getWorld().getUID();
@@ -839,7 +843,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
                 var item = new ItemStack(icons.get(slot));
                 var meta = item.getItemMeta();
                 meta.setDisplayName(buttons.get(slot).label);
-                if (slot == 0 && !description.isEmpty()) meta.setLore(List.of(description));
+                if (!description.isEmpty()) meta.setLore(description.lines().toList());
                 item.setItemMeta(meta);
                 inventory.setItem(slot, item);
             }

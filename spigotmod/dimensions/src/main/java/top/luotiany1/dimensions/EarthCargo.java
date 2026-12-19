@@ -95,11 +95,13 @@ final class EarthCargo implements Listener {
         final Block machine;
         final int size;
         final Inventory inventory;
+        final String title;
         Hold(Player player, Interaction rocket, Block machine, int size, String title) {
             this.player = player;
             this.rocket = rocket;
             this.machine = machine;
             this.size = size;
+            this.title = title;
             inventory = Bukkit.createInventory(this, Math.ceilDiv(size, 9) * 9, title);
         }
         @Override public Inventory getInventory() { return inventory; }
@@ -154,6 +156,16 @@ final class EarthCargo implements Listener {
     }
 
     private void show(Hold hold) {
+        String info = hold.machine == null ? (hold.rocket == null ? "着陆货物 · 仅可取出" : "火箭货舱 · 随火箭运输")
+                : LOADER.equals(plugin.earthBlocks().idAt(hold.machine))
+                ? "输入货物 → 供电装入火箭" : "火箭 → 供电卸货至此";
+        new StorageMenu(plugin, hold.player, hold.title, info, hold.machine != null || hold.rocket != null,
+                hold::valid, () -> hold.store().read(),
+                (take, slot, expected, limit) -> transfer(hold, take, slot, expected, limit),
+                () -> fallback(hold)).open();
+    }
+
+    private void fallback(Hold hold) {
         if (!hold.valid()) return;
         var items = hold.store().read();
         if (items == null) {
@@ -178,15 +190,22 @@ final class EarthCargo implements Listener {
                 || !event.getCursor().getType().isAir() || !(event.isLeftClick() || event.isRightClick())) return;
         boolean take = event.getClickedInventory() == hold.inventory;
         if (!take && (hold.machine == null && hold.rocket == null || event.getSlot() >= 36)) return;
+        transfer(hold, take, event.getSlot(), event.getCurrentItem(), event.isRightClick() ? 1 : Integer.MAX_VALUE);
+    }
+
+    private void transfer(Hold hold, boolean take, int slot, ItemStack expected, int limit) {
+        if (!hold.valid() || !take && hold.machine == null && hold.rocket == null) return;
         var store = hold.store();
         var items = store.read();
         if (items == null) return;
         var bag = hold.player.getInventory().getStorageContents();
-        int slot = event.getSlot();
         if (slot < 0 || take && slot >= items.length || !take && slot >= bag.length) return;
         var from = take ? items : bag;
-        if (from[slot] == null || !from[slot].equals(event.getCurrentItem())) return;
-        if (!move(from, slot, take ? bag : items, event.isRightClick() ? 1 : Integer.MAX_VALUE)) return;
+        if (from[slot] == null || !from[slot].equals(expected)) return;
+        if (!move(from, slot, take ? bag : items, limit)) {
+            hold.player.sendMessage("目标库存没有可用空间。");
+            return;
+        }
         var bytes = encode(items);
         if (bytes == null) {
             hold.player.sendMessage("物品数据过大，无法存入。");
@@ -287,10 +306,41 @@ final class EarthCargo implements Listener {
                 setFuel(block, 0);
                 return;
             }
+            if (!event.hasItem()) {
+                fuelPanel(player, block);
+                return;
+            }
             refill(player, block);
         } else {
             show(new Hold(player, null, block, BUFFER, LOADER.equals(id) ? "货物装载机 · 14 格" : "货物卸载机 · 14 格"));
         }
+        connect(player, block, id);
+    }
+
+    private void fuelPanel(Player player, Block block) {
+        if (!nearby(player, block) || !owns(player, block)) return;
+        var panel = new EarthUtilityMenu();
+        var rocket = platform.attached(player, block);
+        int recovered = player.getPersistentDataContainer().getOrDefault(credit, PersistentDataType.INTEGER, 0);
+        String info = "储罐 " + fuel(block) + " / " + TANK + " mB · 已回收 " + recovered + " mB\n"
+                + (rocket == null ? "未连接 · 放在发射平台外侧同一高度" : "火箭还需 " + platform.fuelSpace(rocket) + " mB")
+                + "\n输入燃料桶、燃料罐或连接炼油机 · 需要供电";
+        panel.add("注入回收燃料并启动", Material.BUCKET, () -> {
+            if (!owns(player, block)) return;
+            refill(player, block);
+            connect(player, block, FUEL);
+        });
+        panel.add("停止加注并回收余量", Material.HOPPER, () -> {
+            if (!owns(player, block)) return;
+            jobs.remove(block);
+            credit(player, fuel(block));
+            setFuel(block, 0);
+            fuelPanel(player, block);
+        });
+        panel.open(plugin, player, block, FUEL, info, () -> fuelPanel(player, block));
+    }
+
+    private void connect(Player player, Block block, String id) {
         Interaction rocket = platform.attached(player, block);
         if (rocket == null || freight(id) && platform.slots(rocket) == 0) {
             player.sendMessage("将装置放在自己火箭的 3×3 平台外侧同一高度。装卸货物需要储物火箭。");
