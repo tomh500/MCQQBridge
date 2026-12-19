@@ -104,7 +104,7 @@ class DailyReportTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.ai.complete.await_count, warm_calls + 1)
             arguments = render.call_args.args
             self.assertEqual(arguments[5], [("小明 · u1", 310, None), ("小明 · u2", 1, None)])
-            self.assertEqual(arguments[6][-1][1][0][2], ["小明 · u2"])
+            self.assertEqual(arguments[6][-1][1][0][2], ["小明(u2)"])
             self.assertEqual(self.ai.history.day("one", self.start.timestamp(), self.end.timestamp()), [])
             self.assertTrue(self.ai.history.recall("one", "红石"))
             await self.reports.scheduled("one", self.start, self.end)
@@ -114,6 +114,18 @@ class DailyReportTests(unittest.IsolatedAsyncioTestCase):
             render.assert_called_once()
         self.assertEqual(len(self.ai.history.day("one", self.end.timestamp(), self.end.timestamp()+1)), 1)
         self.assertEqual(len(self.ai.history.day("two", self.start.timestamp(), self.end.timestamp())), 1)
+
+    async def test_text_only_delivery_when_image_upload_fails(self):
+        notify = AsyncMock()
+        reports = DailyReports(self.ai, self.settings, self.send, notify=notify)
+        self.ai.config["enabled"] = False
+        self.send.side_effect = RuntimeError("quota")
+        with patch("mcqq.group_reports.render", return_value=[b"img"]):
+            await reports.scheduled("one", self.start, self.end)
+            await reports.scheduled("one", self.start, self.end)
+        notify.assert_awaited_once()
+        self.assertIn("LLM", notify.await_args.args[1])
+        self.assertIn("条消息", notify.await_args.args[1])
 
     async def test_evening_cutoff_counts_boundary_message_in_next_report(self):
         notify = AsyncMock()

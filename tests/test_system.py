@@ -245,7 +245,7 @@ class RoutingTests(unittest.IsolatedAsyncioTestCase):
                                         "base_url": "http://afterglow", "api_key": "synthetic"}))
             bridge = Afterglow(path)
             self.assertIn("仅向", await bridge.respond("stranger", "hello"))
-            self.assertEqual(bridge.history, {})
+            self.assertFalse(bridge.locks)
             response = AsyncMock()
             response.status = 200
             response.json.return_value = {"choices": [{"message": {"content": "reply"}}]}
@@ -256,7 +256,7 @@ class RoutingTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await bridge.respond("owner", "hello"), "reply")
                 response.json.return_value = {"policy": {"should_reply": False}}
                 self.assertIsNone(await bridge.respond("owner", "hello again"))
-            self.assertEqual(len(bridge.history["owner"]), 2)
+            self.assertEqual(list(bridge.locks), ["owner"])
 
     def test_command_parser_keeps_xbox_spaces(self):
         self.assertEqual(parse("<@!123> /关联基岩 Xbox Name"), ("link", "bedrock", "Xbox Name"))

@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import tempfile
 import time
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 import uuid
 
 import aiohttp
@@ -21,6 +21,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from mcqq.bot import QQBot
+from mcqq.status_dependencies import llm_available
 from mcqq.service import create_app
 
 
@@ -143,40 +144,67 @@ class StatusContractTests(unittest.IsolatedAsyncioTestCase):
                 else:
                     message.reply.assert_not_awaited()
 
-    async def test_server_intelligence_includes_host_metrics_and_only_smp_player_count(self):
-        self.assertEqual((await self.report()).status, 200)
-        self.assertEqual((await self.report(server_id="lobby", online_players=9)).status, 200)
-        bot = self.bot()
-        message = self.message("/伺服器情报")
-        with patch("mcqq.system_info.read_system_info", return_value="【机器状态情报】\n系统：Ubuntu"), \
-             patch("mcqq.system_info.read_extra_metrics", return_value="CPU 占用率：25.0%\n硬碟剩余空间：20.0/50.0 GiB"):
-            await bot.on_group_message_create(message)
-        self.assertEqual(message.reply.await_args.kwargs["content"],
-                         "【机器状态情报】\n系统：Ubuntu\nCPU 占用率：25.0%\n"
-                         "硬碟剩余空间：20.0/50.0 GiB\nSMP 在线人数：3/50 人")
+    async def test_server_intelligence_aliases_report_master_count(self):
+        with patch("mcqq.system_info.read_system_info", return_value="【圣旮旯通用式状态】\n系统：Ubuntu") as host, \
+             patch("mcqq.system_info.read_extra_metrics", return_value="CPU 占用率：25.0%\n硬碟剩余空间：20.0/50.0 GiB"), \
+             patch("mcqq.status_bot.master_network_status", return_value=("123abcd（8）", "12/30 人")), \
+             patch("mcqq.status_dependencies.integration_versions", return_value=("4.27.4", "0.3.7")), \
+             patch("mcqq.status_dependencies.llm_available", return_value=True) as llm_probe, \
+             patch("mcqq.status_dependencies.cache_counts", return_value=(3, 24, 6)):
+            for command in ("/伺服器情报", "/机器状态情报", "/情报", "/status", "#sl"):
+                with self.subTest(command=command):
+                    bot = self.bot()
+                    message = self.message(command)
+                    await bot.on_group_message_create(message)
+                    self.assertEqual(message.reply.await_args.kwargs["content"],
+                                     "【圣旮旯通用式状态】\n系统：Ubuntu\nCPU 占用率：25.0%\n"
+                                     "硬碟剩余空间：20.0/50.0 GiB\nSMP 在线人数：12/30 人\n"
+                                     "LLM可用性：是\nSQL可命中缓存量：3\nMongoDB可命中缓存量：24\nRedis可命中缓存量：6")
+                    host.assert_called_with("123abcd（8）", "4.27.4", "0.3.7")
+                    llm_probe.assert_awaited_with(None, 5000)
+            ordinary = self.message("#sl extra")
+            await self.bot().on_group_message_create(ordinary)
+            ordinary.reply.assert_not_awaited()
 
-    async def test_server_intelligence_can_query_local_smp_without_reporter(self):
-        async def respond(reader, writer):
+    async def test_server_intelligence_queries_master_and_rejects_partial_totals(self):
+        for result, expected in (
+            ({"online_players": 17, "max_players": 85, "proxy_count": 2}, "17/85 人"),
+            ({"error": "proxy_unavailable", "proxy_count": 2, "unavailable_proxies": 1}, "状态服务暂时不可用"),
+        ):
+            with self.subTest(result=result):
+                reader = asyncio.StreamReader()
+                reader.feed_data(json.dumps({**result, "revision": {"commit": "123abcd", "count": 8}}).encode() + b"\n")
+                writer = SimpleNamespace(write=Mock(), drain=AsyncMock(), close=Mock())
+                bot = self.bot()
+                bot.call_service = AsyncMock()
+                message = self.message("/伺服器情报")
+                with patch.dict(os.environ, {"MCQQ_MASTER_PLAYER_SOCKET": "/run/master/players.sock"}), \
+                     patch("mcqq.system_info.read_system_info", side_effect=lambda version, *_: f"Master版本：{version}"), \
+                     patch("mcqq.status_bot.asyncio.open_unix_connection", new_callable=AsyncMock,
+                           create=True, return_value=(reader, writer)) as connect:
+                    await bot.on_group_message_create(message)
+                self.assertIn(f"SMP 在线人数：{expected}", message.reply.await_args.kwargs["content"])
+                self.assertIn("Master版本：123abcd（8）", message.reply.await_args.kwargs["content"])
+                connect.assert_awaited_once_with("/run/master/players.sock", limit=1024)
+                writer.write.assert_called_once_with(b"players\n")
+                bot.call_service.assert_not_awaited()
+
+    async def test_status_llm_probe_sends_hi_and_cancels_on_timeout(self):
+        cancelled = asyncio.Event()
+
+        async def slow(*args, **kwargs):
             try:
-                length = (await reader.readexactly(1))[0]
-                await reader.readexactly(length)
-                if await reader.readexactly(2) != b"\x01\x00":
-                    return
-                data = json.dumps({"players": {"online": 7, "max": 80}}).encode()
-                writer.write(bytes([len(data) + 2, 0, len(data)]) + data)
-                await writer.drain()
+                await asyncio.Future()
             finally:
-                writer.close()
+                cancelled.set()
 
-        async with await asyncio.start_server(respond, "127.0.0.1", 0) as listener:
-            port = listener.sockets[0].getsockname()[1]
-            bot = self.bot()
-            bot.call_service = AsyncMock()
-            message = self.message("/伺服器情报")
-            with patch.dict(os.environ, {"MCQQ_SMP_STATUS_PORT": str(port)}):
-                await bot.on_group_message_create(message)
-            self.assertIn("SMP 在线人数：7/80 人", message.reply.await_args.kwargs["content"])
-            bot.call_service.assert_not_awaited()
+        complete = AsyncMock(return_value="hello")
+        ai = SimpleNamespace(configured=lambda: True, complete=complete)
+        self.assertTrue(await llm_available(ai, 100))
+        complete.assert_awaited_once_with([{"role": "user", "content": "hi"}], max_tokens=64)
+        complete.side_effect = slow
+        self.assertFalse(await llm_available(ai, 20))
+        self.assertTrue(cancelled.is_set())
 
     async def test_missing_snapshots_and_offline_are_distinct(self):
         missing = self.item(await self.read())
