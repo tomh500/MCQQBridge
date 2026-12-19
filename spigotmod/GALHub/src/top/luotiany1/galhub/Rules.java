@@ -38,7 +38,7 @@ final class Rules {
             case "大厅": case "回家": case "设置家": case "返回出生点": return "home";
             case "传送与家": case "前往玩家": case "邀请玩家": case "拒绝并分享坐标":
             case "返回上次位置": case "查看地标": return "travel";
-            case "自动选菜单": case "原生菜单": case "显示设置": return "settings";
+            case "自动选菜单": case "原生菜单": case "显示设置": case "小游戏管理": return "settings";
             case "我的设备": return "device";
             case "Java 战斗": case "触屏战斗": return "combat";
             case "击杀广播": return "chat";

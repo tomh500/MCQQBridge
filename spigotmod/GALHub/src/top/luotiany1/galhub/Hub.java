@@ -133,6 +133,8 @@ public final class Hub extends JavaPlugin implements Listener {
             page.add("传送与家",ENDER_PEARL,()->travel(p));
         if (enabled("Minigames") && p.hasPermission("minigames.play"))
             page.add("每日小游戏",TNT,()->run(p,"Minigames","minigames:mg menu"));
+        if (enabled("Minigames") && p.hasPermission("minigames.manage"))
+            page.add("小游戏管理",REDSTONE_COMPARATOR,()->run(p,"Minigames","minigames:mg admin"));
         if (enabled("BedWars1058")) page.add("起床战争",IRON_SWORD,()->bedwars(p));
         if (enabled("NeteasePets")) page.add("狐狸伙伴",BONE,()->run(p,"NeteasePets","neteasepets:npets menu"));
         page.add("模组玩法",CHEST,()->mods(p));
