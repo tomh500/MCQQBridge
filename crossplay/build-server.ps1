@@ -35,8 +35,8 @@ $common = @(Get-ChildItem -LiteralPath "$PSScriptRoot/common/src/main/java" -Rec
     Where-Object { $_.Name -ne 'SwordGuardSession.java' } |
     ForEach-Object { $_.FullName })
 $suffix = if ($JavaRelease -eq '25') { '-java25' } else { '' }
-$spigotName = "SpigotMaster-0.4.15$suffix"
-$artifactNames = @{ spigot = $spigotName; bungee = "BungeeMaster-0.3.7$suffix" }
+$spigotName = "SpigotMaster-0.4.16$suffix"
+$artifactNames = @{ spigot = $spigotName; bungee = "BungeeMaster-0.3.8$suffix" }
 
 try {
     foreach ($module in $classpaths.Keys) {

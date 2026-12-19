@@ -12,10 +12,12 @@ final class ProxyRegistry {
     static final String CHANNEL = "mcqq:proxy";
     static final String CONTROL = "mastergal:control_status";
     private final GalRegistry union;
+    private final Map<String, String> backends;
     private final String summary;
 
     private ProxyRegistry(GalRegistry union, Map<String, String> digests) {
         this.union = union;
+        this.backends = new TreeMap<>(digests);
         summary = union.entries().size() + " IDs, SHA-256 " + union.digest() + ", backends " + digests;
     }
 
@@ -59,6 +61,9 @@ final class ProxyRegistry {
         String digest = snapshot == null ? null : snapshot.union.digest();
         switch (packet.action) {
             case "mastergal:registry_digest": return digest;
+            case "mastergal:registry_scope":
+                if (snapshot == null || !snapshot.backends.containsKey(backend)) return null;
+                return snapshot.backends.get(backend) + " " + digest;
             case "mastergal:proxy_status":
                 return "version=" + version + "\nbackend=" + backend + "\nonline=" + online
                         + "\nregistry=" + (digest == null ? "unavailable" : digest);

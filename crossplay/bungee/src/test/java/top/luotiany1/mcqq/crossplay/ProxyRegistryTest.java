@@ -34,6 +34,11 @@ public final class ProxyRegistryTest {
             check(snapshot.summary().contains("survival=" + GalRegistry.parse(block).digest()));
             GalPacket probe = new GalPacket(GalPacket.Kind.REQUEST, 11, "mastergal:registry_digest", EMPTY);
             String digest = ProxyRegistry.status(probe, snapshot, "test", "survival", 3, false);
+            GalPacket scope = new GalPacket(GalPacket.Kind.REQUEST, 14, "mastergal:registry_scope", EMPTY);
+            check((GalRegistry.parse(block).digest() + " " + digest).equals(
+                    ProxyRegistry.status(scope, snapshot, "test", "survival", 3, false)));
+            check(ProxyRegistry.status(scope, snapshot, "test", "lobby", 3, false) == null);
+            check(ProxyRegistry.status(scope, null, "test", "survival", 3, false) == null);
             check(digest.equals(new GalRegistry(Arrays.asList(GalRegistry.parse(block).entries().get(0),
                     GalRegistry.parse(item).entries().get(0))).digest()));
             GalPacket result = GalPacket.decode(ProxyRegistry.reply(probe, digest));

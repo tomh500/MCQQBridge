@@ -43,7 +43,7 @@ dependencies {
 
 ## 注册表命令
 
-`/masterregistry [export|proxy|control|digest]` 需要 `mastergal.status`。参见[声明与客户端预载](ClientContent.md#原生注册与预载)。
+`/masterregistry [export|proxy|control|digest|scope|client <player>]` 需要 `mastergal.status`。玩家执行 `scope` 时，代理依次返回当前后端和全群注册清单的 SHA-256。参见[声明与客户端预载](ClientContent.md#原生注册与预载)。
 
 | 参数 | 返回内容 | 调用者 |
 | --- | --- | --- |

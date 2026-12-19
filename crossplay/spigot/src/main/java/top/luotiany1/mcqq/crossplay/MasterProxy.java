@@ -14,7 +14,8 @@ import org.bukkit.scheduler.BukkitTask;
 public final class MasterProxy {
     private static final String CHANNEL = "mcqq:proxy";
     public enum Query {
-        PROXY("mastergal:proxy_status"), CONTROL("mastergal:control_status"), DIGEST("mastergal:registry_digest");
+        PROXY("mastergal:proxy_status"), CONTROL("mastergal:control_status"), DIGEST("mastergal:registry_digest"),
+        SCOPE("mastergal:registry_scope");
         final String action;
         Query(String action) { this.action = action; }
     }

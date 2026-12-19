@@ -24,6 +24,7 @@ public final class MasterRegistry implements Listener {
     private final SpigotMaster plugin;
     private final Map<Plugin, GalRegistry> batches = new HashMap<>();
     private final Map<Player, String> digests = new HashMap<>();
+    private final Map<Player, GalRegistry> proxyMatches = new HashMap<>();
     private final Map<Player, Integer> pageBudget = new HashMap<>();
     private volatile GalRegistry snapshot = new GalRegistry(Collections.emptyList());
     private volatile boolean exporting;
@@ -59,18 +60,20 @@ public final class MasterRegistry implements Listener {
     /** Diagnostic only. The peer controls its reply. */
     public boolean matches(Player player) { return snapshot.digest().equals(digests.get(player)); }
 
-    public enum ClientRegistration { NO_REPORT, NATIVE_REPORTED, MANIFEST_MISMATCH, COMPATIBILITY_REPORTED }
+    public enum ClientRegistration { NO_REPORT, NATIVE_REPORTED, MANIFEST_MISMATCH, COMPATIBILITY_REPORTED, PROXY_NATIVE_REPORTED }
 
     /** Client-reported only. The Spigot wire format always uses vanilla carriers. */
     public ClientRegistration clientRegistration(Player player) {
         String digest = digests.get(player);
         if (digest == null) return ClientRegistration.NO_REPORT;
         if (GalRegistry.COMPATIBILITY.equals(digest)) return ClientRegistration.COMPATIBILITY_REPORTED;
-        return snapshot.digest().equals(digest) ? ClientRegistration.NATIVE_REPORTED
+        if (snapshot.digest().equals(digest)) return ClientRegistration.NATIVE_REPORTED;
+        return proxyMatches.get(player) == snapshot ? ClientRegistration.PROXY_NATIVE_REPORTED
                 : ClientRegistration.MANIFEST_MISMATCH;
     }
     void forget(Player player) {
         digests.remove(player);
+        proxyMatches.remove(player);
         pageBudget.remove(player);
     }
 
@@ -90,8 +93,11 @@ public final class MasterRegistry implements Listener {
             api.request(player, GalRegistry.ACTION, new byte[0]).thenAccept(data -> {
                 if (data != null && data.length <= 64 && player.isOnline()) {
                     String digest = new String(data, StandardCharsets.US_ASCII);
-                    if (GalRegistry.COMPATIBILITY.equals(digest) || digest.matches("[0-9a-f]{64}"))
+                    if (GalRegistry.COMPATIBILITY.equals(digest) || digest.matches("[0-9a-f]{64}")) {
                         digests.put(player, digest);
+                        if (clientRegistration(player) == ClientRegistration.MANIFEST_MISMATCH)
+                            checkProxyScope(player, digest);
+                    }
                 }
             });
         });
@@ -124,6 +130,21 @@ public final class MasterRegistry implements Listener {
             }
             return true;
         });
+    }
+
+    private void checkProxyScope(Player player, String digest) {
+        GalRegistry current = snapshot;
+        try {
+            plugin.proxy().request(player, MasterProxy.Query.SCOPE).thenAccept(scope -> {
+                // The digest object belongs to one handshake. Discard replies after reconnects or reloads.
+                if (digests.get(player) == digest && current == snapshot
+                        && (current.digest() + " " + digest).equals(scope)) {
+                    proxyMatches.put(player, current);
+                }
+            });
+        } catch (IllegalStateException unavailable) {
+            // A missing or busy proxy leaves the exact backend mismatch in place.
+        }
     }
 
     private void report(CommandSender sender, Player target) {
