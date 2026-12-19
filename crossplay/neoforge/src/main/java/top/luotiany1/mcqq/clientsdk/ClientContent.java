@@ -3,6 +3,7 @@ package top.luotiany1.mcqq.clientsdk;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import top.luotiany1.mcqq.crossplay.GalCatalogPages;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -81,12 +82,12 @@ public final class ClientContent {
                 || namespace.equals("minecraft") || namespace.equals("mastergal")) {
             throw new IllegalArgumentException("Invalid catalog namespace");
         }
-        List<ItemStack> items = stacks(namespace, data.getAsJsonArray("items"));
+        List<ItemStack> items = stacks(namespace, data.getAsJsonArray("items"), GalCatalogPages.MAX_ITEMS);
         if (items.stream().anyMatch(item -> !custom(item, namespace))) {
             throw new IllegalArgumentException("Catalog item has no model ID from the catalog namespace");
         }
         JsonArray entries = data.getAsJsonArray("recipes");
-        if (entries.size() > 64) {
+        if (entries.size() > GalCatalogPages.MAX_RECIPES) {
             throw new IllegalArgumentException("Too many recipes");
         }
         List<Recipe> recipes = new ArrayList<>();
@@ -95,7 +96,7 @@ public final class ClientContent {
             var slots = entry.getAsJsonArray("inputs");
             if (slots.size() > 9) throw new IllegalArgumentException("Recipe layout exceeds nine slots");
             List<List<ItemStack>> inputs = new ArrayList<>();
-            for (var slot : slots) inputs.add(stacks(namespace, slot.getAsJsonArray()));
+            for (var slot : slots) inputs.add(stacks(namespace, slot.getAsJsonArray(), 128));
             recipes.add(new Recipe(owned(namespace, entry.get("id").getAsString()),
                     entry.get("label").getAsString(), List.copyOf(inputs), stack(namespace, entry.getAsJsonObject("output")),
                     entry.has("type") ? entry.get("type").getAsString() : "crafting_shapeless",
@@ -119,8 +120,8 @@ public final class ClientContent {
         return JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
     }
 
-    private static List<ItemStack> stacks(String namespace, JsonArray values) {
-        if (values.size() > 128) throw new IllegalArgumentException("Too many item variants");
+    private static List<ItemStack> stacks(String namespace, JsonArray values, int limit) {
+        if (values.size() > limit) throw new IllegalArgumentException("Too many item variants");
         List<ItemStack> result = new ArrayList<>();
         for (var value : values) result.add(stack(namespace, value.getAsJsonObject()));
         return List.copyOf(result);

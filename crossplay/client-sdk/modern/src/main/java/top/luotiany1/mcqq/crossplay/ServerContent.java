@@ -49,10 +49,10 @@ final class ServerContent {
     }
 
     private final GalDisplay display;
+    private final GalCatalogPages pages = new GalCatalogPages();
     ServerContent(GalApi<Minecraft> api) {
         display = new GalDisplay(api);
-        api.onEvent("mastergal:content_catalog_v1", (client, bytes) -> receiveCatalog(bytes));
-        api.onEvent("mastergal:content_catalog_gzip_v1", (client, bytes) -> receiveCatalog(inflate(bytes)));
+        pages.register(api, this::receiveCatalog);
         api.onEvent("mastergal:status_row_v1", (client, bytes) -> receiveRow(bytes));
         api.onReady(this::resetRows);
     }
@@ -63,6 +63,7 @@ final class ServerContent {
     }
     private void resetRows(Minecraft client) {
         rows.clear();
+        pages.clear();
         catalogs.clear();
         viewer.accept(null);
         if (browser != null) client.gui.setScreen(null);
@@ -84,19 +85,18 @@ final class ServerContent {
         }
     }
 
-    private void receiveCatalog(byte[] bytes) {
-        JsonObject data = json(bytes);
+    private void receiveCatalog(JsonObject data) {
         String namespace = data.get("namespace").getAsString();
         if (data.get("version").getAsInt() != 1 || !validNamespace(namespace)
                 || (!catalogs.containsKey(namespace) && catalogs.size() >= 16)) return;
         List<Entry> entries = new ArrayList<>();
-        for (ItemStack item : stacks(namespace, data.getAsJsonArray("items"))) {
+        for (ItemStack item : stacks(namespace, data.getAsJsonArray("items"), GalCatalogPages.MAX_ITEMS)) {
             Identifier model = item.get(DataComponents.ITEM_MODEL);
             if (model == null || !model.getNamespace().equals(namespace)) return;
             entries.add(new Entry(item, "", List.of()));
         }
         JsonArray recipes = data.getAsJsonArray("recipes");
-        if (recipes.size() > 64) return;
+        if (recipes.size() > GalCatalogPages.MAX_RECIPES) return;
         for (com.google.gson.JsonElement value : recipes) {
             JsonObject entry = value.getAsJsonObject();
             owned(namespace, entry.get("id").getAsString());
@@ -104,7 +104,7 @@ final class ServerContent {
             if (slots.size() > 9) return;
             List<List<ItemStack>> inputs = new ArrayList<>();
             for (com.google.gson.JsonElement slot : slots) {
-                List<ItemStack> variants = stacks(namespace, slot.getAsJsonArray());
+                List<ItemStack> variants = stacks(namespace, slot.getAsJsonArray(), 128);
                 if (variants.isEmpty()) return;
                 inputs.add(variants);
             }
@@ -114,7 +114,7 @@ final class ServerContent {
         if (entries.isEmpty()) catalogs.remove(namespace);
         else catalogs.put(namespace, entries);
         if (browser != null) browser.page = 0;
-        viewer.accept(bytes);
+        viewer.accept(data.toString().getBytes(StandardCharsets.UTF_8));
     }
 
     int open() {
@@ -168,18 +168,6 @@ final class ServerContent {
                     start += 18;
                 }
             }
-        }
-    }
-
-    static byte[] inflate(byte[] compressed) {
-        if (compressed.length > 8192) throw new IllegalArgumentException("Catalog frame too large");
-        try (java.util.zip.GZIPInputStream in = new java.util.zip.GZIPInputStream(
-                new java.io.ByteArrayInputStream(compressed))) {
-            byte[] plain = in.readNBytes(65537);
-            if (plain.length > 65536) throw new IllegalArgumentException("Catalog exceeds 64 KiB");
-            return plain;
-        } catch (java.io.IOException e) {
-            throw new IllegalArgumentException("Corrupt compressed catalog", e);
         }
     }
 
@@ -282,8 +270,8 @@ final class ServerContent {
         return JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
     }
 
-    private static List<ItemStack> stacks(String namespace, JsonArray values) {
-        if (values.size() > 128) throw new IllegalArgumentException("Too many item variants");
+    private static List<ItemStack> stacks(String namespace, JsonArray values, int limit) {
+        if (values.size() > limit) throw new IllegalArgumentException("Too many item variants");
         List<ItemStack> result = new ArrayList<>();
         for (com.google.gson.JsonElement value : values) result.add(stack(namespace, value.getAsJsonObject()));
         return List.copyOf(result);

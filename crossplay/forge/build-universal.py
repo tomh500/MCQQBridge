@@ -8,7 +8,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.3.10"
+VERSION = "0.3.11"
 NATIVE_TARGETS = ("26.2", "26.3", "26.4", "26.4.1")
 TARGETS = ("26.1", "26.1.1", "26.1.2") + NATIVE_TARGETS
 PACKAGE = "top/luotiany1/mcqq/crossplay/"
@@ -58,13 +58,13 @@ def main(java, output=None):
         renderer = PACKAGE + ("ForgeRender262" if version in ("26.2", "26.3") else "ForgeRender264") + ".class"
         if entries.setdefault(renderer, compiled[renderer]) != compiled[renderer]:
             raise ValueError(f"Renderer ABI mismatch for {version}")
-        prefixes = ("ServerContent", "ForgeContent", "GalTrust", "GalDisplay", "GalScreen",
+        prefixes = ("ServerContent", "ForgeContent", "GalTrust", "GalCatalogPages", "GalDisplay", "GalScreen",
                     "ForgeNative", "GalNative", "GalGeneration")
         content.append({k: v for k, v in compiled.items() if k.startswith(tuple(PACKAGE + p for p in prefixes))})
         for name in ("ForgeNative", "GalNative", "GalGeneration"):
             if PACKAGE + name + ".class" not in content[-1]:
                 raise ValueError(f"Missing {name} for {version}")
-    if any(part != content[0] for part in content[1:]) or not all(PACKAGE + name + ".class" in content[0] for name in ("ServerContent", "ForgeContent", "GalTrust", "GalDisplay")):
+    if any(part != content[0] for part in content[1:]) or not all(PACKAGE + name + ".class" in content[0] for name in ("ServerContent", "ForgeContent", "GalTrust", "GalCatalogPages", "GalDisplay")):
         raise ValueError("Content adapter mismatch")
     entries.update(content[0])
     adapters = [modern_entries(version) for version in TARGETS]

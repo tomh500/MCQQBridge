@@ -3,6 +3,7 @@ package top.luotiany1.mcqq.clientsdk;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import top.luotiany1.mcqq.crossplay.GalCatalogPages;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -31,7 +32,7 @@ import top.luotiany1.mcqq.crossplay.FabricMaster;
 import top.luotiany1.mcqq.crossplay.GalApi;
 
 public final class ClientContent implements ClientModInitializer {
-    static final String CATALOG_ACTION = "mastergal:content_catalog_v1";
+    private final GalCatalogPages pages = new GalCatalogPages();
     static final String HUD_ACTION = "mastergal:status_row_v1";
     private static final Map<String, Catalog> catalogs = new LinkedHashMap<>();
     private final Map<Identifier, StatusRow> rows = new LinkedHashMap<>();
@@ -72,8 +73,7 @@ public final class ClientContent implements ClientModInitializer {
                     + "|CREATIVE_TAB" + (jeiActive ? ",JEI" : "") + (reiActive ? ",REI" : ""))
                     .getBytes(StandardCharsets.US_ASCII);
         });
-        api.onEvent(CATALOG_ACTION, (client, bytes) -> receiveCatalog(bytes));
-        api.onEvent("mastergal:content_catalog_gzip_v1", (client, bytes) -> receiveCatalog(inflate(bytes)));
+        pages.register(api, ClientContent::receiveCatalog);
         api.onEvent(HUD_ACTION, (client, bytes) -> receiveRow(bytes));
         api.onReady(client -> reset());
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> reset());
@@ -89,6 +89,7 @@ public final class ClientContent implements ClientModInitializer {
 
     private void reset() {
         rows.clear();
+        pages.clear();
         catalogs.clear();
         changed();
     }
@@ -101,7 +102,7 @@ public final class ClientContent implements ClientModInitializer {
         catch (RuntimeException e) { LoggerFactory.getLogger("MasterGAL").warn("REI refresh failed", e); }
     }
 
-    private static void receiveCatalog(byte[] payload) {
+    private static void receiveCatalog(JsonObject payload) {
         try {
             Catalog next = decodeCatalog(payload);
             if (next.items().isEmpty() && next.recipes().isEmpty()) {
@@ -116,15 +117,7 @@ public final class ClientContent implements ClientModInitializer {
     }
 
     static byte[] inflate(byte[] compressed) {
-        if (compressed.length > 8192) throw new IllegalArgumentException("Catalog frame too large");
-        try (java.util.zip.GZIPInputStream in = new java.util.zip.GZIPInputStream(
-                new java.io.ByteArrayInputStream(compressed))) {
-            byte[] plain = in.readNBytes(65537);
-            if (plain.length > 65536) throw new IllegalArgumentException("Catalog exceeds 64 KiB");
-            return plain;
-        } catch (java.io.IOException e) {
-            throw new IllegalArgumentException("Corrupt compressed catalog", e);
-        }
+        return GalCatalogPages.inflate(compressed);
     }
 
     private void receiveRow(byte[] payload) {
@@ -185,18 +178,21 @@ public final class ClientContent implements ClientModInitializer {
     }
 
     static Catalog decodeCatalog(byte[] bytes) {
-        var data = json(bytes);
+        return decodeCatalog(json(bytes));
+    }
+
+    private static Catalog decodeCatalog(JsonObject data) {
         String namespace = data.get("namespace").getAsString();
         if (data.get("version").getAsInt() != 1 || !namespace.matches("[a-z0-9_.-]{1,32}")
                 || namespace.equals("minecraft") || namespace.equals("mastergal")) {
             throw new IllegalArgumentException("Invalid catalog namespace");
         }
-        List<ItemStack> items = stacks(namespace, data.getAsJsonArray("items"));
+        List<ItemStack> items = stacks(namespace, data.getAsJsonArray("items"), GalCatalogPages.MAX_ITEMS);
         if (items.stream().anyMatch(item -> !custom(item, namespace))) {
             throw new IllegalArgumentException("Catalog item has no model ID from the catalog namespace");
         }
         JsonArray entries = data.getAsJsonArray("recipes");
-        if (entries.size() > 64) {
+        if (entries.size() > GalCatalogPages.MAX_RECIPES) {
             throw new IllegalArgumentException("Too many recipes");
         }
         List<Recipe> recipes = new ArrayList<>();
@@ -205,7 +201,7 @@ public final class ClientContent implements ClientModInitializer {
             var slots = entry.getAsJsonArray("inputs");
             if (slots.size() > 9) throw new IllegalArgumentException("Recipe layout exceeds nine slots");
             List<List<ItemStack>> inputs = new ArrayList<>();
-            for (var slot : slots) inputs.add(stacks(namespace, slot.getAsJsonArray()));
+            for (var slot : slots) inputs.add(stacks(namespace, slot.getAsJsonArray(), 128));
             recipes.add(new Recipe(owned(namespace, entry.get("id").getAsString()),
                     entry.get("label").getAsString(), List.copyOf(inputs), stack(namespace, entry.getAsJsonObject("output")),
                     entry.has("type") ? entry.get("type").getAsString() : "crafting_shapeless",
@@ -229,8 +225,8 @@ public final class ClientContent implements ClientModInitializer {
         return JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
     }
 
-    private static List<ItemStack> stacks(String namespace, JsonArray values) {
-        if (values.size() > 128) throw new IllegalArgumentException("Too many item variants");
+    private static List<ItemStack> stacks(String namespace, JsonArray values, int limit) {
+        if (values.size() > limit) throw new IllegalArgumentException("Too many item variants");
         List<ItemStack> result = new ArrayList<>();
         for (var value : values) result.add(stack(namespace, value.getAsJsonObject()));
         return List.copyOf(result);
