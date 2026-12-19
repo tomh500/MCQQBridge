@@ -23,7 +23,7 @@ def loaderVersion = target.startsWith('26.4') ? '0.20.0' : '0.19.5'
 def loaderTarget = target.replaceFirst(/-(rc|pre)-(\d+)$/, '$1.$2')
 layout.buildDirectory.set(layout.projectDirectory.dir("build/${target}"))
 group = 'top.luotiany1'
-version = "0.4.21+${target}"
+version = "0.4.22+${target}"
 base { archivesName = adapter == 'FabricMaster' ? 'FabricMaster' : 'FabricMaster-adapter' }
 repositories { mavenCentral() }
 
@@ -111,6 +111,20 @@ tasks.register('generateClient', Sync) {
                 return null
             }
             if (legacy) {
+                // Prior to 1.21.9 the mouse callbacks passed coordinates and button directly.
+                if (pre121 || target == '1.21' || target.tokenize('.')[-1].toInteger() < 9) {
+                    if (line == 'import net.minecraft.client.input.MouseButtonEvent;') return null
+                    line = line.replace('MouseButtonEvent click, boolean twice', 'MouseButtonEvent click')
+                            .replace('MouseButtonEvent click', 'double x, double y, int button')
+                            .replace('click.button()', 'button').replace('click.x()', 'x').replace('click.y()', 'y')
+                            .replace('super.mouseClicked(click, twice)', 'super.mouseClicked(x, y, button)')
+                            .replace('super.mouseDragged(click,', 'super.mouseDragged(x, y, button,')
+                            .replace('super.mouseReleased(click)', 'super.mouseReleased(x, y, button)')
+                    if (target in ['1.20', '1.20.1']) {
+                        line = line.replace('double horizontal, double vertical', 'double vertical')
+                                .replace('horizontal, vertical)', 'vertical)')
+                    }
+                }
                 if (line.contains('graphics.blit(') && (pre121 || target in ['1.21','1.21.1'])) {
                     line = line.replace('net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,','')
                 } else if (line.contains('graphics.blit(') && target in ['1.21.2','1.21.3','1.21.4','1.21.5']) {
@@ -141,6 +155,8 @@ tasks.register('generateClient', Sync) {
                 }
             }
             if (target.startsWith('26.4')) {
+                line = line.replace('view.render(width, height, mouseX, mouseY,',
+                                    'view.render(width, height, graphics.mouseX(), graphics.mouseY(),')
                 line = line.replace('tile.isMouseOver(mouseX,mouseY)', 'tile.isHovered()').replace('net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED', 'net.minecraft.client.gui.GuiPipeline.TEXTURED')
                 // The screen renderer extracts backgrounds separately from widget state.
                 line = line.replace('GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta',

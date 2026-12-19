@@ -18,6 +18,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.Connection;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -77,6 +78,7 @@ public final class FabricMaster implements MasterClient {
             }
         });
         GAL.onEvent("mastergal:menu_open", this::openMenu);
+        GAL.onEvent("mastergal:canvas_open", this::openMenu);
         GAL.onRequest("mastergal:menu_render_version", (client, payload) -> payload.length == 0 ? new byte[] {2} : null);
         swordGuard.register();
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
@@ -200,6 +202,7 @@ public final class FabricMaster implements MasterClient {
         private final Minecraft client;
         private final int menuId;
         private final GalMenu menu;
+        private GalCanvas.View view;
         private boolean replied;
 
         GalMenuScreen(Minecraft client, int menuId, GalMenu menu) {
@@ -229,12 +232,25 @@ public final class FabricMaster implements MasterClient {
 
         @Override
         protected void init() {
+            textures.clear();
+            for (var option : menu.buttons) {
+                String path = option.texture;
+                Identifier icon = null;
+                if (!path.isEmpty()) {
+                    Identifier candidate = Identifier.parse("minecraft:" + (path.endsWith(".png") ? path : path + ".png"));
+                    if (client.getResourceManager().getResource(candidate).isPresent()) icon = candidate;
+                }
+                textures.add(icon);
+            }
+            if (menu.canvas != null) {
+                view = new GalCanvas.View(menu.canvas);
+                return;
+            }
             banner=artwork("banner");
             card=artwork("card");
             hover=artwork("hover");
             panel=artwork("panel");
             tiles.clear();
-            textures.clear();
             int n = menu.buttons.size();
             columns = Math.min(n, n <= 8 && height >= 226 ? 2 : n <= 12 && height>=180 ? 3 : 4);
             rows = (n + columns - 1) / columns;
@@ -250,13 +266,6 @@ public final class FabricMaster implements MasterClient {
             for (int i=0; i<n; i++) {
                 final int index=i;
                 GalMenu.Button option=menu.buttons.get(i);
-                String path=option.texture;
-                Identifier icon=null;
-                if (!path.isEmpty()) {
-                    Identifier candidate=Identifier.parse("minecraft:" + (path.endsWith(".png") ? path : path + ".png"));
-                    if (client.getResourceManager().getResource(candidate).isPresent()) icon=candidate;
-                }
-                textures.add(icon);
                 int x=left+10+(i%columns)*cell;
                 int y=top+header+(i/columns)*row;
                 tiles.add(addRenderableWidget(Button.builder(Component.literal(option.label), b -> choose(index))
@@ -267,6 +276,35 @@ public final class FabricMaster implements MasterClient {
         @Override
         public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
             this.extractBackground(graphics, mouseX, mouseY, delta);
+            if (view != null) {
+                view.render(width, height, mouseX, mouseY, new GalCanvas.Painter() {
+                    public void fill(int x, int y, int w, int h, int color) {
+                        graphics.fill(x, y, x + w, y + h, color);
+                    }
+
+                    public void icon(int button, int x, int y, int size) {
+                        Identifier icon = textures.get(button);
+                        if (icon != null) {
+                            image(graphics, icon, x, y, size, size);
+                        } else {
+                            fill(x, y, size, size, 0xff8da8bf);
+                            if (size >= 4) fill(x + 1, y + 1, size - 2, size - 2, 0xff28415e);
+                            if (size >= 12) graphics.centeredText(font, "?", x + size / 2, y + (size - 8) / 2, 0xffffffff);
+                        }
+                    }
+
+                    public void label(int button, int centerX, int y) {
+                        String text = button >= 0 ? menu.buttons.get(button).label : button == -1 ? menu.title : menu.content;
+                        // The header reserves a sidebar title and a 100px action at its ends.
+                        int space = button == -2 ? width - Math.min(100, width / 4) - 108
+                                : 2 * Math.min(centerX, width - centerX) - 8;
+                        if (space <= 0) return;
+                        String line = font.plainSubstrByWidth(text, space);
+                        graphics.centeredText(font, line, centerX, y, button == -2 ? 0xffbad4ee : 0xffffffff);
+                    }
+                });
+                return;
+            }
             int right=left+panelWidth, bottom=tiles.get(tiles.size()-1).getY()+row+5;
             graphics.fill(0,0,width,height,0x88051122);
             if (panel!=null) image(graphics,panel,left,top,panelWidth,bottom-top);
@@ -314,6 +352,38 @@ public final class FabricMaster implements MasterClient {
                     graphics.centeredText(font,line,center,y+(h-8)/2,ink);
                 }
             }
+        }
+
+        @Override
+        public boolean mouseClicked(MouseButtonEvent click, boolean twice) {
+            if (view == null) return super.mouseClicked(click, twice);
+            if (click.button() != 0) return false;
+            view.press(click.x(), click.y());
+            return true;
+        }
+
+        @Override
+        public boolean mouseDragged(MouseButtonEvent click, double dx, double dy) {
+            if (view == null) return super.mouseDragged(click, dx, dy);
+            if (click.button() != 0) return false;
+            view.drag(click.x(), click.y());
+            return true;
+        }
+
+        @Override
+        public boolean mouseReleased(MouseButtonEvent click) {
+            if (view == null) return super.mouseReleased(click);
+            if (click.button() != 0) return false;
+            int index = view.release(click.x(), click.y());
+            if (index >= 0 && index < menu.buttons.size()) choose(index);
+            return true;
+        }
+
+        @Override
+        public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+            if (view == null) return super.mouseScrolled(x, y, horizontal, vertical);
+            view.scroll(x, y, vertical);
+            return true;
         }
 
         @Override
