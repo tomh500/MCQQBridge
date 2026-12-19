@@ -73,8 +73,13 @@ public final class LegacyJei implements IModPlugin {
 
         static void connect(IRecipeRegistry registry) {
             if (recipes == null) {
-                pages.register(ForgeMaster.api(), data -> publish(new LegacyCatalog(data)));
-                ForgeMaster.onSessionClosed(client -> reset());
+                LegacyCatalogConsent consent = new LegacyCatalogConsent(pages);
+                consent.install();
+                pages.register(ForgeMaster.api(), data -> publish(new LegacyCatalog(data)), consent::offer);
+                ForgeMaster.onSessionClosed(client -> {
+                    consent.clear(client);
+                    reset();
+                });
                 ForgeMaster.api().onRequest("mastergal:sdk_profile_v1", (client, bytes) -> bytes.length == 0
                         ? ("forge|1.12.2|" + ForgeVersion.getVersion() + "|JEI").getBytes(StandardCharsets.US_ASCII) : null);
             }

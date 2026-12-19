@@ -269,7 +269,7 @@ public final class ForgeLegacyClient implements ForgeClient {
         }
     }
 
-    private static final class ClientCommand extends CommandBase {
+    static final class ClientCommand extends CommandBase {
         private final String name;
         private final Consumer<Minecraft> action;
 
