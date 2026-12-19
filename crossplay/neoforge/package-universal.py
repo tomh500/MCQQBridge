@@ -4,7 +4,7 @@ from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 BUILD = Path(__file__).resolve().parent / "build"
-VERSION = "0.1.5"
+VERSION = "0.1.6"
 TARGETS = ("26.2", "26.3", "26.4")
 
 
@@ -20,9 +20,14 @@ def main():
     baseline = None
     for path in builds:
         data = entries(path)
-        hud = {name: data.pop(name) for name in list(data) if "/NeoForgeHud26" in name}
-        if not hud:
-            raise SystemExit(f"Missing native HUD adapter in {path}")
+        for component in ("GalRegistry", "GalRegistrySync", "GalNative", "NeoForgeNative"):
+            if f"top/luotiany1/mcqq/crossplay/{component}.class" not in data:
+                raise SystemExit(f"Missing {component} in {path}")
+        hud = {name: data.pop(name) for name in list(data) if "/NeoForgeHud26" in name or "/NeoForgeRender26" in name}
+        generation = "262" if path.parent.parent.name in ("26.2", "26.3") else "264"
+        for adapter in ("NeoForgeHud", "NeoForgeRender"):
+            if not any(name.endswith(f"/{adapter}{generation}.class") for name in hud):
+                raise SystemExit(f"Missing {adapter}{generation} in {path}")
         if baseline is None:
             baseline = data
         elif data != baseline:

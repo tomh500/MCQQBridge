@@ -1,10 +1,12 @@
 # NeoForgeMaster
 
-NeoForgeMaster 是连接 SpigotMasterGAL 和 BungeeMasterGAL 的客户端通信组件。当前按 Minecraft 26.2、26.3 和 26.4 构建，使用 Java 25。三个版本共用一份通用 JAR，放入客户端的 `mods`。通信沿用 `mcqq:gal` 插件消息通道。
+NeoForgeMaster 是连接 SpigotMaster 和 BungeeMaster 的客户端通信组件。当前按 Minecraft 26.2、26.3 和 26.4 构建，使用 Java 25。三个版本共用一份通用 JAR，放入客户端的 `mods`。通信沿用 `mcqq:gal` 插件消息通道。
 
 客户端 API 为 `NeoForgeMaster.api()`、`events()` 和 `onSessionClosed(...)`。接入模组应在客户端主线程调用 API。客户端通过服务端通道广告协商能力，换服后关闭旧会话并重新协商。`/crossplayprobe` 查询当前后端世界，`/crossplayevent` 发送演示事件。
 
-重点维护版本为 **26.2、26.3、26.4**。对应 NeoForge 构建为 26.2.0.93、26.3.0.101、26.4.0.34-beta。新增正式版时更新构建矩阵、加载器声明及联测环境。玩法插件继续使用 SpigotMasterGAL；服务器资源包、定制渲染和内容注册分别由对应的内容系统提供。
+重点维护版本为 **26.2、26.3、26.4**。对应 NeoForge 构建为 26.2.0.93、26.3.0.101、26.4.0.34-beta。后续版本默认尝试 26.4 适配器，运行兼容性需逐版验证。
+
+可选的本地清单 `config/mastergal/registry.tsv` 在游戏启动时注册方块及其物品、普通物品和物品展示实体类型。修改后需重启。未安装清单时保留原有通信流程。玩法由依赖 SpigotMaster 的插件提供，模型和贴图使用服务器资源包。
 
 ## 构建通用包
 

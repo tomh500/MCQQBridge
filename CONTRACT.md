@@ -1,13 +1,13 @@
 # ForgeMaster 接入契约
 
-[跨端 SDK、能力表与回退](crossplay/docs/ClientContent.md)。重点维护版本为 **26.2、26.3、26.4**，均支持状态行与 /galcontent 浏览器。旧版本的联调记录仅描述原有通信测试。
+[跨端 SDK、能力表与回退](crossplay/docs/ClientContent.md)。重点维护版本为 **26.2、26.3、26.4、26.4.1**，均支持状态行与 /galcontent 浏览器。旧版本的联调记录仅描述原有通信测试。
 
 ## 安装与 API
 
-- 通用包位于 `crossplay/forge/build/libs/ForgeMaster-0.3.9-universal.jar`。实际目标见下表。
+- 通用包位于 `crossplay/forge/build/libs/ForgeMaster-0.3.10-universal.jar`。实际目标见下表。
 - 模组 ID 为 `forgemaster`。旧版依赖模组声明 `required-after:forgemaster@[0.3.1,)`。现代 Forge 在 `mods.toml` 声明 `modId="forgemaster"`、`mandatory=true`、`versionRange="[0.3.1,)"`、`ordering="AFTER"`、`side="CLIENT"`。
 - 入口为 `top.luotiany1.mcqq.crossplay.ForgeMaster`。`api()` 提供 `GalApi<Minecraft>`，`events()` 提供 `GalEventApi<Minecraft>`，`onSessionClosed(Consumer<Minecraft>)` 通知其他模组清理旧会话。客户端初始化阶段注册请求、事件和 `onReady` 回调。游戏状态与 API 均在客户端线程访问。
-- 1.12.2 的 MCP 开发包为 `crossplay/forge/build/libs/ForgeMaster-0.3.9-dev.jar`。现代 Forge 可用 `compileOnly files(...)` 引用通用包。发行时安装独立的 ForgeMaster 客户端依赖。
+- 1.12.2 的 MCP 开发包为 `crossplay/forge/build/libs/ForgeMaster-0.3.10-dev.jar`。现代 Forge 可用 `compileOnly files(...)` 引用通用包。发行时安装独立的 ForgeMaster 客户端依赖。
 
 | Minecraft | Forge 构建 | Java | 安装包 |
 | --- | --- | --- | --- |
@@ -24,6 +24,11 @@
 | 26.2 | 65.1.6 | 25 | 通用包 |
 | 26.3 | 66.1.9 | 25 | 通用包 |
 | 26.4 | 67.0.6 | 25 | 通用包 |
+| 26.4.1 | 68.0.1 | 25 | 通用包 |
+
+26.2 起可在启动时读取本机 `config/mastergal/registry.tsv`，注册方块及其物品、普通物品和物品展示实体类型。注册成功后通过 `mastergal:registry_v1` 返回清单摘要。更早版本保留通信能力。后续版本默认尝试最新适配器，需逐版验证加载器兼容性。
+
+可选 JVM 参数 `-Dmaster.registry.sha256=<64 位小写十六进制摘要>` 启用分页同步。请先通过可信渠道确认摘要。客户端校验格式和 SHA-256 后才会创建清单，不覆盖已有文件。重启游戏后生效。服务器资源包提供模型与贴图。
 
 客户端沿 `mcqq:gal` 收发 GAL v1 帧，`mcqq:crossplay` 为兼容世界查询。代理继续沿 `mcqq:galbus`、`mcqq:crossbus` 与 Spigot 通信。1.16.5 提供 GAL 请求、事件和会话 API。收到 WELCOME 后业务方可以发送已公布的动作。换服 RESET、撤销通道和断线会清理旧会话。重新协商后从 `onReady` 同步状态。
 
@@ -46,10 +51,14 @@ foreach ($target in '1.16.5', '1.20.1') {
     crossplay/forge/modern/gradlew.bat -p crossplay/forge/modern "-PminecraftTarget=$target" renameJar
     if ($LASTEXITCODE) { throw "Build failed for $target" }
 }
-foreach ($target in '1.21.11', '26.1', '26.1.1', '26.1.2', '26.2', '26.3', '26.4') {
+foreach ($target in '1.21.11', '26.1', '26.1.1', '26.1.2', '26.2', '26.3', '26.4', '26.4.1') {
     crossplay/forge/modern/gradlew.bat -p crossplay/forge/modern "-PminecraftTarget=$target" jar
     if ($LASTEXITCODE) { throw "Build failed for $target" }
 }
+javac --release 8 -d crossplay/forge/build/routing-test crossplay/forge/modern/src/routing/java/top/luotiany1/mcqq/crossplay/GalGeneration.java crossplay/forge/tools/GenerationTest.java
+if ($LASTEXITCODE) { throw "Routing test compilation failed" }
+java -cp crossplay/forge/build/routing-test top.luotiany1.mcqq.crossplay.GenerationTest
+if ($LASTEXITCODE) { throw "Routing test failed" }
 python crossplay/forge/build-universal.py
 ```
 
@@ -66,4 +75,4 @@ python crossplay/forge/build-universal.py
 
 ## 维护范围
 
-重点维护 **26.2、26.3、26.4**。1.12.2 保持兼容。其他版本优先验证通信、能力协商及 RESET。NeoForge 的注册和连接阶段 API 需要独立的 NeoForgeMaster 适配，可复用 GAL 协议和接口。
+重点维护 **26.2、26.3、26.4、26.4.1**。1.12.2 保持兼容。其他版本优先验证通信、能力协商及 RESET。NeoForge 的注册和连接阶段 API 由 NeoForgeMaster 适配，共用清单和 GAL 协议。

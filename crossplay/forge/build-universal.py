@@ -8,8 +8,9 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.3.9"
-TARGETS = ("26.1", "26.1.1", "26.1.2", "26.2", "26.3", "26.4")
+VERSION = "0.3.10"
+NATIVE_TARGETS = ("26.2", "26.3", "26.4", "26.4.1")
+TARGETS = ("26.1", "26.1.1", "26.1.2") + NATIVE_TARGETS
 PACKAGE = "top/luotiany1/mcqq/crossplay/"
 
 
@@ -33,6 +34,9 @@ def modern_entries(version, implementation="ForgeModernClient", classifier=""):
 def main(java, output=None):
     build = ROOT / "build"
     entries = read(build / "libs" / f"ForgeMaster-{VERSION}.jar")
+    for component in ("GalRegistry", "GalRegistrySync"):
+        if PACKAGE + component + ".class" not in entries:
+            raise ValueError(f"Missing {component} in Forge base")
     for game, suffix in (("1.8", "18"), ("1.8.8", "188"), ("1.8.9", "189")):
         old_jar = ROOT / "legacy18/build" / game / "libs" / f"ForgeMaster-{game}-{VERSION}.jar"
         old = read(old_jar)
@@ -43,13 +47,23 @@ def main(java, output=None):
                           for prefix in class_names)}
         if any(PACKAGE + prefix + ".class" not in adapter for prefix in class_names):
             raise ValueError(f"Missing Minecraft {game} adapter: {old_jar}")
+        if b"func_71410_x" not in adapter[PACKAGE + class_names[0] + ".class"]:
+            raise ValueError(f"Minecraft {game} adapter has not passed reobfJar")
         if set(entries).intersection(adapter):
             raise ValueError(f"Conflicting Minecraft {game} adapter classes")
         entries.update(adapter)
     content = []
-    for version in ("26.2", "26.3", "26.4"):
+    for version in NATIVE_TARGETS:
         compiled = read(ROOT / "modern/build" / version / "libs" / f"ForgeMasterModernAdapter-{VERSION}.jar")
-        content.append({k: v for k, v in compiled.items() if k.startswith((PACKAGE + "ServerContent", PACKAGE + "ForgeContent", PACKAGE + "GalTrust", PACKAGE + "GalDisplay", PACKAGE + "GalScreen"))})
+        renderer = PACKAGE + ("ForgeRender262" if version in ("26.2", "26.3") else "ForgeRender264") + ".class"
+        if entries.setdefault(renderer, compiled[renderer]) != compiled[renderer]:
+            raise ValueError(f"Renderer ABI mismatch for {version}")
+        prefixes = ("ServerContent", "ForgeContent", "GalTrust", "GalDisplay", "GalScreen",
+                    "ForgeNative", "GalNative", "GalGeneration")
+        content.append({k: v for k, v in compiled.items() if k.startswith(tuple(PACKAGE + p for p in prefixes))})
+        for name in ("ForgeNative", "GalNative", "GalGeneration"):
+            if PACKAGE + name + ".class" not in content[-1]:
+                raise ValueError(f"Missing {name} for {version}")
     if any(part != content[0] for part in content[1:]) or not all(PACKAGE + name + ".class" in content[0] for name in ("ServerContent", "ForgeContent", "GalTrust", "GalDisplay")):
         raise ValueError("Content adapter mismatch")
     entries.update(content[0])

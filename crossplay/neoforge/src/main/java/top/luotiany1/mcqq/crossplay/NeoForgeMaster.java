@@ -51,6 +51,7 @@ public final class NeoForgeMaster {
     private long lastHello;
 
     public NeoForgeMaster(IEventBus modBus) {
+        NeoForgeNative.install(modBus, GAL);
         modBus.addListener(this::registerPayload);
         content.onCatalog(top.luotiany1.mcqq.clientsdk.ClientContent::update);
         GAL.onRequest("mastergal:sdk_profile_v1", (client, payload) -> payload.length == 0
@@ -60,7 +61,7 @@ public final class NeoForgeMaster {
                     + "|" + top.luotiany1.mcqq.clientsdk.ClientContent.viewers()).getBytes(StandardCharsets.US_ASCII)
                 : null);
         try {
-            String hud = SharedConstants.getCurrentVersion().id().equals("26.4") ? "NeoForgeHud264" : "NeoForgeHud262";
+            String hud = GalGeneration.latest(SharedConstants.getCurrentVersion().id()) ? "NeoForgeHud264" : "NeoForgeHud262";
             Class.forName("top.luotiany1.mcqq.crossplay." + hud)
                     .getMethod("install", IEventBus.class, Consumer.class).invoke(null, modBus,
                             (Consumer<GuiGraphicsExtractor>) content::render);

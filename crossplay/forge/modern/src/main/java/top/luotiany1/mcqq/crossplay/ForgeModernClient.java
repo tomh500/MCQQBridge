@@ -87,7 +87,8 @@ final class ForgeModernClient implements ForgeClient {
         observeRegistration();
         // CONTENT_26: excluded from the generated mapped 1.21 client.
         String mc = SharedConstants.getCurrentVersion().id();
-        if ("26.2".equals(mc) || "26.3".equals(mc) || "26.4".equals(mc)) ForgeContent.install(this);
+        if (GalGeneration.hasContent(mc)) ForgeContent.install(this);
+        if (GalGeneration.hasContent(mc)) ForgeNative.install(gal);
         // END_CONTENT_26
 
         gal.onRequest("mastergal:client_info", (client, payload) ->
