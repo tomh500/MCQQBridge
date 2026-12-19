@@ -240,6 +240,12 @@ class History:
             return [summary for (summary,) in db.execute("""SELECT summary FROM group_ai_memory
                             WHERE group_id=? AND member_id=? ORDER BY id""", (group, member))]
 
+    def member_memory_records(self, group, member):
+        with self.connect() as db:
+            return db.execute("""SELECT summary,created FROM group_ai_memory
+                                 WHERE group_id=? AND member_id=? AND member_id<>''
+                                 ORDER BY created DESC,id DESC LIMIT 1000""", (group, member)).fetchall()
+
     def profile_name(self, group, member):
         with self.connect() as db:
             profile = db.execute("""SELECT display_name FROM group_ai_profiles
@@ -417,18 +423,30 @@ class GroupAI:
             async with self.locks.setdefault(group, asyncio.Lock()):
                 if not self.feature_policy.check(group, 'llm', consume=False)['allowed']:
                     return '维护中暂不可用。'
-                try:
-                    recalled = await asyncio.to_thread(self.history.recall, group, prompt, speaker,
-                                                       include_mentions=False)
-                except Exception as error:
-                    log.warning("AstrBot legacy memory unavailable (%s)", type(error).__name__)
+                past, recalled = await asyncio.gather(
+                    asyncio.to_thread(self.history.recent, group, 12),
+                    asyncio.to_thread(self.history.recall, group, prompt, speaker, include_mentions=False),
+                    return_exceptions=True,
+                )
+                if isinstance(past, Exception):
+                    log.warning("Group chat cache unavailable (%s)", type(past).__name__)
+                    past = []
+                if isinstance(recalled, Exception):
+                    log.warning("Group memory unavailable (%s)", type(recalled).__name__)
                     recalled = []
+                if past and past[-1][0] == speaker and self.check(
+                        re.sub(r"^<@!?[^>]+>\s*", "", past[-1][1]).strip()) == prompt:
+                    past = past[:-1]
+                recent = [{"发言者": "助手" if member == "__bot__" else (name or "群友"),
+                           "内容": (text or "")[:300] + (" [附有图片]" if image else "")}
+                          for member, raw, image, name in past
+                          if (text := chat_text(raw, self.check)) is not None and (text or image)]
                 try:
-                    memories = [checked[:450] for value in recalled if (checked := self.check(value))]
+                    memories = [checked[:450] for value in recalled if (checked := chat_text(value, self.check))]
                     verdict = await asyncio.to_thread(self.feature_policy.check, group, 'llm', consume=True)
                     if not verdict['allowed']:
                         return '维护中暂不可用。'
-                    answer = await self.astrbot_chat.reply(group, speaker, prompt, memories=memories)
+                    answer = await self.astrbot_chat.reply(group, speaker, prompt, recent=recent, memories=memories)
                 except sqlite3.Error:
                     log.exception("Group chat rate limit check failed")
                     return "对话服务暂时无法回应，请稍后再试。"

@@ -235,6 +235,15 @@ class ExternalHistory:
                 memories = [summary for (summary,) in cur]
         return self.day(group, start, end), memories, self.profile_name(group, member)
 
+    def member_memory_records(self, group, member):
+        if self.mysql is None:
+            return self.local.member_memory_records(group, member)
+        with pymysql.connect(**self.mysql) as db, db.cursor() as cur:
+            cur.execute("""SELECT summary,created FROM mcqq_group_ai_memory
+                           WHERE group_id=%s AND member_id=%s AND member_id<>''
+                           ORDER BY created DESC,digest DESC LIMIT 1000""", (group, member))
+            return cur.fetchall()
+
     def profile_name(self, group, member):
         if self.raw_sql is not None:
             return self.raw_sql.profile(group, member)[0]
