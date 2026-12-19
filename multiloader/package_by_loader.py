@@ -9,7 +9,7 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.2.3"
+VERSION = "1.2.4"
 MODERN_TARGETS = ("26.2", "26.3", "26.4")
 NESTED_FORGE_PATH = "META-INF/jarjar/mcqq-images-forge-26x.jar"
 FORGE1214_ADAPTER = ROOT / f"multiloader/forge1214/build/libs/mcqq-images-forge1214-{VERSION}+1.21.4-srg.jar"

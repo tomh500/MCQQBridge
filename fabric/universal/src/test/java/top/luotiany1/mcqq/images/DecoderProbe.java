@@ -31,10 +31,20 @@ public final class DecoderProbe {
         decoded=ImageFrames.decode(gif.toByteArray());
         if(decoded.size()!=2 || decoded.get(0).milliseconds()!=50 || decoded.get(1).image().getRGB(0,0)!=0xFF0000FF)
             throw new AssertionError("Animated GIF decoding failed");
+        var prepared=ImageFrames.prepare(gif.toByteArray());
+        if(prepared.size()!=2)throw new AssertionError("GIF preparation lost frames");
+        int[] colors={0xFFFF0000,0xFF0000FF};
+        for(int i=0;i<prepared.size();i++) {
+            var frame=prepared.get(i);
+            var pixels=ImageIO.read(new java.io.ByteArrayInputStream(frame.png()));
+            if(frame.milliseconds()!=50 || frame.width()!=4 || frame.height()!=3
+                || frame.originalWidth()!=4 || frame.originalHeight()!=3 || pixels.getRGB(0,0)!=colors[i])
+                throw new AssertionError("GIF preparation changed colors, timing or dimensions");
+        }
         BufferedImage huge=new BufferedImage(9000,1,BufferedImage.TYPE_INT_ARGB);
         ByteArrayOutputStream data=new ByteArrayOutputStream(); ImageIO.write(huge,"png",data);
         try { ImageFrames.decode(data.toByteArray()); throw new AssertionError("Image dimension limit not enforced"); }
         catch(java.io.IOException expected) { }
-        System.out.println("PASS: PNG colors, animated GIF frames/timing, oversized-image rejection");
+        System.out.println("PASS: PNG colors, GIF decode/PNG preparation frames/timing, oversized-image rejection");
     }
 }

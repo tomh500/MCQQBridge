@@ -1,4 +1,10 @@
-sourceSets.create('hookProbe') { java.srcDir '../tools' }
+sourceSets.create('hookProbe') {
+    java {
+        srcDir '../tools'
+        srcDir '../src/main/java'
+        include 'Verify*.java', 'ImagePipelineProbe.java', '**/ImageDownload.java', '**/ImageFrames.java'
+    }
+}
 dependencies { hookProbeImplementation 'org.ow2.asm:asm-tree:9.9.1' }
 
 tasks.register('verifyHooks', JavaExec) {
@@ -20,3 +26,11 @@ tasks.register('verifyHooks', JavaExec) {
     }
 }
 tasks.named('check') { dependsOn tasks.named('verifyHooks') }
+tasks.register('verifyImagePipeline', JavaExec) {
+    dependsOn tasks.named('jar'), tasks.named('hookProbeClasses')
+    classpath = sourceSets.hookProbe.runtimeClasspath
+    mainClass = 'top.luotiany1.mcqq.images.ImagePipelineProbe'
+    systemProperty 'java.awt.headless', 'true'
+    doFirst { setArgs([tasks.named('jar', Jar).get().archiveFile.get().asFile.absolutePath]) }
+}
+tasks.named('check') { dependsOn tasks.named('verifyImagePipeline') }

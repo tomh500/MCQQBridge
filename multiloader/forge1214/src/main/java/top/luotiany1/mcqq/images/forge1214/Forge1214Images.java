@@ -249,36 +249,25 @@ public final class Forge1214Images {
     }
     private void load(URI uri,Preview preview) {
         try {
-            byte[] data=null;
-            for(int i=0;i<4;i++) {
-                if(!allowed(uri))throw new IOException("Image host rejected");
-                HttpResponse<InputStream> response=http.send(HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(10)).GET().build(),HttpResponse.BodyHandlers.ofInputStream());
-                try(InputStream body=response.body()) {
-                    if(response.statusCode()>=300 && response.statusCode()<400) { uri=uri.resolve(response.headers().firstValue("location").orElseThrow()); continue; }
-                    if(response.statusCode()!=200)throw new IOException("Image unavailable");
-                    data=body.readNBytes(8*1024*1024+1); if(data.length>8*1024*1024)throw new IOException("Image too large"); break;
-                }
-            }
-            if(data==null)throw new IOException("Too many redirects");
-            var decoded=ImageFrames.decode(data);
-            // Encode bounded thumbnails off the render thread; NativeImage.read
-            // handles each version's ARGB/ABGR representation without per-pixel reflection.
-            List<byte[]> pngs=new ArrayList<>();
-            for(var frame:decoded) { ByteArrayOutputStream output=new ByteArrayOutputStream(); ImageIO.write(frame.image(),"PNG",output); pngs.add(output.toByteArray()); }
+            byte[] data=ImageDownload.fetch(http,uri,Forge1214Images::allowed,Duration.ofSeconds(10),8*1024*1024);
+            var prepared=ImageFrames.prepare(data);
             bridge.execute(()-> {
                 if(!previews.containsValue(preview))return;
                 try {
                     Object manager=bridge.call(bridge.client(),MC,"getTextureManager");
-                    for(int i=0;i<decoded.size();i++) {
+                    for(var frame:prepared) {
                         Object id=bridge.id("image/"+UUID.randomUUID());
-                        bridge.registerTexture(manager,id,pngs.get(i));
-                        preview.frames.add(id); preview.delays.add(decoded.get(i).milliseconds());
+                        bridge.registerTexture(manager,id,frame.png());
+                        preview.frames.add(id); preview.delays.add(frame.milliseconds());
                     }
-                    preview.width=decoded.get(0).image().getWidth(); preview.height=decoded.get(0).image().getHeight();
-                    preview.originalWidth=decoded.get(0).originalWidth(); preview.originalHeight=decoded.get(0).originalHeight();
+                    preview.width=prepared.get(0).width(); preview.height=prepared.get(0).height();
+                    preview.originalWidth=prepared.get(0).originalWidth(); preview.originalHeight=prepared.get(0).originalHeight();
                 } catch(Exception error) { preview.failed=true; System.err.println("[MCQQ Images] Texture upload failed: "+error); }
             });
-        } catch(Exception error) { try { bridge.execute(()->preview.failed=true); } catch(Exception ignored) {} }
+        } catch(Exception error) {
+            if(error instanceof InterruptedException)Thread.currentThread().interrupt();
+            try { bridge.execute(()->preview.failed=true); } catch(Exception ignored) {}
+        }
     }
     private void renderImages(Object graphics) throws Exception {
         if(renderError)return;

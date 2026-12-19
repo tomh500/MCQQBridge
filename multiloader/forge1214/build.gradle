@@ -5,7 +5,7 @@ plugins {
 }
 
 group = 'top.luotiany1'
-version = '1.2.3+1.21.4'
+version = '1.2.4+1.21.4'
 base { archivesName = 'mcqq-images-forge1214' }
 
 java {
@@ -37,7 +37,8 @@ tasks.register('generateForge1214Mappings', Exec) {
 sourceSets.main.resources.srcDir(layout.buildDirectory.dir('generated/reflection'))
 def decoderSources = layout.buildDirectory.dir('generated/decoder')
 tasks.register('generateSharedImageDecoder', Sync) {
-    from('../src/main/java/top/luotiany1/mcqq/images/ImageFrames.java') {
+    from('../src/main/java/top/luotiany1/mcqq/images') {
+        include 'ImageFrames.java', 'ImageDownload.java'
         filteringCharset = 'UTF-8'
         filter { line -> line.replace('package top.luotiany1.mcqq.images;', 'package top.luotiany1.mcqq.images.forge1214;') }
     }
