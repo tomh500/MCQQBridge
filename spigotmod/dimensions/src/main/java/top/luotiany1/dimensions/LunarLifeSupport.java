@@ -59,6 +59,7 @@ final class LunarLifeSupport {
         var pos = player.getLocation();
         boolean pad = Math.abs(pos.getBlockX()) <= 4 && Math.abs(pos.getBlockZ()) <= 4
                 && pos.getY() >= LunarGenerator.SURFACE + 1 && pos.getY() < LunarGenerator.SURFACE + 5;
+        pad |= EarthOxygen.breathable(player);
         int previous = remaining(player);
         int refill = pad ? 0 : useTank(player, previous);
         int seconds = next(previous, pad, refill);

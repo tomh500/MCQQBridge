@@ -75,6 +75,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
     private LunarEquipment equipment;
     private RocketPlatform rocketPlatform;
     private EarthRecipes earthRecipes;
+    private EarthGuide earthGuide;
     private CompatibilityItems compatibilityItems;
     private List<String> catalogIds = List.of();
     private final Map<String, Material> earthCarriers = new HashMap<>();
@@ -121,6 +122,10 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         earthRecipes.register();
         new EarthOxygen(this).register();
         new EarthMachines(this).register();
+        new EarthBuggy(this).register();
+        new EarthEvents(this).register();
+        new EarthWear(this).register();
+        earthGuide = new EarthGuide(this);
         var blockIds = new LinkedHashSet<String>();
         blockIds.add("lunar_breccia");
         for (var entry : LunarBlockCatalog.entries()) {
@@ -248,6 +253,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
             case "guide" -> {
                 materials.discover(player);
                 earthRecipes.discover(player);
+                earthGuide.open(player, 0);
                 player.sendMessage("铺设 3×3 航行平台，手持一级火箭右击中心，整备后发射。");
             }
             case "return" -> returnHome(player);
