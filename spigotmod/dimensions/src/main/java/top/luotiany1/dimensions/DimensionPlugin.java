@@ -100,7 +100,6 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         materials = new LunarMaterials(this, packEnabled);
         blocks = new CatalogBlocks(this, packEnabled);
         blocks.register();
-        Bukkit.getPluginManager().registerEvents(new SpaceItems(), this);
         materials.register(blocks.item(RocketPlatform.PAD_ID, 3));
         equipment = new LunarEquipment(this, materials);
         rocketPlatform = new RocketPlatform(this, materials, blocks);
@@ -146,12 +145,14 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         }).toList());
         master.registry().register(this, manifest);
         getLogger().info("Registry entries=" + manifest.entries().size() + " sha256=" + manifest.digest());
+        var priority = CreativeOrder.select(catalogKey.getNamespace(), templates);
+        var spaceItems = new SpaceItems(priority);
+        Bukkit.getPluginManager().registerEvents(spaceItems, this);
         master.items().register(this, templates, stack -> {
             var meta = stack.getItemMeta();
             return meta != null && meta.hasItemModel() ? meta.getItemModel().toString() : null;
-        }, this::canGive);
+        }, this::canGive, spaceItems::canCreate);
         if (packEnabled && master.sdk().enabled()) {
-            var priority = CreativeOrder.select(catalogKey.getNamespace(), templates);
             byte[] catalog = materials.catalog(false, priority);
             if (getConfig().getBoolean("testing.export-catalog", false)) {
                 try {
