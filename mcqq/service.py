@@ -1,6 +1,7 @@
 import asyncio
 import hmac
 import logging
+import time
 import uuid
 
 import aiohttp
@@ -41,6 +42,20 @@ def create_app(cfg, resolver=resolve, *, status_clock=None, status_monotonic=Non
 
     app = web.Application(middlewares=[auth], client_max_size=65536)
     alerts = chat_alerts.configured(cfg)
+    if cfg.get("private_master_sha256"):
+        from . import owner_console
+        with store.connect() as db:
+            owner_console.init(db)
+
+    async def reload_alerts(request):
+        nonlocal alerts
+        fresh = await asyncio.to_thread(chat_alerts.configured, cfg)
+        if fresh is None:
+            return web.json_response({"ok": False}, status=400)
+        alerts = fresh
+        return web.json_response({"ok": True})
+
+    app.router.add_post("/v1/chat/reload", reload_alerts)
 
     async def check_chat(request):
         text = (await request.json())["text"]
@@ -114,6 +129,10 @@ def create_app(cfg, resolver=resolve, *, status_clock=None, status_monotonic=Non
         game_uuid = str(uuid.UUID(request.query["uuid"]))
         session_uuid = str(uuid.UUID(request.query["session_uuid"]))
         allowed = await asyncio.to_thread(store.authorized, game_uuid, session_uuid)
+        if allowed and cfg.get("private_master_sha256") and owner_console.maintenance(cfg) > time.time():
+            with store.connect() as db:
+                row = db.execute("SELECT member_openid FROM bindings WHERE game_uuid=?", (game_uuid,)).fetchone()
+            allowed = bool(row and owner_console.owner(cfg, row[0]))
         return web.Response(text="allow" if allowed else "deny", content_type="text/plain")
 
     async def request_link(request):

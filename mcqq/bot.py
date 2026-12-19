@@ -17,6 +17,7 @@ import botpy
 
 from .afterglow import Afterglow
 from . import chat_alerts
+from . import owner_console
 from .commands import HELP, expand_command_group, normalize_status_shortcut, parse
 from .config import load
 from .countdown_check_in import CountdownCheckIn
@@ -149,6 +150,14 @@ class QQBot(botpy.Client):
 
     async def on_ready(self):
         log.info("MC QQ bot connected; allowed groups: %d", len(self.settings.get("allowed_groups", [])))
+        if self.settings.get("private_master_sha256"):
+            uid = self.settings["bot_roles"]["owners"][0]
+            try:
+                if owner_console.owner(self.settings, uid):
+                    await owner_console.native(uid, "status", "qq-bot")
+                    log.info("Private owner console verified")
+            except Exception:
+                log.warning("Private owner console unavailable")
         status = Path(self.settings["database"]).parent / "bot-status.json"
         status.parent.mkdir(parents=True, exist_ok=True)
         status.write_text(json.dumps({"ready_at": time.time(), "allowed_group_count": len(self.settings.get("allowed_groups", []))}))
@@ -1028,6 +1037,7 @@ class QQBot(botpy.Client):
                 await self.api.post_group_message(group_openid=group, msg_type=2, markdown={
                     "content": f'<qqbot-at-user id="{owner}" /> {chat_alerts.NOTICE}'})
         except Exception as exc:
+            self.notice_errors = getattr(self, "notice_errors", 0) + 1
             log.warning("Owner notification failed (%s)", type(exc).__name__)
 
     async def on_group_message_create(self, message, explicit_at=False):
@@ -1266,11 +1276,7 @@ class QQBot(botpy.Client):
         text = (getattr(message, "content", "") or "").strip()
         if text.lower().startswith("/cmd"):
             command = text[4:].strip()
-            if command == "身份" and getattr(author, "user_openid", ""):
-                fingerprint = hashlib.sha256(author.user_openid.encode()).hexdigest()[:20]
-                reply = f"私聊身份指纹 {fingerprint}。此操作不会授予权限。"
-            else:
-                reply = "总代管理入口。可用命令 /cmd 身份。管理操作尚未开放。"
+            reply = await owner_console.handle(self, getattr(author, "user_openid", "") or "", command)
             await message.reply(content=reply)
             return
         if self.afterglow is None: return
