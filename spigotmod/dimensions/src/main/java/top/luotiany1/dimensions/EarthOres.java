@@ -123,25 +123,35 @@ final class EarthOres implements Listener {
                             // Preserve the old vein seeds after removing copper (formerly ordinal zero).
                             ^ ((chunkZ + dz) * 132897987541L) ^ ((ore.ordinal() + 1L) * 0x9e3779b97f4a7c15L));
                     for (int i = 0; i < ore.attempts; i++) {
-                        int x = dx * 16 + 8 + random.nextInt(16);
-                        int z = dz * 16 + 8 + random.nextInt(16);
+                        int x = (chunkX + dx) * 16 + 8 + random.nextInt(16);
+                        int z = (chunkZ + dz) * 16 + 8 + random.nextInt(16);
                         int y = random.nextInt(ore.height);
-                        vein(random, x, y, z, ore, visitor);
+                        vein(random, x, y, z, chunkX * 16, chunkZ * 16, ore, visitor);
                     }
                 }
             }
         }
     }
 
-    private static void vein(Random random, int x, int y, int z, Ore ore, Visitor visitor) {
+    // Match the 1.7.10 MathHelper float lookup without retaining a 65536-element table.
+    private static float sine(float angle, int phase) {
+        int index = (int) (angle * 10430.378f + phase) & 65535;
+        return (float) Math.sin(index * Math.PI * 2 / 65536);
+    }
+
+    private static void vein(Random random, int x, int y, int z, int originX, int originZ, Ore ore, Visitor visitor) {
         final int size = 7;
-        double angle = random.nextFloat() * Math.PI;
-        double sx = Math.sin(angle) * size / 8, sz = Math.cos(angle) * size / 8;
+        float angle = random.nextFloat() * (float) Math.PI;
+        float sx = sine(angle, 0) * size / 8, sz = sine(angle, 16384) * size / 8;
+        // Round endpoints in world space so neighbouring chunks replay exactly the same vein.
+        double x0 = x + sx, x1 = x - sx, z0 = z + sz, z1 = z - sz;
         int start = y + random.nextInt(3) - 2, end = y + random.nextInt(3) - 2;
         for (int step = 0; step <= size; step++) {
-            double t = (double) step / size;
-            double radius = 0.5 + (Math.sin(t * Math.PI) + 1) * random.nextDouble() * size / 32;
-            double cx = x + sx * (1 - 2 * t), cz = z + sz * (1 - 2 * t), cy = start + (end - start) * t;
+            float bulge = 1 + sine(step * (float) Math.PI / size, 0);
+            double radius = 0.5 + bulge * (random.nextDouble() * size / 32);
+            double cx = x0 + (x1 - x0) * step / size - originX;
+            double cz = z0 + (z1 - z0) * step / size - originZ;
+            double cy = start + (end - start) * (double) step / size;
             for (int bx = Math.max(0, (int) Math.floor(cx - radius)); bx <= 15 && bx <= cx + radius; bx++) {
                 for (int bz = Math.max(0, (int) Math.floor(cz - radius)); bz <= 15 && bz <= cz + radius; bz++) {
                     for (int by = Math.max(0, (int) Math.floor(cy - radius)); by <= cy + radius; by++) {

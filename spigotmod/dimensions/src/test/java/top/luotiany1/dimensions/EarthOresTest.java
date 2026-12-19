@@ -31,6 +31,10 @@ public final class EarthOresTest {
         int[] heights = {60, 45, 25};
         var all = EnumSet.allOf(Ore.class);
         check(positions(0, 0, Set.of()).isEmpty());
+        // 1.7.10 float endpoints at world (1000000, -1000000) exclude local (11, 21, 10).
+        check(positions(6, 62500, Set.of(Ore.SILICON)).equals(Set.of(
+                135830, 135831, 135847, 136086, 136619, 136635,
+                136874, 136890, 136956, 136957, 137196, 137197)));
         for (int chunk = -32; chunk <= 32; chunk++) {
             var combined = positions(1234, chunk, all);
             check(combined.equals(positions(1234, chunk, all)));
@@ -49,7 +53,10 @@ public final class EarthOresTest {
             check(Ore.find(ore.id) == ore);
             check(ore.harvestable(Material.IRON_PICKAXE) && ore.harvestable(Material.NETHERITE_PICKAXE));
             check(ore.harvestable(Material.STONE_PICKAXE) == (ore == Ore.SILICON));
+            check(ore.harvestable(Material.COPPER_PICKAXE) == (ore == Ore.SILICON));
             check(!ore.harvestable(Material.GOLDEN_PICKAXE) && !ore.harvestable(Material.IRON_AXE));
+            check(ore.harvest(false, 0, random).equals(
+                    new EarthOres.Drop(ore == Ore.SILICON ? "legacy_raw_silicon" : ore.id, 1)));
             check(ore.harvest(true, 3, random).equals(new EarthOres.Drop(ore.id, 1)));
             for (int count = 0; count < 10000; count++) {
                 var drop = ore.harvest(false, 3, random);
