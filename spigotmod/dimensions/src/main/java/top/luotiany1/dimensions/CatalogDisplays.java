@@ -1,6 +1,7 @@
 package top.luotiany1.dimensions;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -42,10 +43,24 @@ final class CatalogDisplays implements Listener {
         }
     }
 
+    record Edge(int x, int y, int z, boolean lunar) {
+        static boolean atBorder(int x, int z) {
+            return (x & 15) == 0 || (x & 15) == 15 || (z & 15) == 0 || (z & 15) == 15;
+        }
+
+        boolean touches(int chunkX, int chunkZ) {
+            int dx = chunkX - (x >> 4), dz = chunkZ - (z >> 4);
+            return dz == 0 && (dx == -1 && (x & 15) == 0 || dx == 1 && (x & 15) == 15)
+                    || dx == 0 && (dz == -1 && (z & 15) == 0 || dz == 1 && (z & 15) == 15);
+        }
+    }
+
     private final DimensionPlugin plugin;
     private final LunarMaterials materials;
     private final String namespace;
     private final Map<ChunkId, Map<NamespacedKey, ItemDisplay>> active = new HashMap<>();
+    // Include hidden markers: their only exposed face may be in a chunk that loads later.
+    private final Map<ChunkId, Map<NamespacedKey, Edge>> edges = new HashMap<>();
 
     CatalogDisplays(DimensionPlugin plugin, String namespace) {
         this.plugin = plugin;
@@ -67,23 +82,56 @@ final class CatalogDisplays implements Listener {
         HandlerList.unregisterAll(this);
         active.values().forEach(displays -> displays.values().forEach(ItemDisplay::remove));
         active.clear();
+        edges.clear();
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onLoad(ChunkLoadEvent event) {
-        if (event.isNewChunk()) return;
         var chunk = event.getChunk();
-        if (chunk.getPersistentDataContainer().isEmpty()) return;
+        boolean restoreMarkers = !event.isNewChunk() && !chunk.getPersistentDataContainer().isEmpty();
+        refreshAfterChange(chunk, restoreMarkers);
+    }
+
+    private void refreshAfterChange(Chunk chunk, boolean restoreMarkers) {
+        var changed = new ChunkId(chunk);
+        var world = chunk.getWorld();
+        var neighbours = new java.util.ArrayList<ChunkId>(4);
+        if (!edges.isEmpty()) for (var face : FACES) {
+            if (face.getModY() != 0) continue;
+            var owner = new ChunkId(changed.world, changed.x + face.getModX(), changed.z + face.getModZ());
+            if (edges.containsKey(owner)) neighbours.add(owner);
+        }
+        if (!restoreMarkers && neighbours.isEmpty()) return;
         // Spawns during ChunkLoadEvent can enter the world before isValid becomes true.
         Bukkit.getScheduler().runTask(plugin, () -> {
-            if (chunk.isLoaded()) restore(chunk);
+            if (Bukkit.getWorld(changed.world) != world) return;
+            if (restoreMarkers && chunk.isLoaded()) restore(chunk);
+            for (var owner : neighbours) {
+                var markers = edges.get(owner);
+                if (markers == null || !world.isChunkLoaded(owner.x, owner.z)) continue;
+                for (var entry : List.copyOf(markers.entrySet())) {
+                    Edge edge = entry.getValue();
+                    if (!edge.touches(changed.x, changed.z)) continue;
+                    var block = world.getBlockAt(edge.x, edge.y, edge.z);
+                    var display = active.getOrDefault(owner, Map.of()).get(entry.getKey());
+                    if (exposed(block) == (display != null && display.isValid())) continue;
+                    if (edge.lunar) updateOre(block, materials.placedOre(block));
+                    else {
+                        String id = plugin.earthBlocks().idAt(block);
+                        update(block, entry.getKey(), id == null ? null : LunarBlockCatalog.find(id).orElse(null));
+                    }
+                }
+            }
         });
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onUnload(ChunkUnloadEvent event) {
-        var displays = active.remove(new ChunkId(event.getChunk()));
+        var owner = new ChunkId(event.getChunk());
+        edges.remove(owner);
+        var displays = active.remove(owner);
         if (displays != null) displays.values().forEach(ItemDisplay::remove);
+        refreshAfterChange(event.getChunk(), false);
     }
 
     private void restore(Chunk chunk) {
@@ -162,13 +210,13 @@ final class CatalogDisplays implements Listener {
     }
 
     void update(Block block, NamespacedKey key, LunarBlockCatalog.Entry entry) {
-        render(block, key, hasDisplay(entry) ? entry.id() : null, entry != null && needsExposure(entry.id()));
+        render(block, key, hasDisplay(entry) ? entry.id() : null, entry != null && needsExposure(entry.id()), false);
     }
 
     void updateOre(Block block, String id) {
         var key = new NamespacedKey(plugin, "lunar_display/" + block.getY() + "/" +
                 (block.getX() & 15) + "/" + (block.getZ() & 15));
-        render(block, key, id, true);
+        render(block, key, id, true, true);
     }
 
     static Matrix4f padTransform(boolean center) {
@@ -177,8 +225,20 @@ final class CatalogDisplays implements Listener {
         return new Matrix4f().translation(0, (scale - 1) / 2, 0).scale(1.003f, scale, 1.003f);
     }
 
-    private void render(Block block, NamespacedKey key, String id, boolean visibleOnly) {
+    private void render(Block block, NamespacedKey key, String id, boolean visibleOnly, boolean lunar) {
         var chunkId = new ChunkId(block.getChunk());
+        if (Edge.atBorder(block.getX(), block.getZ())) {
+            if (id != null && visibleOnly) {
+                edges.computeIfAbsent(chunkId, ignored -> new HashMap<>()).put(key,
+                        new Edge(block.getX(), block.getY(), block.getZ(), lunar));
+            } else {
+                var markers = edges.get(chunkId);
+                if (markers != null) {
+                    markers.remove(key);
+                    if (markers.isEmpty()) edges.remove(chunkId);
+                }
+            }
+        }
         var displays = active.get(chunkId);
         if (displays != null) {
             var previous = displays.remove(key);
