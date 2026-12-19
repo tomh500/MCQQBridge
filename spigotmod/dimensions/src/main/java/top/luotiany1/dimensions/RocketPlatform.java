@@ -31,6 +31,7 @@ import static top.luotiany1.dimensions.LunarMaterials.Part;
 final class RocketPlatform implements Listener {
     static final String PAD_ID = "flight_platform_parts";
     static final double PAD_HEIGHT = 3.0 / 16;
+    static final double ROCKET_BASE = 0.4;
     private final DimensionPlugin plugin;
     private final LunarMaterials materials;
     private final CatalogBlocks blocks;
@@ -84,8 +85,8 @@ final class RocketPlatform implements Listener {
     private void align(Interaction rocket) {
         if (!rocket.isValid() || tier(rocket) == null || busy(rocket)) return;
         var location = rocket.getLocation();
-        if (location.getY() != Math.floor(location.getY())) return;
         var center = platformBlock(location);
+        if (Math.abs(location.getY() - center.getY() - ROCKET_BASE) < 0.0001) return;
         if (!PAD_ID.equals(blocks.idAt(center)) || center.getType() != Material.IRON_TRAPDOOR) return;
         var passengers = rocket.getPassengers();
         if (passengers.stream().anyMatch(passenger -> !(passenger instanceof ItemDisplay))) return;
@@ -386,7 +387,7 @@ final class RocketPlatform implements Listener {
     }
 
     private static Location rocketLocation(Block center) {
-        return center.getLocation().add(0.5, PAD_HEIGHT, 0.5);
+        return center.getLocation().add(0.5, ROCKET_BASE, 0.5);
     }
 
     private static boolean canUse(Player player) {

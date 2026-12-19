@@ -9,6 +9,12 @@ public final class CatalogDisplaysTest {
         assert LunarMaterials.oreModel(4) == null;
         assert LunarMaterials.oreModel(5) == null;
         assert !CatalogDisplays.hasDisplay(null);
+        for (boolean center : new boolean[]{false, true}) {
+            var matrix = CatalogDisplays.padTransform(center);
+            float bottom = matrix.m31() - matrix.m11() * .5f;
+            assert Math.abs(bottom + .5f) < .0001;
+            assert Math.abs(bottom + .5f + matrix.m11() * RocketPlatform.PAD_HEIGHT - (center ? .39 : .2)) < .0001;
+        }
         for (String id : new String[]{"flight_platform_parts", "earth_copper_ore", "dense_ice",
                 "coal_generator", "flight_assembly_bench", "liquid_processor"}) {
             assert CatalogDisplays.hasDisplay(LunarBlockCatalog.find(id).orElseThrow()) : id;

@@ -164,6 +164,12 @@ final class CatalogDisplays implements Listener {
         render(block, key, id, true);
     }
 
+    static Matrix4f padTransform(boolean center) {
+        // The pack's pad spans y=-0.5..-0.3125 relative to the block centre.
+        float scale = (center ? .39f : .2f) / (float) RocketPlatform.PAD_HEIGHT;
+        return new Matrix4f().translation(0, (scale - 1) / 2, 0).scale(1.003f, scale, 1.003f);
+    }
+
     private void render(Block block, NamespacedKey key, String id, boolean visibleOnly) {
         var chunkId = new ChunkId(block.getChunk());
         var displays = active.get(chunkId);
@@ -184,7 +190,11 @@ final class CatalogDisplays implements Listener {
             entity.setItemStack(model);
             entity.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
             // Clear the carrier faces and avoid sampling light from inside opaque stone.
-            entity.setTransformationMatrix(new Matrix4f().scaling(1.003f));
+            if (RocketPlatform.PAD_ID.equals(id)) {
+                var link = CatalogBlocks.padLinkKey(plugin, block);
+                var offset = block.getChunk().getPersistentDataContainer().get(link, PersistentDataType.BYTE);
+                entity.setTransformationMatrix(padTransform(offset != null && offset == 4));
+            } else entity.setTransformationMatrix(new Matrix4f().scaling(1.003f));
             entity.setBrightness(new Display.Brightness(8, 15));
             entity.setDisplayWidth(1.1f);
             entity.setDisplayHeight(1.1f);

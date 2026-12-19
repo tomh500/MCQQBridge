@@ -44,7 +44,7 @@ final class CatalogBlocks implements Listener {
         boolean part(Block block) { return RocketPlatform.PAD_ID.equals(idAt(block)); }
         void remove(Block block) { removeMarked(block, RocketPlatform.PAD_ID); }
         private NamespacedKey key(Block block) {
-            return new NamespacedKey(plugin, "pad_link_v1/" + position(block));
+            return padLinkKey(plugin, block);
         }
         Byte link(Block block) {
             var data = block.getChunk().getPersistentDataContainer();
@@ -53,8 +53,12 @@ final class CatalogBlocks implements Listener {
         }
         void link(Block block, Byte value) {
             var data = block.getChunk().getPersistentDataContainer();
+            boolean wasCenter = Byte.valueOf((byte) 4).equals(link(block));
             if (value == null) data.remove(key(block));
             else data.set(key(block), PersistentDataType.BYTE, value);
+            if (displays != null && wasCenter != Byte.valueOf((byte) 4).equals(value) && part(block)) {
+                displays.update(block, markerKey(plugin, block), LunarBlockCatalog.find(RocketPlatform.PAD_ID).orElseThrow());
+            }
         }
     };
 
@@ -402,6 +406,10 @@ final class CatalogBlocks implements Listener {
 
     static NamespacedKey markerKey(org.bukkit.plugin.Plugin plugin, Block block) {
         return new NamespacedKey(plugin, MARKER_PREFIX + position(block));
+    }
+
+    static NamespacedKey padLinkKey(org.bukkit.plugin.java.JavaPlugin plugin, Block block) {
+        return new NamespacedKey(plugin, "pad_link_v1/" + position(block));
     }
 
     private static int position(Block block) {
