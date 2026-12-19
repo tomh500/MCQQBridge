@@ -36,7 +36,6 @@ import org.bukkit.inventory.Recipe;
 import org.bukkit.inventory.RecipeChoice;
 import org.bukkit.inventory.ShapelessRecipe;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.plugin.java.JavaPlugin;
 
 /** Server-side identities for lunar blocks and items carried by vanilla materials. */
 final class LunarMaterials implements Listener {
@@ -75,7 +74,8 @@ final class LunarMaterials implements Listener {
     private static final int ID_BITS = 3;
     private static final int ID_MASK = (1 << ID_BITS) - 1;
 
-    private final JavaPlugin plugin;
+    private final DimensionPlugin plugin;
+    private int publishedRecipes;
     private final NamespacedKey blockKey;
     private final NamespacedKey itemKey;
     private final NamespacedKey compatibilityKey;
@@ -112,7 +112,7 @@ final class LunarMaterials implements Listener {
         }
     }
 
-    LunarMaterials(JavaPlugin plugin, boolean packEnabled) {
+    LunarMaterials(DimensionPlugin plugin, boolean packEnabled) {
         this.plugin = plugin;
         this.packEnabled = packEnabled;
         blockKey = new NamespacedKey(plugin, "lunar_blocks_v1");
@@ -452,8 +452,6 @@ final class LunarMaterials implements Listener {
         return null;
     }
 
-    int recipeCount() { return inputs.size(); }
-
     void discover(Player player) {
         player.discoverRecipes(inputs.keySet());
     }
@@ -472,23 +470,54 @@ final class LunarMaterials implements Listener {
         }).toList();
     }
 
-    List<byte[]> catalogPages(Map<String, ItemStack> templates) {
-        return pages(itemKey.getNamespace(), templates.values().stream().map(this::describe).toList(), catalogRecipes(false));
+    int publishedRecipes() { return publishedRecipes; }
+
+    List<byte[]> catalogPages(Map<String, ItemStack> templates, java.util.Set<String> blockIds) {
+        var ordered = new java.util.ArrayList<Map<String, Object>>();
+        var items = new java.util.ArrayList<Map<String, Object>>();
+        templates.forEach((key, stack) -> {
+            String id = key.substring(key.indexOf(':') + 1);
+            (blockIds.contains(id) ? ordered : items).add(describe(stack));
+        });
+        int blocks = ordered.size();
+        ordered.addAll(items);
+        var recipes = new java.util.ArrayList<Object>(catalogRecipes(false));
+        recipes.addAll(EarthCatalogRecipes.build(plugin, this::describe));
+        publishedRecipes = recipes.size();
+        return pages(itemKey.getNamespace(), ordered, blocks, recipes);
     }
 
-    static List<byte[]> pages(String namespace, List<?> items, List<?> recipes) {
+    static List<byte[]> pages(String namespace, List<?> items, int blocks, List<?> recipes) {
         var gson = new com.google.gson.Gson();
-        int size = 96;
-        int count = Math.max(1, Math.ceilDiv(items.size(), size));
-        if (count > 16) throw new IllegalArgumentException("Catalog exceeds 16 pages");
-        var pages = new java.util.ArrayList<byte[]>(count);
-        for (int i = 0; i < count; i++) {
-            var slice = items.subList(i * size, Math.min((i + 1) * size, items.size()));
-            var json = gson.toJson(Map.of("version", 1, "namespace", namespace, "page", i, "pages", count,
-                    "items", slice, "recipes", i == 0 ? recipes : List.of()));
-            pages.add(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        }
-        return pages;
+        var frames = new java.util.ArrayList<Map<String, Object>>();
+        int item = 0, recipe = 0;
+        do {
+            if (frames.size() == 16) throw new IllegalArgumentException("Catalog exceeds 16 pages");
+            int endItem = Math.min(items.size(), item + 96);
+            int endRecipe = Math.min(recipes.size(), recipe + 32);
+            var frame = new java.util.LinkedHashMap<String, Object>();
+            frame.put("version", 1);
+            frame.put("namespace", namespace);
+            frame.put("page", frames.size());
+            frame.put("pages", 16);
+            frame.put("block_count", blocks);
+            frame.put("blocks_title", "星系方块");
+            frame.put("items_title", "星系物品");
+            while (true) {
+                frame.put("items", items.subList(item, endItem));
+                frame.put("recipes", recipes.subList(recipe, endRecipe));
+                if (fitsCatalog(gson.toJson(frame).getBytes(java.nio.charset.StandardCharsets.UTF_8), false)) break;
+                if (endRecipe > recipe && endItem > item) endRecipe = recipe;
+                else if (endRecipe - recipe > 1) endRecipe = recipe + (endRecipe - recipe) / 2;
+                else if (endItem - item > 1) endItem = item + (endItem - item) / 2;
+                else throw new IllegalArgumentException("Oversized catalog entry");
+            }
+            frames.add(frame);
+            item = endItem;
+            recipe = endRecipe;
+        } while (item < items.size() || recipe < recipes.size());
+        frames.forEach(frame -> frame.put("pages", frames.size()));
+        return frames.stream().map(frame -> gson.toJson(frame).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toList();
     }
 
     byte[] catalog(boolean compact, Map<String, ItemStack> templates) {

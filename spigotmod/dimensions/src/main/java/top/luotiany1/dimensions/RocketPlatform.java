@@ -298,9 +298,23 @@ final class RocketPlatform implements Listener {
             }
         }
         boolean canister = slot >= 0;
-        if (!canister) slot = materials.find(player, Part.FUEL);
+        boolean bucket = false;
+        boolean hasBucket = false;
+        if (!canister) {
+            for (int i = 0; i < contents.length; i++) {
+                if (!"core_bucket_fuel".equals(plugin.earthId(contents[i]))) continue;
+                hasBucket = true;
+                if (capacity(part) * 1000 - current >= 1000) {
+                    bucket = true;
+                    slot = i;
+                }
+                break;
+            }
+        }
+        if (slot < 0) slot = materials.find(player, Part.FUEL);
         if (slot < 0) {
-            player.sendMessage("背包里没有可用的燃料罐。");
+            player.sendMessage(hasBucket ? "余量不足以倒入整桶燃料，请用燃料罐或加注机。"
+                    : "背包里没有可用的燃料罐或燃料桶。");
             return;
         }
         int volume = canister ? EarthFluids.fuelVolume(plugin, contents[slot]) : 1000;
@@ -308,6 +322,7 @@ final class RocketPlatform implements Listener {
         int remaining = volume - (total - current);
         take(player, slot);
         if (canister) plugin.giveItem(player, EarthFluids.fuelContainer(plugin, remaining));
+        else if (bucket) plugin.giveItem(player, new ItemStack(Material.BUCKET));
         else cargo.credit(player, remaining);
         setFuel(rocket, total);
         player.sendMessage("已加注燃料 " + total + " / " + capacity(part) * 1000 + " mB。");
