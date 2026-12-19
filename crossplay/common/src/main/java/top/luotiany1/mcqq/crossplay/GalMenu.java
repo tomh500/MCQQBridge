@@ -21,8 +21,15 @@ public final class GalMenu {
     public final String title;
     public final String content;
     public final List<Button> buttons;
+    public final GalCanvas canvas;
 
     public GalMenu(String title, String content, List<Button> buttons) {
+        this(title, content, buttons, null);
+    }
+
+    public GalMenu(String title, String content, List<Button> buttons, GalCanvas canvas) {
+        this.canvas = canvas;
+        if (canvas != null && canvas.nodes.size() != buttons.size()) throw new IllegalArgumentException("Canvas button count");
         this.title = bounded(title, 128);
         this.content = bounded(content, 2048);
         if (buttons.isEmpty() || buttons.size() > MAX_BUTTONS) {
@@ -34,8 +41,12 @@ public final class GalMenu {
     }
 
     byte[] encodeOpen(int id) {
+        return encodeOpen(id, false);
+    }
+
+    byte[] encodeOpen(int id, boolean draw) {
         return encode(output -> {
-            output.writeByte(0);
+            output.writeByte(draw ? 2 : 0);
             output.writeInt(id);
             output.writeUTF(title);
             output.writeUTF(content);
@@ -44,6 +55,7 @@ public final class GalMenu {
                 output.writeUTF(button.label);
                 output.writeUTF(button.texture);
             }
+            if (draw) canvas.write(output);
         });
     }
 
@@ -66,7 +78,7 @@ public final class GalMenu {
             int kind = input.readUnsignedByte();
             int id = input.readInt();
             Frame frame;
-            if (kind == 0) {
+            if (kind == 0 || kind == 2) {
                 String title = input.readUTF();
                 String content = input.readUTF();
                 int count = input.readUnsignedByte();
@@ -77,7 +89,8 @@ public final class GalMenu {
                 for (int i = 0; i < count; i++) {
                     buttons.add(new Button(input.readUTF(), input.readUTF()));
                 }
-                frame = new Frame(id, new GalMenu(title, content, buttons), UNAVAILABLE);
+                frame = new Frame(id, new GalMenu(title, content, buttons,
+                        kind == 2 ? GalCanvas.read(input, count) : null), UNAVAILABLE);
             } else if (kind == 1) {
                 int index = input.readByte();
                 if (index < CLOSED || index >= MAX_BUTTONS) {

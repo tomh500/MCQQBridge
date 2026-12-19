@@ -11,7 +11,7 @@ import org.bukkit.entity.Player;
 public final class GalSdk {
     public static final String PROFILE = "mastergal:sdk_profile_v1";
     public enum Capability {
-        MENU, STATUS_ROW, CATALOG, LARGE_CATALOG, CREATIVE_TAB, JEI, REI, BROWSER, BEDROCK_FORM
+        MENU, STATUS_ROW, CATALOG, LARGE_CATALOG, CREATIVE_TAB, JEI, REI, BROWSER, BEDROCK_FORM, CANVAS
     }
 
     public static final class Client {
@@ -48,6 +48,7 @@ public final class GalSdk {
         EnumSet<Capability> enabled = EnumSet.noneOf(Capability.class);
         GalApi<Player> api = master.api();
         if (master.supportsBedrockForms(p)) enabled.add(Capability.BEDROCK_FORM);
+        if (api.canSendEvent(p, "mastergal:canvas_open")) enabled.add(Capability.CANVAS);
         if (api.canSendEvent(p, "mastergal:menu_open") && api.canRequest(p, "mastergal:menu_render_version"))
             enabled.add(Capability.MENU);
         if (api.canSendEvent(p, GalContent.STATUS)) enabled.add(Capability.STATUS_ROW);
@@ -119,7 +120,8 @@ public final class GalSdk {
     /** All branches use the same server-side callback. No client state grants permission. */
     public void menu(Player p, GalMenu menu, IntConsumer result, Runnable vanilla) {
         Client view = client(p);
-        if (view.supports(Capability.MENU) || view.supports(Capability.BEDROCK_FORM))
+        if (view.supports(Capability.MENU) || view.supports(Capability.BEDROCK_FORM)
+                || menu.canvas != null && view.supports(Capability.CANVAS))
             master.showMenu(p, menu, result, vanilla);
         else vanilla.run();
     }
