@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 public final class GalContent<P> {
     public static final String CATALOG = "mastergal:content_catalog_v1";
     public static final String COMPRESSED = "mastergal:content_catalog_gzip_v1";
+    public static final String PAGES = "mastergal:content_pages_gzip_v1";
     public static final String STATUS = "mastergal:status_row_v1";
     private final GalApi<P> api;
 
@@ -21,7 +22,21 @@ public final class GalContent<P> {
 
     /** Large catalogs use an independently negotiated frame. Older clients can receive a small subset. */
     public void onReadyCatalog(byte[] snapshot, byte[] subset, java.util.function.Predicate<P> allowed) {
+        onReadyPages(java.util.Collections.emptyList(), snapshot, subset, allowed);
+    }
+
+    /** Each independent gzip frame contains a zero-based page and a total pages count. */
+    public void onReadyPages(java.util.List<byte[]> pages, byte[] snapshot, byte[] subset,
+                             java.util.function.Predicate<P> allowed) {
         Objects.requireNonNull(allowed);
+        if (pages.size() > 16) throw new IllegalArgumentException("Too many catalog pages");
+        java.util.List<byte[]> frames = new java.util.ArrayList<>();
+        for (byte[] page : pages) {
+            if (page.length > 65536) throw new IllegalArgumentException("Catalog page exceeds 64 KiB");
+            byte[] frame = compress(page);
+            GalPacket.requirePayload(frame);
+            frames.add(frame);
+        }
         if (snapshot.length > 65536) throw new IllegalArgumentException("Catalog exceeds 64 KiB");
         boolean large = snapshot.length > GalPacket.MAX_PAYLOAD;
         final byte[] frozen = large ? compress(snapshot) : snapshot.clone();
@@ -30,6 +45,10 @@ public final class GalContent<P> {
         if (legacy != null) GalPacket.requirePayload(legacy);
         api.onReady(peer -> {
             if (!allowed.test(peer)) return;
+            if (!frames.isEmpty() && api.canSendEvent(peer, PAGES)) {
+                for (byte[] frame : frames) if (!api.sendEvent(peer, PAGES, frame)) break;
+                return;
+            }
             if (!large) api.sendEvent(peer, CATALOG, frozen);
             else if (!api.sendEvent(peer, COMPRESSED, frozen) && legacy != null) {
                 api.sendEvent(peer, CATALOG, legacy);

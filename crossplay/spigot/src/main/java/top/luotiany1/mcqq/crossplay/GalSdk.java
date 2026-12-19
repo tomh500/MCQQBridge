@@ -29,7 +29,7 @@ public final class GalSdk {
 
     static boolean extensionAction(String action) {
         return PROFILE.equals(action) || GalContent.CATALOG.equals(action)
-                || GalContent.COMPRESSED.equals(action) || GalContent.STATUS.equals(action);
+                || GalContent.COMPRESSED.equals(action) || GalContent.PAGES.equals(action) || GalContent.STATUS.equals(action);
     }
 
     private boolean enabled;
