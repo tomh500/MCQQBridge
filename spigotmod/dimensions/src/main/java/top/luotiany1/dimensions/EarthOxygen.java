@@ -49,23 +49,40 @@ final class EarthOxygen implements Listener {
 
     enum Tank {
         LIGHT("light", 900), MEDIUM("medium", 1800), HEAVY("heavy", 2700);
-        final String empty, full;
+        final String empty, full, baseId;
         final int capacity;
 
         Tank(String size, int units) {
             String base = "legacy_oxygen_tank_" + size;
+            baseId = "core_ox_tank_" + size;
             empty = base + "_empty";
             full = base + "_full";
             capacity = units * BREATH_TICKS;
         }
 
         static Tank find(String id) {
-            for (var tank : values()) if (tank.empty.equals(id) || tank.full.equals(id)) return tank;
+            for (var tank : values()) {
+                if (tank.empty.equals(id) || tank.full.equals(id) || tank.baseId.equals(id)) return tank;
+            }
             return null;
         }
 
+        int damage(int ticks) {
+            return (capacity - Math.clamp(ticks, 0, capacity)) / BREATH_TICKS;
+        }
+
+        void display(org.bukkit.inventory.meta.ItemMeta meta, int ticks) {
+            meta.setMaxStackSize(1);
+            var bar = (org.bukkit.inventory.meta.Damageable) meta;
+            bar.setMaxDamage(capacity / BREATH_TICKS);
+            bar.setDamage(damage(ticks));
+            meta.setLore(java.util.List.of("氧气余量 " + Math.ceilDiv(ticks, BREATH_TICKS) + " / "
+                    + capacity / BREATH_TICKS + " · " + Math.ceilDiv(ticks, 20) + " 秒"));
+        }
+
         int ticks(DimensionPlugin plugin, ItemStack stack) {
-            if (!full.equals(plugin.earthId(stack))) return 0;
+            var id = plugin.earthId(stack);
+            if (!full.equals(id) && !baseId.equals(id)) return 0;
             var data = stack.getItemMeta().getPersistentDataContainer();
             return Math.clamp(data.getOrDefault(new NamespacedKey(plugin, "oxygen_ticks"),
                     PersistentDataType.INTEGER, capacity), 0, capacity);
@@ -78,7 +95,9 @@ final class EarthOxygen implements Listener {
             var meta = result.getItemMeta();
             meta.getPersistentDataContainer().set(new NamespacedKey(plugin, "oxygen_ticks"),
                     PersistentDataType.INTEGER, ticks);
-            meta.setLore(java.util.List.of("氧气余量 " + ((ticks + 19) / 20) + " 秒"));
+            meta.getPersistentDataContainer().set(new NamespacedKey(plugin, "compat_legacy_metadata_v1"),
+                    PersistentDataType.STRING, Integer.toString(damage(ticks)));
+            display(meta, ticks);
             result.setItemMeta(meta);
             return result;
         }

@@ -15,6 +15,10 @@ public final class OxygenTest {
         }
         for (var tank : EarthOxygen.Tank.values()) {
             int units = (tank.ordinal() + 1) * 900;
+            if (EarthOxygen.Tank.find(tank.baseId) != tank || tank.damage(0) != units
+                    || tank.damage(tank.capacity) != 0 || tank.damage(tank.capacity / 2) != units / 2
+                    || tank.damage(1) != units - 1 || tank.damage(-1) != units
+                    || tank.damage(Integer.MAX_VALUE) != 0) throw new AssertionError(tank);
             if (tank.capacity != units * 9 || EarthOxygen.Tank.find(tank.full) != tank
                     || EarthOxygen.Tank.find(tank.empty) != tank) throw new AssertionError(tank);
             int ticks = 0;
@@ -22,6 +26,7 @@ public final class OxygenTest {
                 int intake = EarthOxygen.intake(ticks, tank.capacity);
                 if (intake != 20) throw new AssertionError(tank);
                 ticks += intake * EarthOxygen.BREATH_TICKS;
+                if (tank.damage(ticks) != units - (i + 1) * 20) throw new AssertionError(tank);
             }
             if (EarthOxygen.intake(ticks, tank.capacity) != 0
                     || EarthOxygen.intake(ticks - 20, tank.capacity) != 3) throw new AssertionError(tank);

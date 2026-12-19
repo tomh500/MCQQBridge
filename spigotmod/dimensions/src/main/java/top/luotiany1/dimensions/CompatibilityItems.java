@@ -86,6 +86,16 @@ final class CompatibilityItems {
         int foods = 0;
         int tools = 0;
         for (var entry : entriesById.values()) {
+            var tank = EarthOxygen.Tank.find(entry.id());
+            if (tank != null) {
+                var bar = (org.bukkit.inventory.meta.Damageable) item(entry.id(), 1).getItemMeta();
+                int expected = tank.empty.equals(entry.id()) ? tank.damage(0) : 0;
+                if (bar.getDamage() != expected || bar.getMaxDamage() != tank.damage(0)
+                        || bar.getMaxStackSize() != 1 || item(entry.id(), 2) != null
+                        || entry.type().equals("ALIAS") && !entry.metadata().equals(Integer.toString(expected))) {
+                    throw new IllegalStateException("Invalid oxygen tank state: " + entry.id());
+                }
+            }
             var meal = GalacticAttributes.food(entry.id());
             if (meal != null) {
                 var meta = item(entry.id(), 1).getItemMeta();
@@ -126,12 +136,15 @@ final class CompatibilityItems {
             return null;
         }
         if (amount > requested.carrier().getMaxStackSize()) return null;
+        var tank = EarthOxygen.Tank.find(requested.id());
+        if (tank != null && amount != 1) return null;
         ItemStack stack = new ItemStack(requested.carrier(), amount);
         ItemMeta meta = stack.getItemMeta();
         GalacticAttributes.apply(requested.id(), requested.objectId(), requested.carrier(), meta,
                 () -> item("legacy_tin_canister", 1));
         if (!EarthWear.apply(requested.id(), amount, meta)) return null;
         if (!EarthGrapple.apply(requested.id(), amount, meta)) return null;
+        if (tank != null) tank.display(meta, tank.empty.equals(requested.id()) ? 0 : tank.capacity);
         meta.setDisplayName(requested.displayName());
         var pdc = meta.getPersistentDataContainer();
         pdc.set(idKey, PersistentDataType.STRING, requested.id());

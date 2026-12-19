@@ -149,11 +149,11 @@ ALIAS,legacy_oxygen_concentrator,Core,Core:oxygenConcentrator,core_oxygen_concen
 ALIAS,legacy_oxygen_fan,Core,Core:oxygenFan,core_oxygen_fan,PAPER,兼容物品 · 氧气风扇,oxygenFan,0
 ALIAS,legacy_oxygen_gear,Core,Core:oxygenGear,core_oxygen_gear,PAPER,兼容物品 · 供氧装备,oxygenGear,0
 ALIAS,legacy_oxygen_mask,Core,Core:oxMask,core_ox_mask,PAPER,兼容物品 · 氧气面罩,oxygenMask,0
-ALIAS,legacy_oxygen_tank_heavy_empty,Core,Core:oxTankHeavy,core_ox_tank_heavy,PAPER,兼容物品 · 重型氧气罐 · 变体 270,oxygenTankHeavyEmpty,270
+ALIAS,legacy_oxygen_tank_heavy_empty,Core,Core:oxTankHeavy,core_ox_tank_heavy,PAPER,兼容物品 · 重型氧气罐 · 空,oxygenTankHeavyEmpty,2700
 ALIAS,legacy_oxygen_tank_heavy_full,Core,Core:oxTankHeavy,core_ox_tank_heavy,PAPER,兼容物品 · 重型氧气罐,oxygenTankHeavyFull,0
-ALIAS,legacy_oxygen_tank_light_empty,Core,Core:oxTankLight,core_ox_tank_light,PAPER,兼容物品 · 轻型氧气罐 · 变体 90,oxygenTankLightEmpty,90
+ALIAS,legacy_oxygen_tank_light_empty,Core,Core:oxTankLight,core_ox_tank_light,PAPER,兼容物品 · 轻型氧气罐 · 空,oxygenTankLightEmpty,900
 ALIAS,legacy_oxygen_tank_light_full,Core,Core:oxTankLight,core_ox_tank_light,PAPER,兼容物品 · 轻型氧气罐,oxygenTankLightFull,0
-ALIAS,legacy_oxygen_tank_medium_empty,Core,Core:oxTankMedium,core_ox_tank_medium,PAPER,兼容物品 · 中型氧气罐 · 变体 180,oxygenTankMediumEmpty,180
+ALIAS,legacy_oxygen_tank_medium_empty,Core,Core:oxTankMedium,core_ox_tank_medium,PAPER,兼容物品 · 中型氧气罐 · 空,oxygenTankMediumEmpty,1800
 ALIAS,legacy_oxygen_tank_medium_full,Core,Core:oxTankMedium,core_ox_tank_medium,PAPER,兼容物品 · 中型氧气罐,oxygenTankMediumFull,0
 ALIAS,legacy_oxygen_vent,Core,Core:oxygenVent,core_oxygen_vent,PAPER,兼容物品 · 氧气通风口,oxygenVent,0
 ALIAS,legacy_parachute_black,Core,Core:parachute,core_parachute,PAPER,兼容物品 · 降落伞 · 变体 1,parachuteBlack,1
