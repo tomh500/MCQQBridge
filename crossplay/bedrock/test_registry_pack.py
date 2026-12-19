@@ -29,7 +29,7 @@ class RegistryPackTest(unittest.TestCase):
         with ZipFile(self.pack) as pack:
             self.assertIn("ui/bedrockmaster.json", pack.namelist())
             probe = pack.read("textures/ui/mastergal/probe.png")
-            self.assertEqual(json.loads(pack.read("manifest.json"))["header"]["version"], [0, 2, 3])
+            self.assertEqual(json.loads(pack.read("manifest.json"))["header"]["version"], [0, 2, 4])
         self.registry.write_text("# sample\n\nBLOCK\tdemo:rock\tminecraft:brown_mushroom_block\n"
                                  "ITEM\tdemo:part\tminecraft:paper\nENTITY\tdemo:robot\tminecraft:armor_stand\n",
                                  encoding="utf-8")
@@ -86,6 +86,35 @@ class RegistryPackTest(unittest.TestCase):
             self.assertEqual(description["identifier"], "demo:robot")
             self.assertEqual(description["geometry"]["default"],
                              model["minecraft:geometry"][0]["description"]["identifier"])
+
+    def test_static_item_display(self):
+        self.build()
+        with ZipFile(self.pack) as pack:
+            probe = pack.read("textures/ui/mastergal/probe.png")
+        self.registry.write_text("ENTITY\tdemo:display\tminecraft:item_display\n"
+                                 "ITEM\tdemo:sprite\tminecraft:paper\n"
+                                 "ENTITY\tdemo:other\tminecraft:armor_stand\n", encoding="utf-8")
+        bindings = self.root / "bindings.json"
+        for entity, item in (("other", "sprite"), ("display", "other"), ("display", "unknown")):
+            bindings.write_text(json.dumps({"demo:" + entity: "demo:" + item}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "invalid item display"):
+                build_registry(self.registry, self.assets, None, {}, bindings)
+        self.registry.write_text("ENTITY\tdemo:display\tminecraft:item_display\n"
+                                 "ITEM\tdemo:sprite\tminecraft:paper\n", encoding="utf-8")
+        bindings.write_text('{"demo:display":"demo:sprite"}', encoding="utf-8")
+        sprite = self.assets / "assets/demo/textures/item/sprite.png"
+        sprite.parent.mkdir(parents=True)
+        with self.assertRaises(FileNotFoundError):
+            build_registry(self.registry, self.assets, None, {}, bindings)
+        sprite.write_bytes(probe)
+        self.build("--registry", self.registry, "--assets", self.assets, "--item-displays", bindings)
+        with ZipFile(self.pack) as pack:
+            entity = json.loads(pack.read("entity/mastergal.demo.display.entity.json"))
+            desc = entity["minecraft:client_entity"]["description"]
+            self.assertEqual(pack.read(desc["textures"]["default"] + ".png"), probe)
+            geometry = json.loads(pack.read("models/entity/mastergal.demo.display.geo.json"))["minecraft:geometry"][0]
+            self.assertEqual(desc["geometry"]["default"], geometry["description"]["identifier"])
+            self.assertEqual(set(geometry["bones"][0]["cubes"][0]["uv"]), {"north", "south"})
 
     def test_invalid_or_oversize_registry(self):
         for value in ("ITEM\ta:part\tminecraft:paper\nBLOCK\ta:part\tminecraft:stone",

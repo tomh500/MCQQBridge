@@ -181,8 +181,26 @@ def add_state(blocks, carrier, state, name):
     overrides[state] = {"material_instances": {"*": {"texture": name, "render_method": "opaque"}}}
 
 
-def build_registry(registry, assets, block_states, files):
+def display_geometry():
+    # An explicit static item display uses the entire sprite on both faces.
+    face = {"uv": [0, 0], "uv_size": [16, 16]}
+    return json_bytes({"format_version": "1.12.0", "minecraft:geometry": [{
+        "description": {"identifier": "geometry.display", "texture_width": 16, "texture_height": 16},
+        "bones": [{"name": "root", "cubes": [{
+            "origin": [-8, 0, -0.25], "size": [16, 16, 0.5], "uv": {"north": face, "south": face},
+        }]}],
+    }]})
+
+
+def build_registry(registry, assets, block_states, files, item_displays=None):
     records = read_registry(registry)
+    displays = json.loads(item_displays.read_bytes()) if item_displays else {}
+    if not isinstance(displays, dict):
+        raise ValueError("expected entity to item mapping")
+    for entity, item in displays.items():
+        if (records.get(entity) != ("ENTITY", "minecraft:item_display")
+                or not isinstance(item, str) or item not in records or records[item][0] != "ITEM"):
+            raise ValueError(f"invalid item display binding for {entity}")
     states = json.loads(block_states.read_bytes()) if block_states else {}
     if not isinstance(states, dict) or any(key not in records or records[key][0] != "BLOCK" for key in states):
         raise ValueError("state overrides must reference registered blocks")
@@ -195,6 +213,8 @@ def build_registry(registry, assets, block_states, files):
             root = f"assets/{domain}"
             folder = {"BLOCK": "blocks", "ITEM": "items", "ENTITY": "entity"}[kind]
             texture = f"textures/{folder}/mastergal/{domain}/{path}"
+            if key in displays:
+                continue
             asset = icon_source(source, key, kind)
             try:
                 data = read_asset(source, asset)
@@ -223,6 +243,9 @@ def build_registry(registry, assets, block_states, files):
                 terrain[name] = {"textures": texture}
                 if key in states:
                     add_state(blocks, carrier, states[key], name)
+    for key, item in sorted(displays.items()):
+        texture = icons["mastergal." + item.replace(":", ".")]["textures"]
+        add_entity(files, key, "mastergal." + key.replace(":", "."), texture, display_geometry())
     for atlas, data, texture in (("item", icons, "atlas.items"), ("terrain", terrain, "atlas.terrain")):
         if data:
             files[f"textures/{atlas}_texture.json"] = json_bytes({

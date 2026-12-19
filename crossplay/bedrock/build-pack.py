@@ -58,10 +58,11 @@ def main():
     parser.add_argument("--registry", type=Path, help="Shared registry.tsv")
     parser.add_argument("--assets", type=Path, help="Java pack directory or ZIP")
     parser.add_argument("--block-states", type=Path, help="Explicit ID to reserved Java state JSON")
+    parser.add_argument("--item-displays", type=Path, help="Static item_display entity ID to registered item ID JSON")
     parser.add_argument("--output", type=Path, default=source.parent / "build")
     parser.add_argument("--version", nargs=3, type=int, help="Pack version: major minor patch")
     args = parser.parse_args()
-    if bool(args.registry) != bool(args.assets) or (args.block_states and not args.registry):
+    if bool(args.registry) != bool(args.assets) or ((args.block_states or args.item_displays) and not args.registry):
         parser.error("--registry and --assets are required together for custom content")
     manifest = json.loads((source / "manifest.json").read_bytes())
     if args.version:
@@ -72,7 +73,7 @@ def main():
     for item in (source / "ui").glob("*.json"):
         files["ui/" + item.name] = item.read_bytes()
     if args.registry:
-        mappings = build_registry(args.registry, args.assets, args.block_states, files)
+        mappings = build_registry(args.registry, args.assets, args.block_states, files, args.item_displays)
     output = args.output / "BedrockMaster.mcpack"
     output.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(output, "w") as archive:

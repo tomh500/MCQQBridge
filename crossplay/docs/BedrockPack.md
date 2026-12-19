@@ -5,7 +5,7 @@
 | 项目 | 当前版本 |
 | --- | --- |
 | 资源包文件及显示名 | `BedrockMaster.mcpack`，游戏内为 `BedrockMaster` |
-| 资源包版本 | `0.2.3` |
+| 资源包版本 | `0.2.4` |
 | 清单格式与最低引擎声明 | `format_version: 2`，`min_engine_version: [1, 21, 0]` |
 | 表单桥接组件 | SpigotMaster **0.4.9** 和 BungeeMaster **0.3.6** |
 | 已核对的代理组合 | Geyser-BungeeCord **2.12.1-b1281** 和 Floodgate **2.2.5-SNAPSHOT（b141-81b65cc）** |
@@ -51,8 +51,10 @@ python bedrock/build-pack.py
 在 crossplay 下运行下例。资源目录或 ZIP 根部须含 `assets/<命名空间>/textures/<block|item|entity>/<路径>.png`，实体另需 `assets/<命名空间>/bedrock/models/entity/<路径>.geo.json`。
 
 ```powershell
-python bedrock/build-pack.py --registry registry.tsv --assets pack.zip --block-states states.json --version 0 2 3
+python bedrock/build-pack.py --registry registry.tsv --assets pack.zip --block-states states.json --version 0 2 4
 ```
+
+对于使用 `minecraft:item_display` 的实体，可通过 `--item-displays displays.json` 显式绑定静态物品图标，例如 `{"expedition:marker":"expedition:sign"}`。两者须分别是已注册的展示实体和物品。该实体将复用物品贴图生成双面模型，无需另备实体资源。此方式只支持固定图案，无法随展示物品的状态改变。
 
 把输出的 `build/BedrockMaster.mcpack` 放入 Geyser 的 `packs/`，把 `build/custom_mappings/` 内的物品和方块 JSON 放入 Geyser 的 `custom_mappings/`。物品模型 ID 需匹配清单。可选的 `states.json` 将方块 ID 映射为原版载体的精确状态字符串，如 `{"expedition:ore":"axis=y"}` 适用于支持该状态的原木载体。只应选用玩法独占的状态。省略 `--block-states` 时不覆盖原版方块状态。实体只提供客户端模型与纹理，仍需另行对接服务端实体映射。基岩玩家无需安装 Java 客户端清单。
 
