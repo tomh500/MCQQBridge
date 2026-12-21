@@ -88,3 +88,8 @@ Carpet 类服务端功能、自定义方块和实体可以把状态与交互定�
 商店插件可依赖 `SpigotMaster`，在主线程调用 `showBedrockForm(Player, BedrockForm, IntConsumer)`。`BedrockForm` 接收标题、正文和最多 16 个按钮，按钮可引用 Bedrock 资源包内的纹理路径。回调索引从 0 开始，也可能返回 `BedrockForm.CLOSED` 或 `BedrockForm.UNAVAILABLE`。返回 `false` 表示当前请求未发出。会话断开后表单作废；购买逻辑可在回调中使用原有商店的购买校验和扣款接口。
 
 现有菜单的入口、保留的库存语义和真机验收步骤见 [界面映射与验收](docs/MenuMapping.md)。Geyser 可向表单提供资源包素材。参见 [Geyser 资源包](https://geysermc.org/wiki/geyser/packs/)和 [Floodgate 表单](https://geysermc.org/wiki/geyser/forms/)。
+
+
+## ForgeMaster 1.7.10 适配
+
+详见 [原生 1.7.10 加密接入与独立/通用包构建](forge/legacy17/README.md)。
