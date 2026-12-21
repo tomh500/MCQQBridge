@@ -605,6 +605,8 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         return true;
     }
 
+    boolean moonAvailable() { return lunar != null; }
+
     private void enter(Player player, boolean launch) {
         if (!access(player).canTravel(true, false, launch)) return;
         if (lunar == null || isLunar(player.getWorld()) || player.isDead()
@@ -655,7 +657,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         return null;
     }
 
-    private Location safe(Location location) {
+    Location safe(Location location) {
         var safety = MultiverseCoreApi.get().getBlockSafety();
         if (safety.canSpawnAtLocationSafely(location)) {
             return location;
@@ -756,6 +758,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         compatibilityItems.refreshNames(event.getPlayer().getInventory());
+        rocketPlatform.recover(event.getPlayer());
         checkWorld(event.getPlayer());
     }
 

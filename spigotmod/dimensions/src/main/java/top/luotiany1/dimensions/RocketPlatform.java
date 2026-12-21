@@ -43,6 +43,7 @@ final class RocketPlatform implements Listener {
     private final NamespacedKey fuelKey;
     private final NamespacedKey fuelMb;
     private final NamespacedKey modelKey;
+    private final NamespacedKey recoveryKey;
     private final EarthCargo cargo;
     private final java.util.Map<UUID, Flight> flights = new java.util.HashMap<>();
 
@@ -55,6 +56,7 @@ final class RocketPlatform implements Listener {
         fuelKey = new NamespacedKey(plugin, "rocket_fuel");
         fuelMb = new NamespacedKey(plugin, "rocket_fuel_mb");
         modelKey = new NamespacedKey(plugin, "rocket_item_id");
+        recoveryKey = new NamespacedKey(plugin, "flight_recovery");
         blocks.padOccupiedBy(center -> rocketAt(center) != null);
         cargo = new EarthCargo(plugin, this);
         Bukkit.getPluginManager().registerEvents(cargo, plugin);
@@ -441,6 +443,14 @@ final class RocketPlatform implements Listener {
     private void board(Player player, Interaction rocket) {
         if (!canUse(player) || !owns(player, rocket) || busy(rocket) || player.isInsideVehicle()
                 || player.isGliding() || flights.containsKey(player.getUniqueId())) return;
+        if (player.getPersistentDataContainer().has(recoveryKey, PersistentDataType.STRING)) {
+            recover(player);
+            return;
+        }
+        if (!plugin.moonAvailable()) {
+            player.sendMessage("月面暂不可用，请稍后再发射。火箭和燃料已保留。");
+            return;
+        }
         Location pad = rocket.getLocation();
         Block center = platformBlock(pad);
         if (!plugin.earthWorld(pad.getWorld()) || tier(rocket) != Part.ROCKET || !complete(center)
@@ -461,6 +471,9 @@ final class RocketPlatform implements Listener {
             flight.seat.remove();
             return;
         }
+        player.getPersistentDataContainer().set(recoveryKey, PersistentDataType.STRING,
+                FlightRecovery.at(flight.pad).encode());
+        player.saveData();
         flights.put(player.getUniqueId(), flight);
         flight.runTaskTimer(plugin, 1L, 1L);
     }
@@ -468,6 +481,32 @@ final class RocketPlatform implements Listener {
     void abort(Player player) {
         Flight flight = flights.get(player.getUniqueId());
         if (flight != null) flight.finish(false);
+    }
+
+    void recover(Player player) {
+        var data = player.getPersistentDataContainer();
+        var point = FlightRecovery.decode(data.get(recoveryKey, PersistentDataType.STRING));
+        if (point == null) {
+            data.remove(recoveryKey);
+            return;
+        }
+        if (plugin.isLunar(player.getWorld()) || player.isDead()) {
+            data.remove(recoveryKey);
+            return;
+        }
+        var world = Bukkit.getWorld(point.world());
+        var target = world == null ? null : plugin.safe(point.location(world));
+        if (target == null) target = plugin.safe(player.getWorld().getSpawnLocation());
+        if (target == null || !player.teleport(target)) {
+            player.addPotionEffect(new org.bukkit.potion.PotionEffect(
+                    org.bukkit.potion.PotionEffectType.SLOW_FALLING, 3600, 0));
+            player.sendMessage("上次飞行中断，安全返回暂不可用，请重新登录或联系管理员。");
+            return;
+        }
+        player.setVelocity(new org.bukkit.util.Vector());
+        player.setFallDistance(0);
+        data.remove(recoveryKey);
+        player.sendMessage("上次飞行中断，已安全返回发射区。请检查平台上的火箭和货物。");
     }
 
     void close() {
@@ -713,6 +752,7 @@ final class RocketPlatform implements Listener {
                 finish(false);
                 return;
             }
+            pilot.getPersistentDataContainer().remove(recoveryKey);
             if (chute) plugin.earthWear().arrive(pilot);
             else pilot.sendMessage("未开伞，已安全返回平台。");
             status("已返回地球 · 补给箱即将降落");
@@ -767,6 +807,7 @@ final class RocketPlatform implements Listener {
             seat.eject();
             seat.remove();
             if (land && plugin.landOnMoon(pilot, pad)) {
+                pilot.getPersistentDataContainer().remove(recoveryKey);
                 status("飞行完成 · 已抵达月球");
                 var result = recoveredItem(rocket, Part.ROCKET);
                 cargo.deliver(pilot, rocket);
@@ -786,7 +827,8 @@ final class RocketPlatform implements Listener {
             status(ticks <= IGNITION ? "点火中止" : "飞行中止");
             if (!pilot.isDead() && pilot.getWorld().equals(pad.getWorld())) {
                 pilot.setFallDistance(0);
-                if (!pilot.teleport(pad)) pilot.addPotionEffect(new org.bukkit.potion.PotionEffect(
+                if (pilot.teleport(pad)) pilot.getPersistentDataContainer().remove(recoveryKey);
+                else pilot.addPotionEffect(new org.bukkit.potion.PotionEffect(
                         org.bukkit.potion.PotionEffectType.SLOW_FALLING, 3600, 0));
                 pilot.setFallDistance(0);
             }
