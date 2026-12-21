@@ -14,6 +14,7 @@ public final class Status extends JavaPlugin implements Listener {
  private Location village;
  public void onEnable(){
   saveDefaultConfig();getServer().getPluginManager().registerEvents(this,this);
+  getServer().getPluginManager().registerEvents(new FarmProtection(()->getConfig().getBoolean("lobby")&&getConfig().getBoolean("protect-farmland",true)),this);
   if(getConfig().getBoolean("lobby")) prepareVillage();
   Bukkit.getOnlinePlayers().forEach(this::join);
   Bukkit.getScheduler().runTaskTimer(this,()->{for(Player p:Bukkit.getOnlinePlayers()) update(p);},20,20);

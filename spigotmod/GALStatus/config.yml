@@ -1,4 +1,5 @@
 lobby: false
+protect-farmland: true
 village-x: -248
 village-z: 8
 village-radius: 96
