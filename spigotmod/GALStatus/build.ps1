@@ -4,6 +4,11 @@ try {
  New-Item -ItemType Directory -Force build/classes | Out-Null
  javac --release 8 -encoding UTF-8 -proc:none -cp ../../../../core/spigot-1.12.2.jar -d build/classes (Get-ChildItem src -Recurse -Filter *.java).FullName
  if($LASTEXITCODE){throw 'Compile failed'}
- jar cf build/GALStatus-0.1.3.jar -C build/classes . plugin.yml config.yml
+ New-Item -ItemType Directory -Force build/test-classes | Out-Null
+ javac --release 8 -encoding UTF-8 -cp build/classes -d build/test-classes BorderBoundsTest.java
+ if($LASTEXITCODE){throw 'Test compile failed'}
+ java -ea -cp "build/classes;build/test-classes" top.luotiany1.status.BorderBoundsTest
+ if($LASTEXITCODE){throw 'Coordinate checks failed'}
+ jar cf build/GALStatus-0.1.4.jar -C build/classes . plugin.yml config.yml
  if($LASTEXITCODE){throw 'Package failed'}
 } finally {Pop-Location}

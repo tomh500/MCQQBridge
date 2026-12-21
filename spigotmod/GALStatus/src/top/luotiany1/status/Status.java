@@ -35,8 +35,14 @@ public final class Status extends JavaPlugin implements Listener {
   if(village==null){getLogger().severe("No safe village spawn; keeping existing spawn");return;}
   w.setSpawnLocation(village.getBlockX(),village.getBlockY(),village.getBlockZ());
   int radius=Math.max(32,Math.min(29999984,getConfig().getInt("village-radius",96)));
-  w.getWorldBorder().setCenter(village);w.getWorldBorder().setSize(radius*2.0);
-  getLogger().info("Village border: center="+village.getX()+","+village.getZ()+" size="+w.getWorldBorder().getSize());
+  double bx=village.getX(),bz=village.getZ(),size=radius*2.0;
+  if(getConfig().contains("border.min-x")&&getConfig().contains("border.min-z")&&getConfig().contains("border.max-x")&&getConfig().contains("border.max-z")){
+   BorderBounds bounds=BorderBounds.blocks(getConfig().getInt("border.min-x"),getConfig().getInt("border.min-z"),getConfig().getInt("border.max-x"),getConfig().getInt("border.max-z"),getConfig().getDouble("border.padding",.5));
+   if(!bounds.contains(village.getX(),village.getZ(),.3))throw new IllegalArgumentException("Spawn must be inside configured border");
+   bx=bounds.x;bz=bounds.z;size=bounds.size;
+  }
+  w.getWorldBorder().setCenter(bx,bz);w.getWorldBorder().setSize(size);
+  getLogger().info("Village border: center="+w.getWorldBorder().getCenter().getX()+","+w.getWorldBorder().getCenter().getZ()+" size="+w.getWorldBorder().getSize());
   org.bukkit.plugin.Plugin spawn=Bukkit.getPluginManager().getPlugin("EssentialsSpawn");
   if(spawn!=null)try{for(String group:new String[]{"default","newbies"})spawn.getClass().getMethod("setSpawn",Location.class,String.class).invoke(spawn,village,group);}catch(ReflectiveOperationException ex){getLogger().warning("Essentials spawn update failed: "+ex.getClass().getSimpleName());}
   getLogger().info("Village spawn: "+village.getBlockX()+","+village.getBlockY()+","+village.getBlockZ());
@@ -55,7 +61,7 @@ public final class Status extends JavaPlugin implements Listener {
  @EventHandler public void quit(PlayerQuitEvent e){boards.remove(e.getPlayer().getUniqueId());previous.remove(e.getPlayer().getUniqueId());}
  @EventHandler public void click(PlayerInteractEvent e){if(e.getHand()!=EquipmentSlot.HAND||!e.getAction().name().startsWith("RIGHT_CLICK")||!menu(e.getItem()))return;e.setCancelled(true);e.getPlayer().performCommand("galhub:cd");}
  @EventHandler public void drop(PlayerDropItemEvent e){if(menu(e.getItemDrop().getItemStack()))e.setCancelled(true);}
- @EventHandler public void move(PlayerMoveEvent e){if(village==null||e.getTo()==null||e.getTo().getWorld()!=village.getWorld())return;double x=e.getTo().getX()-village.getX(),z=e.getTo().getZ()-village.getZ();int r=Math.max(32,getConfig().getInt("village-radius",96));if(Math.abs(x)>r||Math.abs(z)>r){e.setTo(village.clone());e.getPlayer().sendMessage("§7大厅活动范围为这座村庄。");}}
+ @EventHandler public void move(PlayerMoveEvent e){if(village==null||e.getTo()==null||e.getTo().getWorld()!=village.getWorld())return;WorldBorder border=village.getWorld().getWorldBorder();Location center=border.getCenter();double r=border.getSize()/2;if(Math.abs(e.getTo().getX()-center.getX())>r||Math.abs(e.getTo().getZ()-center.getZ())>r){e.setTo(village.clone());e.getPlayer().sendMessage("§7已到达大厅边界。");}}
  private int stat(Player p,String... names){for(String name:names)try{return p.getStatistic(Statistic.valueOf(name));}catch(IllegalArgumentException ignored){}return 0;}
  private void update(Player p){
   Scoreboard b=boards.get(p.getUniqueId());if(b==null){b=Bukkit.getScoreboardManager().getNewScoreboard();Objective o=b.registerNewObjective("galstatus","dummy");o.setDisplayName("§b圣旮旯群组服");o.setDisplaySlot(DisplaySlot.SIDEBAR);for(int i=0;i<11;i++){String key=ChatColor.values()[i].toString();Team t=b.registerNewTeam("line"+i);t.addEntry(key);o.getScore(key).setScore(11-i);}boards.put(p.getUniqueId(),b);p.setScoreboard(b);}
