@@ -1,4 +1,10 @@
 name: GALStatus
-version: 0.1.0
+version: 0.1.2
 main: top.luotiany1.status.Status
 softdepend: [GALHub, EssentialsSpawn]
+commands:
+  galstatus:
+    permission: galstatus.admin
+permissions:
+  galstatus.admin:
+    default: op

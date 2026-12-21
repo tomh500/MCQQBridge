@@ -18,6 +18,13 @@ public final class Status extends JavaPlugin implements Listener {
   Bukkit.getOnlinePlayers().forEach(this::join);
   Bukkit.getScheduler().runTaskTimer(this,()->{for(Player p:Bukkit.getOnlinePlayers()) update(p);},20,20);
  }
+ public boolean onCommand(org.bukkit.command.CommandSender sender,org.bukkit.command.Command command,String label,String[] args){
+  if(!sender.hasPermission("galstatus.admin"))return true;
+  if(args.length>=1&&args.length<=3&&args[0].equalsIgnoreCase("scanvillages")){
+   try{int x=args.length==3?Integer.parseInt(args[1]):0,z=args.length==3?Integer.parseInt(args[2]):0;if(Math.abs((long)x)>20000||Math.abs((long)z)>20000)throw new IllegalArgumentException();VillageSurvey.start(this,sender,x,z);}catch(IllegalArgumentException invalid){sender.sendMessage("Offsets must be integers within 20000");}return true;}
+  if(args.length==1&&args[0].equalsIgnoreCase("reload")){reloadConfig();if(getConfig().getBoolean("lobby")){prepareVillage();for(Player p:Bukkit.getOnlinePlayers())join(p);}sender.sendMessage("GALStatus reloaded");return true;}
+  sender.sendMessage("/galstatus scanvillages | reload");return true;
+ }
  private void prepareVillage(){
   World w=Bukkit.getWorlds().get(0);int cx=getConfig().getInt("village-x"),cz=getConfig().getInt("village-z");
   outer:for(int r=0;r<=24;r++)for(int x=cx-r;x<=cx+r;x++)for(int z=cz-r;z<=cz+r;z++){
