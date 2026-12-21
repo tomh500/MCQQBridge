@@ -23,6 +23,7 @@ final class Rules {
             return "/cd"+line.substring(3);
         return line;
     }
+    static final String[] CHAT_MODES={"全部","游戏内","当前子服","关闭公共聊天"};
     static final int PAGE_SIZE = 10;
     static final int BODY_LIMIT = 180;
 

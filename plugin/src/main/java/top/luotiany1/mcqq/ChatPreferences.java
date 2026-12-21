@@ -79,8 +79,15 @@ public final class ChatPreferences implements Listener {
         ProxiedPlayer player=(ProxiedPlayer)event.getReceiver();
         if (player.getServer()!=event.getSender()) return;
         byte[] data=event.getData();
-        if (data.length==1 && data[0]==1)
+        if (data.length==1 && data[0]==1) {
             plugin.getProxy().getPluginManager().dispatchCommand(player,"ignoremsg");
+        } else if (data.length==5 && (data[0]==0 || data[0]==1)) {
+            int request=java.nio.ByteBuffer.wrap(data,1,4).getInt();
+            if (data[0]==1) plugin.getProxy().getPluginManager().dispatchCommand(player,"ignoremsg");
+            byte[] reply=java.nio.ByteBuffer.allocate(6).put((byte)2).putInt(request)
+                .put((byte)(int)modes.getOrDefault(player.getUniqueId(),0)).array();
+            player.getServer().sendData("mcqq:chatprefs",reply);
+        }
     }
 
     private synchronized void save() throws Exception {

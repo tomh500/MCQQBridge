@@ -26,6 +26,7 @@ public final class HubTest {
             Set<Integer> slots=new HashSet<>();
             for(int i=0;i<=body;i++) assert slots.add(close.slot(i)) && close.slot(i)<close.rows()*9;
         }
+        assert Rules.CHAT_MODES.length==4 && Rules.CHAT_MODES[2].equals("当前子服");
         assert Rules.bwRoute("bwplay-solo").equals("bedwars Solo");
         assert Rules.bwRoute("bwsign").equals("sign");
         assert Rules.bwRoute("bwplay-solo extra")==null;

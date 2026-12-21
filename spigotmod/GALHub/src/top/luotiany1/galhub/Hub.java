@@ -19,11 +19,42 @@ public final class Hub extends JavaPlugin implements Listener {
     private final Map<UUID,Object> tokens=new HashMap<>();
     private final Menus menus=new Menus(this);
     private final Map<UUID,Preference> preferences=new HashMap<>();
+    private final Map<UUID,Integer> chatModes=new HashMap<>();
+    private final Map<UUID,ChatRequest> chatRequests=new HashMap<>();
+    private int nextChatRequest;
+    private static final class ChatRequest {
+        final int id; final Object token; final boolean render;
+        ChatRequest(int id,Object token,boolean render){this.id=id;this.token=token;this.render=render;}
+    }
+    private void requestChat(Player p,boolean toggle,boolean render) {
+        if(!connected(p)) return;
+        ChatRequest request=new ChatRequest(++nextChatRequest,render?begin(p):null,render);
+        chatRequests.put(p.getUniqueId(),request);
+        byte[] data=java.nio.ByteBuffer.allocate(5).put((byte)(toggle?1:0)).putInt(request.id).array();
+        p.sendPluginMessage(this,"mcqq:chatprefs",data);
+        Bukkit.getScheduler().runTaskLater(this,()->{
+            if(!chatRequests.remove(p.getUniqueId(),request)) return;
+            chatModes.remove(p.getUniqueId());
+            if(request.render && consume(p,request.token)) renderSettings(p);
+        },40L);
+    }
+    private void chatReply(String channel,Player p,byte[] data) {
+        if(data.length!=6 || data[0]!=2 || data[5]<0 || data[5]>3) return;
+        ChatRequest request=chatRequests.get(p.getUniqueId());
+        if(request==null || request.id!=java.nio.ByteBuffer.wrap(data,1,4).getInt()) return;
+        chatRequests.remove(p.getUniqueId());chatModes.put(p.getUniqueId(),(int)data[5]);
+        if(request.render && consume(p,request.token)) renderSettings(p);
+    }
+    private String chatLabel(Player p) {
+        Integer mode=chatModes.get(p.getUniqueId());
+        return "聊天接收 · "+(mode==null?"暂不可用":Rules.CHAT_MODES[mode]);
+    }
     private static final class Preference { boolean reopen; int revision; Preference(boolean value){reopen=value;} }
 
     @Override public void onEnable() {
         saveDefaultConfig();
         getServer().getMessenger().registerOutgoingPluginChannel(this,"mcqq:chatprefs");
+        getServer().getMessenger().registerIncomingPluginChannel(this,"mcqq:chatprefs",this::chatReply);
         getServer().getMessenger().registerOutgoingPluginChannel(this,"BungeeCord");
         getServer().getPluginManager().registerEvents(this,this);
         getServer().getPluginManager().registerEvents(menus,this);
@@ -35,7 +66,7 @@ public final class Hub extends JavaPlugin implements Listener {
     }
 
     @Override public void onDisable() {
-        tokens.clear();
+        tokens.clear();chatRequests.clear();chatModes.clear();
         getServer().getMessenger().unregisterOutgoingPluginChannel(this,"BungeeCord");
     }
 
@@ -55,7 +86,7 @@ public final class Hub extends JavaPlugin implements Listener {
     void closeMenu(Player p,Object token) {tokens.remove(p.getUniqueId(),token);}
 
     @EventHandler public void quit(PlayerQuitEvent e) {
-        tokens.remove(e.getPlayer().getUniqueId());preferences.remove(e.getPlayer().getUniqueId());
+        tokens.remove(e.getPlayer().getUniqueId());preferences.remove(e.getPlayer().getUniqueId());chatModes.remove(e.getPlayer().getUniqueId());chatRequests.remove(e.getPlayer().getUniqueId());
     }
     @EventHandler public void join(org.bukkit.event.player.PlayerJoinEvent e) {loadPreference(e.getPlayer());}
     private Plugin master() {
@@ -235,7 +266,6 @@ public final class Hub extends JavaPlugin implements Listener {
             page.add("小游戏管理",REDSTONE_COMPARATOR,()->run(p,"Minigames","minigames:mg admin"));
         if (enabled("BedWars1058")) page.add("起床战争",IRON_SWORD,()->bedwars(p));
         if (enabled("NeteasePets")) page.add("狐狸伙伴",BONE,()->run(p,"NeteasePets","neteasepets:npets menu"));
-        if (enabled("LuoGameBalance")) page.add("生存再平衡",ANVIL,()->balance(p));
         page.add("模组玩法",CHEST,()->mods(p));
         if (touch(p)) page.add(combatLabel(p),DIAMOND_SWORD,()->combatPage(p));
         page.add("显示设置",PAPER,()->settings(p));
@@ -418,13 +448,11 @@ public final class Hub extends JavaPlugin implements Listener {
         else p.sendMessage("§e当前输入设备不支持触屏战斗切换。");
     }
 
-    private void settings(Player p) {
-        Page page=new Page("显示设置","设置点击后刷新本页；背包结束后按开关返回");
+    private void settings(Player p) { requestChat(p,false,true); }
+    private void renderSettings(Player p) {
+        Page page=new Page("显示设置","聊天接收依次切换：全部、游戏内、当前子服、关闭公共聊天");
         Runnable refresh=()->settings(p);
-        page.add("聊天接收 · 点击切换",PAPER,()->{
-            p.sendPluginMessage(this,"mcqq:chatprefs",new byte[]{1});
-            resume(p,refresh);
-        });
+        page.add(chatLabel(p),PAPER,()->requestChat(p,true,reopen(p)));
         page.add("操作后自动返回 · "+(reopen(p)?"开":"关"),LEVER,()->{
             boolean next=!reopen(p);
             savePreference(p,next);
@@ -448,7 +476,13 @@ public final class Hub extends JavaPlugin implements Listener {
     }
 
     private void killfeed(Player p) {
-        Page page=new Page("击杀广播","选择广播范围或显示位置");
+        String status="当前状态暂不可用";
+        try {
+            Plugin plugin=Bukkit.getPluginManager().getPlugin("GALKillFeed");
+            java.lang.reflect.Method method=plugin.getClass().getDeclaredMethod("status",Player.class);
+            method.setAccessible(true);status=String.valueOf(method.invoke(plugin,p));
+        } catch(ReflectiveOperationException unavailable) { /* Keep the status explicitly unknown. */ }
+        Page page=new Page("击杀广播","当前："+status+"\n选择范围或显示位置，操作后刷新");
         String[] labels={"仅重要击杀","全部击杀","关闭广播","物品栏上方","聊天栏","屏幕顶部"};
         String[] args={"important","all","off","actionbar","chat","top"};
         for(int i=0;i<args.length;i++) {
