@@ -40,6 +40,7 @@ public final class ChatPreferences implements Listener {
 
     ChatPreferences(MCQQBridge plugin) {
         this.plugin = plugin;
+        plugin.getProxy().registerChannel("mcqq:chatprefs");
         File file = new File(plugin.getDataFolder(), "chat-preferences.yml");
         try {
             if (file.isFile()) {
@@ -69,6 +70,19 @@ public final class ChatPreferences implements Listener {
         });
         for (ProxiedPlayer player : plugin.getProxy().getPlayers()) attach(player);
     }
+    @EventHandler
+    public void menuToggle(net.md_5.bungee.api.event.PluginMessageEvent event) {
+        if (!"mcqq:chatprefs".equals(event.getTag())) return;
+        event.setCancelled(true);
+        if (!(event.getSender() instanceof net.md_5.bungee.api.connection.Server)
+                || !(event.getReceiver() instanceof ProxiedPlayer)) return;
+        ProxiedPlayer player=(ProxiedPlayer)event.getReceiver();
+        if (player.getServer()!=event.getSender()) return;
+        byte[] data=event.getData();
+        if (data.length==1 && data[0]==1)
+            plugin.getProxy().getPluginManager().dispatchCommand(player,"ignoremsg");
+    }
+
     private synchronized void save() throws Exception {
         Configuration data = new Configuration();
         for (UUID id : modes.keySet()) if (modes.get(id) != 0) data.set(id.toString(),modes.get(id));

@@ -37,6 +37,7 @@ final class Rules {
     // Menu labels are constants, except for validated usernames on PAPER buttons.
     // Never interpolate user-provided text into resource paths.
     private static String icon(String label, String material) {
+        if (label.startsWith("聊天接收")) return "chat";
         if (label.startsWith("第零公理")) return "orbit";
         if (label.equals("战斗模式") || label.startsWith("战斗模式 · ")) return "combat";
         if (label.contains("滤网") || label.contains("净化")) return "filter";

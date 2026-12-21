@@ -23,6 +23,7 @@ public final class Hub extends JavaPlugin implements Listener {
 
     @Override public void onEnable() {
         saveDefaultConfig();
+        getServer().getMessenger().registerOutgoingPluginChannel(this,"mcqq:chatprefs");
         getServer().getMessenger().registerOutgoingPluginChannel(this,"BungeeCord");
         getServer().getPluginManager().registerEvents(this,this);
         getServer().getPluginManager().registerEvents(menus,this);
@@ -145,7 +146,8 @@ public final class Hub extends JavaPlugin implements Listener {
     void navigate(Player p,String route) {
         if(!connected(p)) return;
         p.closeInventory();
-        if(route.equals("servers")) servers(p);
+        if(route.equals("settings")) settings(p);
+        else if(route.equals("servers")) servers(p);
         else if(route.equals("axiom-zero")) axiom(p);
         else if(enabled("BedWars1058")) {
             if(route.equals("bedwars")) bedwars(p);
@@ -208,7 +210,7 @@ public final class Hub extends JavaPlugin implements Listener {
         Object token=begin(p);
         Bukkit.getScheduler().runTaskLater(this,()->{
             if (consume(p,token) && !p.isDead() && reopen(p)
-                    && p.getOpenInventory().getType()==org.bukkit.event.inventory.InventoryType.CRAFTING)
+                    && (p.getOpenInventory().getType()==org.bukkit.event.inventory.InventoryType.CRAFTING || p.getOpenInventory().getType()==org.bukkit.event.inventory.InventoryType.CREATIVE))
                 render.run();
         },2L);
     }
@@ -258,7 +260,7 @@ public final class Hub extends JavaPlugin implements Listener {
         if (!enabled("GALThirst") && p.hasPermission("galhub.switch"))
             page.add("前往生存服",COMPASS,()->connect(p,"survival"));
         if (enabled("SpigotMaster") && p.hasPermission("mastergal.pack"))
-            page.add("重新请求资源包",CHEST,()->run(p,"SpigotMaster","spigotmaster:galpack"));
+            page.add("重新请求资源包",CHEST,()->action(p,"SpigotMaster","spigotmaster:galpack",()->mods(p)));
         show(p,page.back(()->home(p)));
     }
     private void balance(Player p) {
@@ -417,16 +419,20 @@ public final class Hub extends JavaPlugin implements Listener {
     }
 
     private void settings(Player p) {
-        Page page=new Page("显示设置","普通动作是否重开菜单由下方开关决定；输入和物品容器保持独立");
+        Page page=new Page("显示设置","设置点击后刷新本页；背包结束后按开关返回");
         Runnable refresh=()->settings(p);
+        page.add("聊天接收 · 点击切换",PAPER,()->{
+            p.sendPluginMessage(this,"mcqq:chatprefs",new byte[]{1});
+            resume(p,refresh);
+        });
         page.add("操作后自动返回 · "+(reopen(p)?"开":"关"),LEVER,()->{
             boolean next=!reopen(p);
             savePreference(p,next);
             p.sendMessage(next?"§a已开启操作后自动返回":"§e已关闭操作后自动返回");
-            resume(p,refresh);
+            Bukkit.getScheduler().runTask(this,refresh);
         });
         if (enabled("SpigotMaster")) {
-            if (p.hasPermission("mastergal.pack")) page.add("重新请求资源包",CHEST,()->run(p,"SpigotMaster","spigotmaster:galpack"));
+            if (p.hasPermission("mastergal.pack")) page.add("重新请求资源包",CHEST,()->action(p,"SpigotMaster","spigotmaster:galpack",refresh));
             page.add("自动选菜单",COMPASS,()->action(p,"SpigotMaster","spigotmaster:galmenu auto",refresh))
                 .add("原生菜单",CHEST,()->action(p,"SpigotMaster","spigotmaster:galmenu native",refresh));
         }
@@ -436,9 +442,20 @@ public final class Hub extends JavaPlugin implements Listener {
                 .add("触屏战斗",DIAMOND_SWORD,()->combat(p,"bedrock",refresh));
         }
         if (enabled("GALKillFeed")) {
-            page.add("击杀广播",PAPER,()->run(p,"GALKillFeed","galkillfeed:killfeed"));
+            page.add("击杀广播",PAPER,()->killfeed(p));
         }
         show(p,page.back(()->home(p)));
+    }
+
+    private void killfeed(Player p) {
+        Page page=new Page("击杀广播","选择广播范围或显示位置");
+        String[] labels={"仅重要击杀","全部击杀","关闭广播","物品栏上方","聊天栏","屏幕顶部"};
+        String[] args={"important","all","off","actionbar","chat","top"};
+        for(int i=0;i<args.length;i++) {
+            String arg=args[i];
+            page.add(labels[i],PAPER,()->action(p,"GALKillFeed","galkillfeed:killfeed "+arg,()->killfeed(p)));
+        }
+        show(p,page.back(()->settings(p)));
     }
 
     private void bedwars(Player p) {

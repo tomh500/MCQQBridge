@@ -148,7 +148,16 @@ public final class KillFeed extends JavaPlugin implements Listener {
             var master = (SpigotMaster) Bukkit.getPluginManager().getPlugin("SpigotMaster");
             var menu = new GalMenu("击杀广播",feed.status(p) + "\n重要击杀包括玩家、命名生物和有主宠物。前三项设置范围，后三项设置位置。",
                 LABELS.stream().map(GalMenu.Button::new).toList());
-            master.showMenu(p,menu,i -> feed.select(p,i),help);
+            master.showMenu(p,menu,i -> {
+                if(i == GalMenu.UNAVAILABLE) { help.run(); return; }
+                if(i < 0 || i >= OPTIONS.size()) return;
+                feed.select(p,i);
+                var hub=Bukkit.getPluginManager().getPlugin("GALHub");
+                if(hub!=null && hub.isEnabled()) try {
+                    hub.getClass().getMethod("resumeMenu",Player.class,Runnable.class)
+                        .invoke(hub,p,(Runnable)()->open(p,feed,help));
+                } catch(ReflectiveOperationException unavailable) { help.run(); }
+            },help);
         }
     }
 
