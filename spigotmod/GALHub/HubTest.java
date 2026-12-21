@@ -17,10 +17,24 @@ public final class HubTest {
             for(int i=0;i<size;i++) assert slots.add(page.slot(i)) && page.slot(i)<54;
             page.add("item",org.bukkit.Material.PAPER,()->{});
         }
+        for(int body=1;body<=15;body++) {
+            Menus.Page close=new Menus.Page("close","hint");
+            for(int i=0;i<body;i++) close.add("item",org.bukkit.Material.PAPER,()->{});
+            close.close();
+            assert close.options.get(body).label.equals("关闭");
+            assert close.slot(body)==close.rows()*9-1;
+            Set<Integer> slots=new HashSet<>();
+            for(int i=0;i<=body;i++) assert slots.add(close.slot(i)) && close.slot(i)<close.rows()*9;
+        }
+        assert Rules.bwRoute("bwplay-solo").equals("bedwars Solo");
+        assert Rules.bwRoute("bwsign").equals("sign");
+        assert Rules.bwRoute("bwplay-solo extra")==null;
+        assert Rules.bwRoute("op @a")==null;
         assert Rules.bareRequest("/tpa") && Rules.bareRequest("/TPB   ");
         assert !Rules.bareRequest("/tpa Player") && !Rules.bareRequest("/tpab agree")
             && !Rules.bareRequest("/other:tpb") && !Rules.bareRequest("/tpaccept");
         assert Rules.texture("战斗模式 · 基岩触屏","DIAMOND_SWORD").endsWith("/combat.png");
+        assert Rules.texture("第零公理 · 筹备中","NETHER_STAR").endsWith("/orbit.png");
         assert Rules.texture("小游戏管理","REDSTONE_COMPARATOR").endsWith("/settings.png");
         assert Rules.lastPage(0)==0 && Rules.lastPage(10)==0 && Rules.lastPage(11)==1;
         assert Rules.lastPage(21)==2 && Rules.lastPage(30)==2;

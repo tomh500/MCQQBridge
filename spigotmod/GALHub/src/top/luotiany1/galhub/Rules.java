@@ -3,6 +3,21 @@ package top.luotiany1.galhub;
 import java.util.*;
 
 final class Rules {
+    static String bwRoute(String raw) {
+        switch(raw.toLowerCase(Locale.ROOT).trim()) {
+            case "game": return "bedwars";
+            case "bwplay-solo": return "bedwars Solo";
+            case "bwplay-doubles": return "bedwars Double";
+            case "bwplay-3v3v3v3": return "bedwars 3v3v3v3";
+            case "bwplay-4v4v4v4": return "bedwars 4v4v4v4";
+            case "bwplay-4v4": return "bedwars 4v4";
+            case "bwscp": return "shop";
+            case "bwscp1": return "collectibles";
+            case "bwsign": return "sign";
+            case "bwquests": return "rewards";
+            default: return null;
+        }
+    }
     static String normalizeMenu(String line) {
         if (line.regionMatches(true, 0, "/cd", 0, 3) && (line.length()==3 || line.charAt(3)==' '))
             return "/cd"+line.substring(3);
@@ -22,6 +37,7 @@ final class Rules {
     // Menu labels are constants, except for validated usernames on PAPER buttons.
     // Never interpolate user-provided text into resource paths.
     private static String icon(String label, String material) {
+        if (label.startsWith("第零公理")) return "orbit";
         if (label.equals("战斗模式") || label.startsWith("战斗模式 · ")) return "combat";
         if (label.contains("滤网") || label.contains("净化")) return "filter";
         if (label.contains("水壶") || label.equals("取水与容器")) return "canteen";

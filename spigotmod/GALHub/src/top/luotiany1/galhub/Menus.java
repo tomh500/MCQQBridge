@@ -29,22 +29,28 @@ final class Menus implements Listener {
     static final class Page {
         final String title, hint;
         final List<Option> options = new ArrayList<>();
+        private Option navigation;
+        private boolean closing;
         Page(String title, String hint) { this.title=title; this.hint=hint; }
         Page add(String label, Material icon, Runnable run) {
             options.add(new Option(label,icon,run)); return this;
         }
         Page back(Runnable run) {
-            options.add(0, new Option("返回", Material.ARROW, run));
+            navigation=new Option("返回", Material.ARROW, run);
+            options.add(0,navigation);
             return this;
         }
         Page close() {
-            options.add(0,new Option("关闭",Material.BARRIER,()->{}));
+            closing=true;
+            navigation=new Option("关闭",Material.BARRIER,()->{});
+            options.add(navigation);
             return this;
         }
+        int rows() { return (options.size()-(navigation==null?0:1)+3)/4+2; }
         int slot(int i) {
-            if (i==0) return 0;
-            int pos=i-1;
-            int count=Math.min(4,options.size()-1-pos/4*4);
+            if(options.get(i)==navigation) return closing?rows()*9-1:0;
+            int pos=i-(navigation!=null&&!closing?1:0);
+            int count=Math.min(4,options.size()-(navigation==null?0:1)-pos/4*4);
             return 9*(pos/4+1)+(5-count)+2*(pos%4);
         }
     }
@@ -57,7 +63,7 @@ final class Menus implements Listener {
             if (!hub.consume(p,token) || index<0 || index>=page.options.size()) return;
             page.options.get(index).run.run();
         };
-        Runnable fallback=() -> nativeMenu(p,page,choose);
+        Runnable fallback=() -> {if(hub.ownsMenu(p,token)) nativeMenu(p,page,token,choose);};
         if (hub.enabled("SpigotMaster") || hub.enabled("SpigotMasterGAL")) Master.show(p,page,choose,fallback);
         else fallback.run();
     }
@@ -70,24 +76,26 @@ final class Menus implements Listener {
             org.bukkit.plugin.Plugin installed=Bukkit.getPluginManager().getPlugin("SpigotMaster");
             if (installed==null) installed=Bukkit.getPluginManager().getPlugin("SpigotMasterGAL");
             SpigotMasterGAL master=(SpigotMasterGAL)installed;
-            master.showMenu(p,new GalMenu(page.title,page.hint,buttons),choose,fallback);
+            master.showMenu(p,new GalMenu(page.title,page.hint,buttons),index->{
+                if(index==GalMenu.UNAVAILABLE) fallback.run();else choose.accept(index);
+            },fallback);
         }
     }
 
     private static final class Holder implements InventoryHolder {
         Inventory inv;
         final UUID owner;
+        final Object token;
         final IntConsumer choose;
         final Map<Integer,Integer> slots=new HashMap<>();
         boolean clicked;
-        Holder(UUID owner, IntConsumer choose) { this.owner=owner; this.choose=choose; }
+        Holder(UUID owner, Object token, IntConsumer choose) { this.owner=owner; this.token=token;this.choose=choose; }
         public Inventory getInventory() { return inv; }
     }
 
-    private void nativeMenu(Player p, Page page, IntConsumer choose) {
-        Holder h=new Holder(p.getUniqueId(),choose);
-        int rows=(page.options.size()+2)/4;
-        h.inv=Bukkit.createInventory(h,(rows+2)*9,"§3"+page.title);
+    private void nativeMenu(Player p, Page page, Object token, IntConsumer choose) {
+        Holder h=new Holder(p.getUniqueId(),token,choose);
+        h.inv=Bukkit.createInventory(h,page.rows()*9,"§3"+page.title);
         for (int i=0;i<page.options.size();i++) {
             int slot=page.slot(i);
             Option o=page.options.get(i);
@@ -120,5 +128,11 @@ final class Menus implements Listener {
 
     @EventHandler public void drag(InventoryDragEvent e) {
         if (e.getInventory().getHolder() instanceof Holder) e.setCancelled(true);
+    }
+    @EventHandler public void close(InventoryCloseEvent e) {
+        if(e.getInventory().getHolder() instanceof Holder && e.getPlayer() instanceof Player) {
+            Holder h=(Holder)e.getInventory().getHolder();
+            if(!h.clicked) hub.closeMenu((Player)e.getPlayer(),h.token);
+        }
     }
 }

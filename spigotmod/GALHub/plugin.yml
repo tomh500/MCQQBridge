@@ -1,12 +1,12 @@
 name: GALHub
 main: top.luotiany1.galhub.Hub
-version: 0.1.11
+version: 0.1.15
 api-version: '1.13'
-softdepend: [SpigotMaster, GALInput, GALDevice, GALTouchCombat, Essentials, EssentialsSpawn, LuoTP, GALKillFeed, NeteasePets, GALThirst, ShengGalaDimensions, BedWars1058, Minigames]
+softdepend: [SpigotMaster, SpigotMasterGAL, GALInput, GALDevice, GALTouchCombat, Essentials, EssentialsSpawn, LuoTP, GALKillFeed, NeteasePets, GALThirst, ShengGalaDimensions, BedWars1058, Minigames, Citizens, ChestCommands, DeluxeMenus]
 commands:
   cd:
     description: 打开跨服菜单、邮件与传送请求
-    aliases: [galhub]
+    aliases: [galhub, menu, lobbymenu, game, bwplay-solo, bwplay-doubles, bwplay-3v3v3v3, bwplay-4v4v4v4, bwplay-4v4, bwscp, bwscp1, bwsign, bwquests]
     permission: galhub.open
 permissions:
   galhub.open:
