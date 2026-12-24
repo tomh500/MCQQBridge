@@ -3,7 +3,22 @@ package top.luotiany1.galhub;
 import java.util.*;
 
 public final class HubTest {
-    public static void main(String[] ignored) {
+    public static void main(String[] ignored) throws Exception {
+        Map<?,?> descriptor;
+        try(java.io.InputStream source=new java.io.FileInputStream("plugin.yml")){
+            descriptor=(Map<?,?>)new org.yaml.snakeyaml.Yaml().load(source);
+        }
+        Map<?,?> permissions=(Map<?,?>)descriptor.get("permissions");
+        Map<?,?> ordinary=(Map<?,?>)permissions.get("galhub.common");
+        assert ordinary!=null && Boolean.TRUE.equals(ordinary.get("default"));
+        Map<?,?> children=(Map<?,?>)ordinary.get("children");
+        for(String node:Arrays.asList("essentials.spawn","essentials.home","essentials.sethome","essentials.mail.send","essentials.tpa"))
+            assert Boolean.TRUE.equals(children.get(node));
+        for(Object key:children.keySet()){
+            String node=key.toString();
+            assert !node.contains("*") && !node.contains("admin") && !node.contains("bypass")
+                && !node.contains("build") && !node.contains("give") && !node.contains("gamemode");
+        }
         for (String cmd:Arrays.asList("/CD","/Cd","/cD","/cd"))
             assert Rules.normalizeMenu(cmd).equals("/cd");
         assert Rules.normalizeMenu("/CD Test").equals("/cd Test");

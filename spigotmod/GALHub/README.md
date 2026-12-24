@@ -12,7 +12,7 @@
 
 1. 在四个子服分别安装 GALHub。移除 ChestCommands 菜单文件中 commands 下的 `cd` 别名，停用示例菜单的指南针绑定。`menu`、`lobbymenu` 统一进入 GALHub，不授予示例菜单权限。大厅可配置 `navigation.compass-menu: true`；生存服普通指南针保持原用途。迁移脚本 `patch-runtime.py --root <工作区> --backup <备份目录>` 只修改相关导航字段并备份原文件。BW 的旧导航 open_command 绑定需停用，由 GALHub 的同名别名接管；DeluxeMenus 的内部菜单、奖励条件和执行规则保留，Citizens 既有玩家命令、冷却和 NPC 数据也保留。
 2. SpigotMaster 提供 Java 客户端菜单和基岩表单。没有客户端支持时自动回落到背包，`/galmenu native` 也可选用背包。GALInput 负责文本输入，缺少它时仍能阅读、清空邮件和按页选择在线玩家。
-3. `galhub.open`、`galhub.switch` 默认允许。邮箱要求 `essentials.mail`，写信另需 `essentials.mail.send`。本插件不会授予原插件权限，也不会代替用户执行控制台命令。
+3. `galhub.open`、`galhub.switch` 默认允许。邮箱要求 `essentials.mail`，写信另需 `essentials.mail.send`。`galhub.common` 默认授予普通传送、回家、地标、邮件和私聊所需的 Essentials 节点；LuckPerms 显式拒绝仍然优先。管理员、建造绕过及调试权限不在该基线中。菜单始终使用玩家本人身份执行。
 4. 开发工作区运行 `./build.ps1` 编译并执行规则测试。编译依赖 Spigot 1.12.2、SpigotMaster 0.4.9 和 EssentialsX 2.22.0，不把这些服务端依赖打包。
 
 ## 玩家流程
@@ -39,3 +39,5 @@ LuoTP 1.0.1 的应答按钮绑定请求令牌。分享位置前二次确认，�
 0.1.20：主菜单去掉重复的生存再平衡，模组玩法入口保留。聊天接收按钮显示代理真实四档状态；每次进设置查询，切换收到确认后才刷新，直接 /ignoremsg 后重新进入也同步。查询超时明确显示暂不可用，不假定默认值。请求编号与菜单会话共同防止过期回复抢占后续界面。广播设置页显示当前范围及位置。
 
 代理 MCQQBridge 2.0.4 同步支持只读查询和带编号回执；兼容旧版一字节切换请求。通道只接受当前后端代表当前连接玩家的固定操作。
+
+0.1.21：补全普通玩家功能的默认权限基线（galhub.common），使已展示的导航、邮件和传送入口无需另行补权。代理使用 LuckPerms 时还需启用 apply-bungee-config-permissions 以接入 BungeeCord 自身的 permissions/groups；后端 OP 不会自动变为代理管理员。基岩表单保持客户端原生控件，图标由表单按钮图片提供，避免不完整 JSON UI 替换清空原生容器。

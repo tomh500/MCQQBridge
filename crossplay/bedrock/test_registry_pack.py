@@ -47,8 +47,12 @@ class RegistryPackTest(unittest.TestCase):
         self.build()
         with ZipFile(self.pack) as pack:
             self.assertIn("ui/bedrockmaster.json", pack.namelist())
+            self.assertEqual(json.loads(pack.read("ui/_ui_defs.json"))["ui_defs"], [])
+            for name in pack.namelist():
+                if name.startswith("ui/") and name.endswith(".json"):
+                    self.assertNotEqual(json.loads(pack.read(name)).get("namespace"), "server_form")
             probe = pack.read("textures/ui/mastergal/probe.png")
-            self.assertEqual(json.loads(pack.read("manifest.json"))["header"]["version"], [0, 2, 5])
+            self.assertEqual(json.loads(pack.read("manifest.json"))["header"]["version"], [0, 2, 6])
         self.registry.write_text("# sample\n\nBLOCK\tdemo:rock\tminecraft:brown_mushroom_block\n"
                                  "ITEM\tdemo:part\tminecraft:paper\nENTITY\tdemo:robot\tminecraft:armor_stand\n",
                                  encoding="utf-8")

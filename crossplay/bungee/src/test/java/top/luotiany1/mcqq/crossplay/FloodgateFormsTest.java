@@ -40,6 +40,22 @@ public final class FloodgateFormsTest {
 
             BedrockForm form = new BedrockForm("Shop", "Choose an item", Arrays.asList(
                     new BedrockForm.Button("Back"), new BedrockForm.Button("Buy", "textures/items/apple")));
+            final Object[] sent={null};
+            Object recordingApi=java.lang.reflect.Proxy.newProxyInstance(floodgate, new Class<?>[]{api}, (proxy,method,values)->{
+                if(method.getName().equals("sendForm")){
+                    sent[0]=floodgateBuilder.getMethod("build").invoke(values[1]);return true;
+                }
+                throw new AssertionError(method.getName());
+            });
+            new FloodgateForms(api).send(recordingApi,player,form,index->{});
+            Class<?> simple=floodgate.loadClass("org.geysermc.cumulus.form.SimpleForm");
+            if(!form.title.equals(simple.getMethod("title").invoke(sent[0])) || !form.content.equals(simple.getMethod("content").invoke(sent[0])))
+                throw new AssertionError("Form title/content erased");
+            java.util.List<?> buttons=(java.util.List<?>)simple.getMethod("buttons").invoke(sent[0]);
+            if(buttons.size()!=2)throw new AssertionError("Form buttons erased");
+            Class<?> component=floodgate.loadClass("org.geysermc.cumulus.component.ButtonComponent");
+            if(!"Back".equals(component.getMethod("text").invoke(buttons.get(0))) || !"Buy".equals(component.getMethod("text").invoke(buttons.get(1))))
+                throw new AssertionError("Button text erased");
             boolean accepted = new FloodgateForms(api).send(instance, player, form, index -> {
                 throw new AssertionError("No Bedrock player is registered in this fixture");
             });
