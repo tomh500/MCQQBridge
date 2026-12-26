@@ -82,6 +82,15 @@ final class CompatibilityItems {
         if (plugin.getConfig().getBoolean("testing.export-catalog", false)) verifyAttributes();
     }
 
+    // Match only the generated labels from the old catalog. Keep anvil names.
+    static boolean hasOldLabel(Entry entry, String name) {
+        if (name.equals("兼容物品 · " + entry.displayName())) return true;
+        if (!entry.objectId().equals("core_basic_item") || !entry.type().equals("ALIAS")
+                || !entry.metadata().matches("[1-9]|1[0-4]|19")) return false;
+        String placeholder = "基础组件 · 变体 " + entry.metadata();
+        return name.equals(placeholder) || name.equals("兼容物品 · " + placeholder);
+    }
+
     void refreshNames(org.bukkit.inventory.Inventory inventory) {
         for (int slot = 0; slot < inventory.getSize(); slot++) {
             var stack = inventory.getItem(slot);
@@ -91,7 +100,7 @@ final class CompatibilityItems {
             String id = meta.getPersistentDataContainer().get(idKey, PersistentDataType.STRING);
             if (id == null) continue;
             var entry = entriesById.get(id);
-            if (entry != null && meta.getDisplayName().equals("兼容物品 · " + entry.displayName())) {
+            if (entry != null && hasOldLabel(entry, meta.getDisplayName())) {
                 meta.setDisplayName(entry.displayName());
                 stack.setItemMeta(meta);
                 inventory.setItem(slot, stack);

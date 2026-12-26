@@ -91,12 +91,12 @@ ALIAS,legacy_buggy_material_seat,Core,Core:partBuggy,core_part_buggy,PAPER,月�
 ALIAS,legacy_buggy_material_storage,Core,Core:partBuggy,core_part_buggy,PAPER,月面车零件 · 变体 2,buggyMaterialStorage,2
 ALIAS,legacy_buggy_material_wheel,Core,Core:partBuggy,core_part_buggy,PAPER,月面车零件,buggyMaterialWheel,0
 ALIAS,legacy_canvas,Core,Core:canvas,core_canvas,PAPER,旗布,canvas,0
-ALIAS,legacy_compressed_aluminum,Core,Core:basicItem,core_basic_item,PAPER,基础组件 · 变体 8,compressedAluminum,8
-ALIAS,legacy_compressed_bronze,Core,Core:basicItem,core_basic_item,PAPER,基础组件 · 变体 10,compressedBronze,10
-ALIAS,legacy_compressed_copper,Core,Core:basicItem,core_basic_item,PAPER,基础组件 · 变体 6,compressedCopper,6
-ALIAS,legacy_compressed_iron,Core,Core:basicItem,core_basic_item,PAPER,基础组件 · 变体 11,compressedIron,11
-ALIAS,legacy_compressed_steel,Core,Core:basicItem,core_basic_item,PAPER,基础组件 · 变体 9,compressedSteel,9
-ALIAS,legacy_compressed_tin,Core,Core:basicItem,core_basic_item,PAPER,基础组件 · 变体 7,compressedTin,7
+ALIAS,legacy_compressed_aluminum,Core,Core:basicItem,core_basic_item,PAPER,压缩铝板,compressedAluminum,8
+ALIAS,legacy_compressed_bronze,Core,Core:basicItem,core_basic_item,PAPER,压缩青铜板,compressedBronze,10
+ALIAS,legacy_compressed_copper,Core,Core:basicItem,core_basic_item,PAPER,压缩铜板,compressedCopper,6
+ALIAS,legacy_compressed_iron,Core,Core:basicItem,core_basic_item,PAPER,压缩铁板,compressedIron,11
+ALIAS,legacy_compressed_steel,Core,Core:basicItem,core_basic_item,PAPER,压缩钢板,compressedSteel,9
+ALIAS,legacy_compressed_tin,Core,Core:basicItem,core_basic_item,PAPER,压缩锡板,compressedTin,7
 ALIAS,legacy_copper_canister,Core,Core:canister,core_canister,PAPER,金属罐 · 变体 1,copperCanister,1
 ALIAS,legacy_dehydrated_apple,Core,Core:basicItem,core_basic_item,PAPER,苹果罐头,dehydratedApple,15
 ALIAS,legacy_dehydrated_carrot,Core,Core:basicItem,core_basic_item,PAPER,胡萝卜罐头,dehydratedCarrot,16
@@ -119,7 +119,7 @@ ALIAS,legacy_flag_purple,Core,Core:flag,core_flag,PAPER,旗帜 · 变体 12,flag
 ALIAS,legacy_flag_red,Core,Core:flag,core_flag,PAPER,旗帜 · 变体 13,flagRed,13
 ALIAS,legacy_flag_white,Core,Core:flag,core_flag,PAPER,旗帜 · 变体 16,flagWhite,16
 ALIAS,legacy_flag_yellow,Core,Core:flag,core_flag,PAPER,旗帜 · 变体 15,flagYellow,15
-ALIAS,legacy_frequency_module,Core,Core:basicItem,core_basic_item,PAPER,基础组件 · 变体 19,frequencyModule,19
+ALIAS,legacy_frequency_module,Core,Core:basicItem,core_basic_item,PAPER,频率模块,frequencyModule,19
 ALIAS,legacy_fuel_canister_full,Core,Core:fuelCanister,core_fuel_canister,PAPER,燃料罐 · 变体 1,fuelCanisterFull,1
 ALIAS,legacy_heavy_duty_axe,Core,Core:steelAxe,core_steel_axe,DIAMOND_AXE,重型合金斧,heavyDutyAxe,0
 ALIAS,legacy_heavy_duty_boots,Core,Core:steelBoots,core_steel_boots,PAPER,重型合金靴,heavyDutyBoots,0
@@ -133,9 +133,9 @@ ALIAS,legacy_heavy_duty_sword,Core,Core:steelSword,core_steel_sword,DIAMOND_SWOR
 ALIAS,legacy_heavy_plating_tier1,Core,Core:heavyPlatingTier1,core_heavy_plating_tier1,PAPER,一级重型装甲板,heavyPlatingTier1,0
 ALIAS,legacy_infinite_battery,Core,Core:infiniteBatery,core_infinite_batery,PAPER,无限电池,infiniteBattery,0
 ALIAS,legacy_infinite_oxygen,Core,Core:oxygenCanisterInfinite,core_oxygen_canister_infinite,PAPER,无限氧气瓶,infiniteOxygen,0
-ALIAS,legacy_ingot_aluminum,Core,Core:basicItem,core_basic_item,PAPER,基础组件 · 变体 5,ingotAluminum,5
-ALIAS,legacy_ingot_copper,Core,Core:basicItem,core_basic_item,PAPER,基础组件 · 变体 3,ingotCopper,3
-ALIAS,legacy_ingot_tin,Core,Core:basicItem,core_basic_item,PAPER,基础组件 · 变体 4,ingotTin,4
+ALIAS,legacy_ingot_aluminum,Core,Core:basicItem,core_basic_item,PAPER,铝锭,ingotAluminum,5
+ALIAS,legacy_ingot_copper,Core,Core:basicItem,core_basic_item,PAPER,铜锭,ingotCopper,3
+ALIAS,legacy_ingot_tin,Core,Core:basicItem,core_basic_item,PAPER,锡锭,ingotTin,4
 ALIAS,legacy_liquid_canister_empty,Core,Core:oilCanister,core_oil_canister,PAPER,原油罐 · 动态容量,liquidCanisterEmpty,dynamic
 ALIAS,legacy_meteor_throwable,Core,Core:meteorChunk,core_meteor_chunk,PAPER,陨石碎块,meteorThrowable,0
 ALIAS,legacy_meteor_throwable_hot,Core,Core:meteorChunk,core_meteor_chunk,PAPER,陨石碎块 · 变体 1,meteorThrowableHot,1
@@ -172,7 +172,7 @@ ALIAS,legacy_parachute_purple,Core,Core:parachute,core_parachute,PAPER,降落伞
 ALIAS,legacy_parachute_red,Core,Core:parachute,core_parachute,PAPER,降落伞 · 变体 13,parachuteRed,13
 ALIAS,legacy_parachute_white,Core,Core:parachute,core_parachute,PAPER,降落伞,parachuteWhite,0
 ALIAS,legacy_parachute_yellow,Core,Core:parachute,core_parachute,PAPER,降落伞 · 变体 15,parachuteYellow,15
-ALIAS,legacy_raw_silicon,Core,Core:basicItem,core_basic_item,PAPER,基础组件 · 变体 2,rawSilicon,2
+ALIAS,legacy_raw_silicon,Core,Core:basicItem,core_basic_item,PAPER,粗硅,rawSilicon,2
 ALIAS,legacy_rocket_booster_tier1,Core,Core:rocketEngine,core_rocket_engine,PAPER,火箭引擎 · 变体 1,rocketBoosterTier1,1
 ALIAS,legacy_rocket_engine_tier1,Core,Core:rocketEngine,core_rocket_engine,PAPER,火箭引擎,rocketEngineTier1,0
 ALIAS,legacy_rocket_fins,Core,Core:partFins,core_part_fins,PAPER,火箭尾翼,rocketFins,0
@@ -185,15 +185,15 @@ ALIAS,legacy_rocket_tier1_prefueled,Core,Core:rocketTier1,core_rocket_tier1,PAPE
 ALIAS,legacy_schematic_moon_buggy,Core,Core:schematic,core_schematic,PAPER,航行蓝图,schematicMoonBuggy,0
 ALIAS,legacy_schematic_rocket_tier2,Core,Core:schematic,core_schematic,PAPER,航行蓝图 · 变体 1,schematicRocketTier2,1
 ALIAS,legacy_sensor_lens,Core,Core:sensorLens,core_sensor_lens,PAPER,传感镜片,sensorLens,0
-ALIAS,legacy_solar_module_full,Core,Core:basicItem,core_basic_item,PAPER,基础组件 · 变体 1,solarModuleFull,1
+ALIAS,legacy_solar_module_full,Core,Core:basicItem,core_basic_item,PAPER,太阳能电池板,solarModuleFull,1
 ALIAS,legacy_solar_module_single,Core,Core:basicItem,core_basic_item,PAPER,基础组件,solarModuleSingle,0
 ALIAS,legacy_standard_wrench,Core,Core:wrench,core_wrench,PAPER,通用扳手,standardWrench,0
 ALIAS,legacy_steel_pole,Core,Core:flagPole,core_flag_pole,PAPER,旗杆,steelPole,0
 ALIAS,legacy_tier1_key,Core,Core:key,core_key,PAPER,遗迹钥匙,tier1Key,0
 ALIAS,legacy_tin_canister,Core,Core:canister,core_canister,PAPER,金属罐,tinCanister,0
-ALIAS,legacy_wafer_advanced,Core,Core:basicItem,core_basic_item,PAPER,基础组件 · 变体 14,waferAdvanced,14
-ALIAS,legacy_wafer_basic,Core,Core:basicItem,core_basic_item,PAPER,基础组件 · 变体 13,waferBasic,13
-ALIAS,legacy_wafer_solar,Core,Core:basicItem,core_basic_item,PAPER,基础组件 · 变体 12,waferSolar,12
+ALIAS,legacy_wafer_advanced,Core,Core:basicItem,core_basic_item,PAPER,高级晶圆,waferAdvanced,14
+ALIAS,legacy_wafer_basic,Core,Core:basicItem,core_basic_item,PAPER,基础晶圆,waferBasic,13
+ALIAS,legacy_wafer_solar,Core,Core:basicItem,core_basic_item,PAPER,太阳能晶圆,waferSolar,12
 ALIAS,legacy_ambient_thermal_controller,Core,Core:basicItem,core_basic_item,PAPER,环境热控器,ambientThermalController,20
 ALIAS,legacy_ingot_meteoric_iron,Core,Core:meteoricIronIngot,core_meteoric_iron_ingot,PAPER,陨铁锭,ingotMeteoricIron,0
 ALIAS,legacy_compressed_meteoric_iron,Core,Core:meteoricIronIngot,core_meteoric_iron_ingot,PAPER,压缩陨铁,compressedMeteoricIron,1

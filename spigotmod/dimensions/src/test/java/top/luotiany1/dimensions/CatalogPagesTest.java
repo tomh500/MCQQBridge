@@ -72,6 +72,14 @@ public final class CatalogPagesTest {
         var creative = CreativeOrder.select(namespace, templates);
         var catalog = CreativeOrder.catalog(registry, templates, creative);
         var rows = CompatibilityItems.loadCatalog(CatalogPagesTest.class.getResourceAsStream("/compatibility-items.csv"));
+        var steel = rows.stream().filter(e -> e.id().equals("legacy_compressed_steel")).findFirst().orElseThrow();
+        assert steel.displayName().equals("压缩钢板");
+        assert CompatibilityItems.hasOldLabel(steel, "基础组件 · 变体 9");
+        assert CompatibilityItems.hasOldLabel(steel, "兼容物品 · 基础组件 · 变体 9");
+        assert !CompatibilityItems.hasOldLabel(steel, "基础组件 · 变体 8");
+        assert !CompatibilityItems.hasOldLabel(steel, "我的钢板");
+        assert !CompatibilityItems.hasOldLabel(steel, steel.displayName());
+        assert rows.stream().noneMatch(e -> e.displayName().startsWith("基础组件 · 变体 "));
         CompatibilityItems.removeDuplicateBases(namespace, catalog.entries(), creative.keySet(), rows);
         assert catalog.entries().containsKey(namespace + ":legacy_heavy_plating_tier1");
         assert !catalog.entries().containsKey(namespace + ":core_heavy_plating_tier1");
