@@ -153,7 +153,7 @@ python fabric/build-universal.py --sdk-adapter client-sdk/build/MasterGALClientS
 
 Forge 构建见[契约](../../CONTRACT.md)。[NeoForge 构建](../neoforge/README.md)的 viewerApiDir 指向含 `jei-neoforge-26.2.jar`、`rei-neoforge-26.2.jar`、对应 26.3 文件及 `jei-neoforge-26.4.jar` 的目录。26.4 暂用 26.3 的 REI 编译 API，REI 的 26.4 运行兼容性尚未验证。JEI 和 REI 用作编译依赖，不随 Master 分发。
 
-从本目录用 JDK 25 运行 `./test-programs.ps1 -SpigotJar $spigot112`，传入完整 Spigot 1.12.2 JAR 作为 Bukkit 测试接口。脚本从三端通用包分别加载扩展代码，使用已构建的月面插件，不会启动服务器。
+从本目录用 JDK 25 运行 `./test-programs.ps1`。默认按插件描述和 Gradle 声明选择已构建的包，使用开发服 Spigot 26.3 清单中的依赖。用 `-SpigotVersion 26.2` 切换版本，或用 `-SpigotJar $spigot112` 传入包含 Bukkit 接口的完整 Spigot 1.12.2 JAR。脚本逐个加载 Fabric 通用包中的 SDK，并验证 Forge 和 NeoForge 通用包与月面插件的交互。测试使用模拟玩家，不启动服务器。
 
 测试入口在 common/src/test、spigot/src/test 和 client-sdk/fabric/tests。`python client-sdk/compat/test.py` 验证 26.2、26.3、26.4 的屏幕绘制调用与鼠标坐标，不启动服务器。GalContentTest 需要一个超过 8192 字节、压缩后能装入单帧的目录文件。构建 Fabric 适配器时传入 `--probe-catalog` 和 `--second-catalog` 可验证两份目录是否能并存。开发服只通过对应 start.bat 启动。
 
