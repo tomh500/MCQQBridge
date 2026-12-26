@@ -2,22 +2,33 @@ param(
     [string]$SpigotApi,
     [string]$MasterJar,
     [string]$MultiverseJar,
-    [string]$GsonJar
+    [string]$GsonJar,
+    [string]$SpigotVersion = '26.3'
 )
 
 $ErrorActionPreference = 'Stop'
 $workspace = (Resolve-Path -LiteralPath "$PSScriptRoot/../../../..").Path
 $output = (New-Item -ItemType Directory -Path "$PSScriptRoot/../build" -Force).FullName
-if (!$SpigotApi) { $SpigotApi = Join-Path $workspace 'server/survival/bundler/libraries/spigot-api-26.2-R0.1-SNAPSHOT.jar' }
+if (!$SpigotApi) {
+    . "$PSScriptRoot/../SpigotRuntime.ps1"
+    $runtime = Get-SpigotRuntime -Version $SpigotVersion
+    $SpigotApi = $runtime.Api
+    $libraries = $runtime.Libraries | ForEach-Object { Get-Item -LiteralPath $_ }
+} else {
+    $libraries = Get-ChildItem "$workspace/server/survival/bundler/libraries/*.jar"
+}
 if (!$MasterJar) { $MasterJar = Join-Path $workspace '_work/MCQQBridge/crossplay/build/SpigotMaster-0.4.17.jar' }
 if (!$MultiverseJar) { $MultiverseJar = Join-Path $output 'multiverse-core-5.8.2.jar' }
 
-if (!$GsonJar) { $GsonJar = (Get-ChildItem "$workspace/server/survival/bundler/libraries/gson-*.jar" | Sort-Object Name | Select-Object -Last 1).FullName }
-$joml = (Get-ChildItem "$workspace/server/survival/bundler/libraries/joml-*.jar" | Sort-Object Name | Select-Object -Last 1).FullName
-$chat = (Get-ChildItem "$workspace/server/survival/bundler/libraries/bungeecord-chat-*.jar" | Sort-Object Name | Select-Object -Last 1).FullName
+function Resolve-CompileLibrary([string]$Pattern) {
+    ($libraries | Where-Object Name -like $Pattern | Sort-Object Name | Select-Object -Last 1).FullName
+}
+if (!$GsonJar) { $GsonJar = Resolve-CompileLibrary 'gson-*.jar' }
+$joml = Resolve-CompileLibrary 'joml-*.jar'
+$chat = Resolve-CompileLibrary 'bungeecord-chat-*.jar'
 $classpath = @($SpigotApi, $MasterJar, $MultiverseJar, $GsonJar, $joml, $chat) | ForEach-Object { (Resolve-Path -LiteralPath $_).Path }
 foreach ($module in 'transport', 'common') {
-    $classpath += (Get-ChildItem "$workspace/server/survival/bundler/libraries/netty-$module-[0-9]*.jar" | Sort-Object Name | Select-Object -Last 1).FullName
+    $classpath += Resolve-CompileLibrary "netty-$module-[0-9]*.jar"
 }
 $classes = (New-Item -ItemType Directory -Path (Join-Path $output ([Guid]::NewGuid().ToString()))).FullName
 try {

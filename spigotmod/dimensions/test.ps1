@@ -1,11 +1,13 @@
 param(
     [string]$DimensionsJar,
-    [string]$MasterJar
+    [string]$MasterJar,
+    [string]$SpigotVersion = '26.3'
 )
 
 $ErrorActionPreference = 'Stop'
 $workspace = (Resolve-Path "$PSScriptRoot/../../../..").Path
-$libraries = Join-Path $workspace 'server/survival/bundler/libraries'
+. "$PSScriptRoot/../SpigotRuntime.ps1"
+$runtime = Get-SpigotRuntime -Version $SpigotVersion
 if (!$DimensionsJar) {
     $version = [regex]::Match((Get-Content -Raw "$PSScriptRoot/src/main/resources/plugin.yml"),
         "(?m)^version: '([^']+)'").Groups[1].Value
@@ -13,12 +15,11 @@ if (!$DimensionsJar) {
 }
 if (!$MasterJar) { $MasterJar = "$workspace/_work/MCQQBridge/crossplay/build/SpigotMaster-0.4.17.jar" }
 $classpath = @(
-    "$libraries/spigot-api-26.2-R0.1-SNAPSHOT.jar",
     $DimensionsJar,
     $MasterJar,
-    "$workspace/server/survival/bundler/versions/spigot-26.2-R0.1-SNAPSHOT.jar"
+    $runtime.Server
 ) | ForEach-Object { (Resolve-Path -LiteralPath $_).Path }
-$classpath += Get-ChildItem "$libraries/*.jar" | ForEach-Object FullName
+$classpath += $runtime.Libraries
 $output = (New-Item -ItemType Directory -Force "$PSScriptRoot/build/journey-tests").FullName
 $tests = @(Get-ChildItem "$PSScriptRoot/src/test/java/top/luotiany1/dimensions/*Test.java")
 $separator = [IO.Path]::PathSeparator

@@ -77,14 +77,15 @@
 
 ## 构建
 
-使用 Java 25，在本目录运行。变量分别指向 Spigot 26.2 API、SpigotMaster 0.4.9、Multiverse-Core 5.8.2 以及 Gson。
+使用 Java 25，在本目录运行。默认使用 Spigot 26.3、SpigotMaster 0.4.17 和 Multiverse-Core 5.8.2。构建及测试会按核心清单核验本地解包依赖。使用 26.2 时给两个脚本分别传入 `-SpigotVersion 26.2`。也可以通过 `-SpigotApi`、`-MasterJar`、`-MultiverseJar` 和 `-GsonJar` 指定构建依赖。
 
 ~~~powershell
-./build.ps1 -SpigotApi $api -MasterJar $master -MultiverseJar $multiverse -GsonJar $gson
+./build.ps1
+./test.ps1
 python packs/build_packs.py
 ~~~
 
-产物为 ../build/ShengGalaDimensions-0.2.13.jar。资源包见 [packs](packs/README.md)，含本地 Legacy 素材候选包的构建方式。已合并服务器资源包时将 resource-pack.bundled 设为 true，避免重复请求。联调只通过现有开发服的 start.bat 启动。
+产物为 `../build/ShengGalaDimensions-<版本>.jar`，版本取自 plugin.yml。资源包见 [packs](packs/README.md)，含本地 Legacy 素材候选包的构建方式。已合并服务器资源包时将 resource-pack.bundled 设为 true，避免重复请求。联调只通过现有开发服的 start.bat 启动。
 
 ## 首批月面材料
 

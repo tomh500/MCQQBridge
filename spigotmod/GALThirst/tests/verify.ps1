@@ -1,26 +1,25 @@
+param([string]$SpigotVersion = '26.3')
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
-    $runtime = '../../../../../server/survival/bundler'
+    . "$PSScriptRoot/../../SpigotRuntime.ps1"
+    $runtime = Get-SpigotRuntime -Version $SpigotVersion
     $version = ((Select-String '^version: ' ../src/main/resources/plugin.yml).Line -split ' ')[1]
     $plugin = "../build/GALThirst-$version.jar"
     if (!(Test-Path $plugin)) { throw "Build $plugin first" }
-    $core = [IO.Compression.ZipFile]::OpenRead((Resolve-Path '../../../../../core/spigot-26.2.jar').Path)
-    try {
-        $reader = [IO.StreamReader]::new($core.GetEntry('META-INF/libraries.list').Open())
-        $libraries = while ($null -ne ($line = $reader.ReadLine())) {
-            if ($line -notlike '*minecraft-server-*.jar' -and $line -match '\*(.+[.]jar)$') { (Resolve-Path "$runtime/libraries/$($Matches[1])").Path }
-        }
-        $reader.Dispose()
-    } finally { $core.Dispose() }
-    $cp = (@((Resolve-Path $plugin).Path,(Resolve-Path "$runtime/versions/spigot-26.2-R0.1-SNAPSHOT.jar").Path) + $libraries) -join ';'
+    $cp = (@((Resolve-Path $plugin).Path, $runtime.Server) + $runtime.Libraries) -join [IO.Path]::PathSeparator
 
-    $out = New-Item -Type Directory -Force ../build/probes
-    javac -proc:none --release 25 -encoding UTF-8 -cp $cp -d $out HydrationProbe.java WaterProbe.java
+    $brewing = switch ($SpigotVersion) {
+        '26.2' { 'Brewing262' }
+        '26.3' { 'Brewing263' }
+        default { throw "Missing brewing probe for $SpigotVersion" }
+    }
+    $out = New-Item -Type Directory -Force "../build/probes/$SpigotVersion"
+    javac -proc:none --release 25 -encoding UTF-8 -cp $cp -d $out HydrationProbe.java WaterProbe.java "$brewing.java"
     if ($LASTEXITCODE) { throw 'Probe compilation failed' }
     Push-Location $out
     try {
-        foreach ($probe in 'top.luotiany1.galthirst.HydrationProbe','WaterProbe') {
+        foreach ($probe in 'top.luotiany1.galthirst.HydrationProbe',$brewing) {
             java25 -cp ".;$cp" $probe
             if ($LASTEXITCODE) { throw "Failed $probe" }
         }

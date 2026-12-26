@@ -1,6 +1,8 @@
 # GALThirst 0.1.14
 
-面向 Spigot 26.2 和 Java 25 的饮水玩法插件。后端需要 SpigotMaster，兼容正式服旧版 SpigotMasterGAL 0.4.8。Java 资源包声明兼容 Minecraft 26.2 至 26.3（格式 88.0 至 97.1）。
+面向 Spigot 26.2、26.3 和 Java 25 的饮水玩法插件。后端需要 SpigotMaster，兼容旧版 SpigotMasterGAL 0.4.8。Java 资源包声明兼容 Minecraft 26.2 至 26.3（格式 88.0 至 97.1）。
+
+`tests/verify.ps1` 默认使用 26.3 核心自带的地狱疣和火药酿造配方。使用 `-SpigotVersion 26.2` 可验证原有酿造流程。两种测试都核对各自核心的依赖清单。
 
 ## 玩法
 
