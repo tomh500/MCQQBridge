@@ -21,7 +21,7 @@ from . import owner_console
 from .commands import HELP, expand_command_group, normalize_status_shortcut, parse
 from .config import load
 from .countdown_check_in import CountdownCheckIn
-from . import command_quota, launcher
+from . import command_quota, launcher, vpn_grant
 from botpy.message import GroupMessage
 from . import media
 from . import chat_mentions
@@ -1066,6 +1066,8 @@ class QQBot(botpy.Client):
         group_ai = getattr(self, "group_ai", None)
         reports = getattr(self, "daily_reports", None)
         authorized = self.settings.get("allowed_groups", [])
+        if await vpn_grant.handle(self, message, group, member, text):
+            return
         llm_mention = explicit_at and text and not text.startswith("/")
         if not already_seen and member and group in authorized:
             if getattr(self, "chat_alerts", None):
