@@ -1,7 +1,7 @@
 name: GALInput
-version: 0.1.1
+version: 0.1.2
 main: top.luotiany1.galinput.GalInput
-depend: [SpigotMaster]
+softdepend: [SpigotMaster, SpigotMasterGAL]
 commands:
   galtext:
     description: 提交当前表单或取消输入

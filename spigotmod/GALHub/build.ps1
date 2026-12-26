@@ -2,7 +2,9 @@ $ErrorActionPreference='Stop'
 Push-Location $PSScriptRoot
 try {
     $root=(Resolve-Path '../../../..').Path
-    $cp="$root/core/spigot-1.12.2.jar;../../crossplay/build/SpigotMaster-0.4.9.jar;$root/server/lobby/plugins/EssentialsX-2.22.0.jar;$root/server/bw/plugins/bedwars-plugin-21.11.2-spigot112.jar"
+    $essentials=@(Get-ChildItem -LiteralPath "$root/server/lobby/plugins" -File -Filter 'EssentialsX-*.jar')
+    if ($essentials.Count -ne 1) {throw 'Expected one EssentialsX core in the lobby plugins directory'}
+    $cp="$root/core/spigot-1.12.2.jar;../../crossplay/build/SpigotMaster-0.4.9.jar;$($essentials[0].FullName);$root/server/bw/plugins/bedwars-plugin-21.11.2-spigot112.jar"
     $build=New-Item -ItemType Directory -Force -Path "build"
     $classes=New-Item -ItemType Directory -Path (Join-Path $build ([Guid]::NewGuid().ToString('N')))
     $sources=(Get-ChildItem src -Recurse -Filter *.java).FullName

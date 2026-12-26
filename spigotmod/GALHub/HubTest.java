@@ -4,6 +4,12 @@ import java.util.*;
 
 public final class HubTest {
     public static void main(String[] ignored) throws Exception {
+        assert Rules.normalizeMenu("/MeNu").equals("/cd");
+        assert Rules.normalizeMenu("/LOBBYMENU   servers  ").equals("/cd servers");
+        assert Rules.normalizeMenu("/CD    ").equals("/cd");
+        assert Rules.normalizeMenu("/cd bedwars Solo").equals("/cd bedwars Solo");
+        for (String other : Arrays.asList("/menus","/cdrom","/other:menu","/menu-extra","/lobbymenu2"))
+            assert Rules.normalizeMenu(other).equals(other);
         Map<?,?> descriptor;
         try(java.io.InputStream source=new java.io.FileInputStream("plugin.yml")){
             descriptor=(Map<?,?>)new org.yaml.snakeyaml.Yaml().load(source);

@@ -125,14 +125,13 @@ public final class Hub extends JavaPlugin implements Listener {
     public void normalizeMenu(PlayerCommandPreprocessEvent event) {
         String line=Rules.normalizeMenu(event.getMessage());
         String old=event.getMessage().trim();
-        if(old.equalsIgnoreCase("/menu") || old.equalsIgnoreCase("/lobbymenu")) line="/cd";
         if(enabled("BedWars1058")) {
             String route=Rules.bwRoute(old.startsWith("/")?old.substring(1):old);
             if(route!=null) line="/cd "+route;
         }
         if (!line.equals(event.getMessage())) event.setMessage(line);
     }
-    @EventHandler(priority=EventPriority.HIGHEST)
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void legacyNavigation(PlayerCommandPreprocessEvent event) {
         String raw=event.getMessage().trim();
         String route=null;
@@ -177,9 +176,9 @@ public final class Hub extends JavaPlugin implements Listener {
     void navigate(Player p,String route) {
         if(!connected(p)) return;
         p.closeInventory();
-        if(route.equals("settings")) settings(p);
-        else if(route.equals("servers")) servers(p);
-        else if(route.equals("axiom-zero")) axiom(p);
+        if(route.equalsIgnoreCase("settings")) settings(p);
+        else if(route.equalsIgnoreCase("servers")) servers(p);
+        else if(route.equalsIgnoreCase("axiom-zero")) axiom(p);
         else if(enabled("BedWars1058")) {
             if(route.equals("bedwars")) bedwars(p);
             else if(route.startsWith("bedwars ")) new BedWarsNavigation(this).rooms(p,route.substring(8));
@@ -384,6 +383,7 @@ public final class Hub extends JavaPlugin implements Listener {
     }
 
     private void servers(Player p) {
+        if (!p.hasPermission("galhub.switch")) { home(p); return; }
         Page page=new Page("切换服务器","点击目标服务器即可连接");
         page.add("大厅",COMPASS,()->connect(p,"lobby"))
             .add("生存服",IRON_PICKAXE,()->connect(p,"survival"))
@@ -395,6 +395,7 @@ public final class Hub extends JavaPlugin implements Listener {
     }
 
     private void axiom(Player p) {
+        if (!p.hasPermission("galhub.switch")) { home(p); return; }
         show(p,new Page("第零公理",
                 "在星光抵达以前 · 官方多人服\n独立 1.7.10 Forge 体验\n正在筹备，开放时间另行公告。")
                 .add("暂未开放",NETHER_STAR,()->{

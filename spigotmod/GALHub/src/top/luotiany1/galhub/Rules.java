@@ -19,8 +19,13 @@ final class Rules {
         }
     }
     static String normalizeMenu(String line) {
-        if (line.regionMatches(true, 0, "/cd", 0, 3) && (line.length()==3 || line.charAt(3)==' '))
-            return "/cd"+line.substring(3);
+        int space=line.indexOf(' ');
+        String command=space<0 ? line : line.substring(0,space);
+        if (command.equalsIgnoreCase("/cd") || command.equalsIgnoreCase("/menu")
+                || command.equalsIgnoreCase("/lobbymenu")) {
+            String args=space<0 ? "" : line.substring(space+1).trim();
+            return args.isEmpty() ? "/cd" : "/cd "+args;
+        }
         return line;
     }
     static final String[] CHAT_MODES={"全部","游戏内","当前子服","关闭公共聊天"};
