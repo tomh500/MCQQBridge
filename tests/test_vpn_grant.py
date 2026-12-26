@@ -29,7 +29,20 @@ class TestVpnGrant(unittest.TestCase):
         for i, suffix in enumerate(["x", " 123", "\n", "."]):
             self.assertTrue(self.call(member=str(i), cmd=self.cmd + suffix))
         self.assertEqual(self.bot.send_group_text.await_count, 4)
-        self.assertNotIn("G1-", self.bot.send_group_text.call_args.args[1])
+        self.assertNotIn("a" * 32, self.bot.send_group_text.call_args.args[1])
+
+    @patch("mcqq.vpn_grant.KEY")
+    @patch("mcqq.vpn_grant.issue", return_value="signed")
+    def test_panel_help_then_immediate_request(self, issue, key):
+        from mcqq.commands import HELP
+        self.assertIn("/组网授权", HELP)
+        self.call(cmd="/组网授权")
+        self.assertIn("复制指令", self.bot.send_group_text.call_args.args[1])
+        issue.assert_not_called()
+        self.msg.id = "2"
+        self.call()
+        self.assertEqual(self.bot.send_group_text.await_count, 2)
+        self.assertEqual(self.bot.send_group_text.call_args.args[1], "signed")
 
     @patch("mcqq.vpn_grant.KEY")
     @patch("mcqq.vpn_grant.issue", return_value="signed")

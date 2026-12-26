@@ -39,7 +39,9 @@ async def handle(bot, message, group, member, text):
     recent = getattr(bot, "_grant_times", None)
     if recent is None:
         recent = bot._grant_times = OrderedDict()
-    key = (group, member)
+    match = REQUEST.fullmatch(text)
+    # Menu help must not consume the issuance cooldown.
+    key = (group, member, bool(match))
     now = time.monotonic()
     if key in recent and now - recent[key] < 15:
         return True
@@ -47,9 +49,8 @@ async def handle(bot, message, group, member, text):
     recent.move_to_end(key)
     if len(recent) > 4096:
         recent.popitem(last=False)
-    match = REQUEST.fullmatch(text)
     if not match:
-        result = "请在直连应用中复制本机授权指令，在本群发送。请勿发送密码。"
+        result = "在 GalSMP 直连中点「复制指令」，将完整的 /组网授权 G1-… 发到本群。收到回复后 10 分钟内粘回应用。请勿发送组网密码。"
     elif not KEY.is_file():
         result = "组网授权暂不可用，请联系管理员。"
     else:
