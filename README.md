@@ -29,6 +29,20 @@ QQ 官方机器人与 Minecraft 群服互通框架。Java 包与构建 Group ID 
 
 公开模板没有任何服主凭据、固定群号或默认互通子服。机器人需要自行申请官方消息权限和主动推送额度。
 
+## GitHub 群通知
+
+QQBot 可独立订阅一个 GitHub 用户名下所有公开仓库的 Issue、Push、PR，以及评论和评审事件。它轮询每个仓库而非仅查看该用户自己的操作，因此也会通知其他人向这些仓库提交的 Issue 和 PR。消息使用 QQ 官方 Markdown（`msg_type: 2`），展示仓库、事件、作者、状态、摘要和 GitHub 跳转链接，不依赖 Minecraft API 或聊天桥。
+
+复制根目录 `github-notifications.example.yml` 为 **实际 settings.yml 同目录**的 `github-notifications.yml`，设置 `enabled: true`。`owner` 填 GitHub 用户名，`groups` 以数字 QQ 群号区分，每群分别填写 `enabled` 与 `group_openid`；在群中 `@机器人 /本群ID` 获取 OpenID。显式配置的群只获得 GitHub 通知，不会因此开启 MC 聊天桥。该文件会自动加载，也可在 settings.yml 通过 `github_notifications_file` 指定相对路径，修改后重启 QQBot。
+
+`events` 可选 `issues`、`push`、`pull_request`、`comments`、`reviews`，默认全开。`poll_seconds` 最小 60 秒。通过 `token_env` 指定环境变量名称（默认 `GITHUB_TOKEN`），使用有公开仓库读取能力的 GitHub 令牌以提高轮询频率；令牌不要写入公开 YAML。无令牌时随仓库数量自动延长周期，并遵循 API 限流与重试提示。
+
+首次发现一个仓库时仅建立历史基线，不刷屏补发旧事件。数据库目录中的 `github-notifications.db` 独立保存事件去重与每群待发状态，发送失败会保留并重试；成功发送的群不会因为其他群失败而重复接收。QQ 开放平台需要主动消息、原生 Markdown 及相关链接的发送权限；权限不足时记录失败并保留通知，不自动换格式重发。发送成功但回执丢失或进程在确认落盘前崩溃，仍可能重复，不能保证严格一次。
+
+GitHub 事件流存在延迟与历史窗口，每个仓库最多补查 300 条事件；它不提供 webhook 级别的完整事件保证（例如并非所有编辑、标签和 PR 更新都会进入公开事件流）。本功能仅监控公开仓库，Push 在精简事件数据下补取最新提交说明，PR 补取标题和当前详情；补取状态与正文可能比事件发生时更新。尚未进行真实 QQ 群发送验收。
+
+后续机器人框架与 MCQQ 桥的拆分计划见 [TODO](docs/TODO.md)。
+
 ## 运行拓扑
 
 本仓库是源码、构建与发布框架，不绑定任何特定服务器、域名、群或 SSH 身份。生产环境可全部运行在一台 Linux 主机，也可将 Python 服务与 Minecraft 代理分开部署：

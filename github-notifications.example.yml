@@ -1,0 +1,12 @@
+# 复制为 settings.yml 同目录的 github-notifications.yml；含真实群 OpenID 的文件不要提交。
+enabled: false
+owner: tomh500
+poll_seconds: 60
+# 可选：令牌只从环境变量读取，不写进公开配置。无令牌时自动放慢轮询。
+token_env: GITHUB_TOKEN
+events: [issues, push, pull_request, comments, reviews]
+groups:
+  '585458270':
+    enabled: true
+    # 群中 @机器人 /本群ID；不需要加入 MC 聊天桥白名单。
+    group_openid: ''
