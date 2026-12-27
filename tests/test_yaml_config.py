@@ -35,6 +35,21 @@ class YamlConfigTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read_mapping(path)
 
+    def test_independent_github_yaml_is_relative_to_settings(self):
+        cfg = {'database': 'data/db', 'afterglow_connection': 'bridge.yml',
+               'bot_token': 'b' * 32, 'proxy_token': 'p' * 32}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            path = root / 'settings.yml'
+            path.write_text(yaml.safe_dump(cfg), encoding='utf-8')
+            (root / 'github-notifications.yml').write_text('enabled: true\nowner: tomh500\n', encoding='utf-8')
+            with patch.dict(os.environ, {'MCQQ_SETTINGS': str(path)}):
+                self.assertEqual(load()['github_notifications']['owner'], 'tomh500')
+            cfg['github_notifications_file'] = 'missing.yml'
+            path.write_text(yaml.safe_dump(cfg), encoding='utf-8')
+            with patch.dict(os.environ, {'MCQQ_SETTINGS': str(path)}), self.assertRaises(FileNotFoundError):
+                load()
+
 
 if __name__ == '__main__':
     unittest.main()

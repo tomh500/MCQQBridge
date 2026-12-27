@@ -4,6 +4,7 @@ __pycache__/
 settings.json
 settings.yml
 settings.yaml
+github-notifications.yml
 settings.yml.bak-*
 settings.yaml.bak-*
 settings.json.bak-*

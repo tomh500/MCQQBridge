@@ -1,0 +1,302 @@
+"""Independent GitHub repository event polling and durable QQ Markdown delivery."""
+
+import asyncio
+import logging
+import os
+import re
+import sqlite3
+import time
+from contextlib import closing, contextmanager
+from pathlib import Path
+
+import aiohttp
+
+from .chat_mentions import markdown_text
+
+
+log = logging.getLogger(__name__)
+EVENTS = {
+    "IssuesEvent": "issues", "IssueCommentEvent": "comments",
+    "PushEvent": "push", "PullRequestEvent": "pull_request",
+    "PullRequestReviewEvent": "reviews", "PullRequestReviewCommentEvent": "reviews",
+}
+DEFAULT_EVENTS = ["issues", "push", "pull_request", "comments", "reviews"]
+
+
+def configured(settings):
+    cfg = settings.get("github_notifications") or {}
+    if not cfg.get("enabled", False):
+        return None
+    owner = cfg.get("owner", "")
+    if not isinstance(owner, str) or not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?", owner):
+        raise ValueError("github_notifications.owner must be a GitHub account name")
+    selected = cfg.get("events", DEFAULT_EVENTS)
+    if not isinstance(selected, list) or not selected or set(selected) - set(DEFAULT_EVENTS):
+        raise ValueError("Invalid github_notifications.events")
+    interval = cfg.get("poll_seconds", 60)
+    if type(interval) is not int or interval < 60:
+        raise ValueError("github_notifications.poll_seconds must be at least 60")
+    groups = cfg.get("groups", {})
+    if not isinstance(groups, dict):
+        raise ValueError("github_notifications.groups must map QQ numbers to group settings")
+    allowed = settings.get("allowed_groups", [])
+    targets = []
+    for number, item in groups.items():
+        if not isinstance(item, dict) or type(item.get("enabled", False)) is not bool:
+            raise ValueError("Each GitHub notification group requires a boolean enabled setting")
+        if not item.get("enabled", False):
+            continue
+        group = item.get("group_openid", "")
+        if not group and str(number) == str(settings.get("group_number", "")) and len(allowed) == 1:
+            group = allowed[0]
+        if not isinstance(group, str) or not re.fullmatch(r"[A-Fa-f0-9]{32}", group):
+            raise ValueError(f"GitHub notification group {number} requires its /本群ID group_openid")
+        # The explicit per-feature mapping authorizes this notification only, not MC bridging.
+        targets.append(group.upper())
+    return {**cfg, "groups": list(dict.fromkeys(targets)), "events": selected, "poll_seconds": interval}
+
+
+def text(value, limit=300):
+    value = " ".join(str(value or "").split())
+    return markdown_text(value[:limit] + ("…" if len(value) > limit else ""))
+
+
+def render(event, repo):
+    """Never interpret repository-controlled Markdown, links, or QQ mention tags."""
+    kind = EVENTS.get(event.get("type"))
+    if not kind:
+        return None
+    payload = event.get("payload") or {}
+    actor = (event.get("actor") or {}).get("login", "未知")
+    base = f"https://github.com/{repo}"
+    action = payload.get("action", "updated")
+    labels = {"opened": "新增", "closed": "关闭", "reopened": "重新打开", "edited": "编辑",
+              "created": "新增", "deleted": "删除", "synchronize": "更新提交", "submitted": "提交评审"}
+    verb = labels.get(action, str(action))
+    lines = [f"# GitHub · {text(repo, 140)}"]
+    if kind == "push":
+        ref = str(payload.get("ref", "")).removeprefix("refs/heads/").removeprefix("refs/tags/")
+        head = payload.get("head") or payload.get("after") or ""
+        before = payload.get("before") or ""
+        commits = payload.get("commits") or []
+        size = payload.get("size", len(commits))
+        lines += ["## 📦 Push", f"**作者**：{text(actor, 60)}", f"**分支 / 标签**：{text(ref, 80)}"]
+        if size:
+            lines.append(f"**提交数**：{text(size, 20)}")
+        if re.fullmatch(r"[0-9a-fA-F]{40,64}", str(head)) and set(head) != {"0"}:
+            lines.append(f"**最新提交**：{head[:7]}")
+            base += (f"/compare/{before}...{head}" if re.fullmatch(r"[0-9a-fA-F]{40,64}", str(before))
+                     and set(before) != {"0"} else f"/commit/{head}")
+        for commit in commits[:3]:
+            lines.append(f"> {text(commit.get('message'), 100)}")
+    else:
+        item = payload.get("pull_request") or payload.get("issue") or {}
+        number = item.get("number") or payload.get("number")
+        is_pr = kind in ("pull_request", "reviews") or bool(item.get("pull_request"))
+        label = "PR" if is_pr else "Issue"
+        number = str(number) if str(number).isdigit() else ""
+        if number:
+            base += f"/{'pull' if is_pr else 'issues'}/{number}"
+        if action == "closed" and item.get("merged"):
+            verb, state = "合并", "已合并"
+        else:
+            state = {"opened": "打开", "reopened": "打开", "closed": "关闭"}.get(
+                action, {"open": "打开", "closed": "关闭"}.get(item.get("state"), "更新"))
+        detail = payload.get("comment") or payload.get("review") or item
+        if kind == "comments":
+            verb += "评论"
+        elif kind == "reviews":
+            verb += "评审"
+        lines += [f"## {text(verb, 30)} {label} #{number}", f"**{text(item.get('title'), 160)}**",
+                  f"**作者**：{text(actor, 60)}", f"**状态**：{state}"]
+        if body := detail.get("body"):
+            lines += ["**摘要**", f"> {text(body, 280)}"]
+    lines += [f"[在 GitHub 查看 →]({base})"]
+    return "\n\n".join(lines)
+
+
+class RateLimited(Exception):
+    def __init__(self, delay):
+        self.delay = delay
+
+
+class GitHubAPIError(ValueError):
+    def __init__(self, status):
+        super().__init__(f"GitHub API returned HTTP {status}")
+        self.status = status
+
+
+class GitHubNotifications:
+    def __init__(self, config, state_path, send):
+        self.config, self.path, self.send = config, Path(state_path), send
+        self.token = os.environ.get(config.get("token_env", "GITHUB_TOKEN"), "")
+        self.poll_interval = config["poll_seconds"]
+        self.etags = {}
+        self.repos = []
+        self.refresh_at = 0
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.database() as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS repositories (name TEXT PRIMARY KEY);
+                CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, seen REAL NOT NULL);
+                CREATE TABLE IF NOT EXISTS deliveries (
+                    event TEXT NOT NULL, recipient TEXT NOT NULL, markdown TEXT NOT NULL,
+                    PRIMARY KEY (event, recipient));
+            """)
+
+    @contextmanager
+    def database(self):
+        # Context-manager commits alone do not close sqlite connections.
+        with closing(sqlite3.connect(self.path)) as db, db:
+            yield db
+
+    async def request(self, session, path, *, etag=None, expected=list):
+        headers = {"Accept": "application/vnd.github+json", "User-Agent": "MCQQBridge-GitHub-Notifications"}
+        if self.token:
+            headers["Authorization"] = "Bearer " + self.token
+        if etag:
+            headers["If-None-Match"] = etag
+        async with session.get("https://api.github.com" + path, headers=headers, allow_redirects=False) as response:
+            self.poll_interval = max(self.poll_interval, int(response.headers.get("X-Poll-Interval", "60")))
+            if response.status in (403, 429):
+                reset = float(response.headers.get("X-RateLimit-Reset", time.time() + 300)) - time.time()
+                raise RateLimited(max(60, reset, float(response.headers.get("Retry-After", "60"))))
+            if response.status == 304:
+                return None, etag
+            if response.status != 200:
+                raise GitHubAPIError(response.status)
+            value = await response.json()
+            if not isinstance(value, expected):
+                raise ValueError("GitHub API returned an unexpected JSON type")
+            return value, response.headers.get("ETag")
+
+    async def repositories(self, session):
+        owner = self.config["owner"]
+        result = []
+        page = 1
+        while True:
+            rows, _ = await self.request(session, f"/users/{owner}/repos?type=owner&per_page=100&page={page}")
+            for row in rows:
+                name = row.get("full_name", "")
+                if (not row.get("private") and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", name)
+                        and name.split("/")[0].casefold() == owner.casefold()):
+                    result.append(name)
+            if len(rows) < 100:
+                break
+            page += 1
+        self.repos = result
+        # Public unauthenticated requests share 60/hour; leave headroom for discovery/pagination.
+        self.poll_interval = max(self.poll_interval, (len(result) + 1) * 90 if not self.token else 60)
+        self.refresh_at = time.time() + 1800
+
+    async def enrich(self, session, event, repo):
+        payload = event.get("payload") or {}
+        if event.get("type") == "PushEvent" and not payload.get("commits"):
+            head = payload.get("head") or payload.get("after") or ""
+            if re.fullmatch(r"[0-9a-fA-F]{40,64}", head) and set(head) != {"0"}:
+                commit, _ = await self.request(session, f"/repos/{repo}/commits/{head}", expected=dict)
+                payload = {**payload, "commits": [{"message": commit.get("commit", {}).get("message", "")}],
+                           "size": payload.get("size", "")}
+        elif event.get("type") in ("PullRequestEvent", "PullRequestReviewEvent", "PullRequestReviewCommentEvent"):
+            item = payload.get("pull_request") or {}
+            number = str(item.get("number") or payload.get("number") or "")
+            if number.isdigit() and "title" not in item:
+                item, _ = await self.request(session, f"/repos/{repo}/pulls/{number}", expected=dict)
+                payload = {**payload, "pull_request": item}
+        return {**event, "payload": payload}
+
+    async def collect(self, session, repo):
+        with self.database() as db:
+            initialized = db.execute("SELECT 1 FROM repositories WHERE name=?", (repo,)).fetchone()
+        observed = []
+        new_etag = None
+        for page in range(1, 4):
+            rows, etag = await self.request(session, f"/repos/{repo}/events?per_page=100&page={page}",
+                                            etag=self.etags.get(repo) if page == 1 else None)
+            if rows is None:
+                return
+            if page == 1:
+                new_etag = etag
+            observed.extend(rows)
+            with self.database() as db:
+                known = any(db.execute("SELECT 1 FROM events WHERE id=?", (str(row["id"]),)).fetchone()
+                            for row in rows)
+            if known or len(rows) < 100:
+                break
+        else:
+            if initialized:
+                log.warning("GitHub repository %s reached the 300-event recovery limit; older events may be missing", repo)
+        prepared = []
+        for event in reversed(observed):
+            with self.database() as db:
+                known = db.execute("SELECT 1 FROM events WHERE id=?", (str(event["id"]),)).fetchone()
+            content = None
+            if not known and initialized and EVENTS.get(event.get("type")) in self.config["events"]:
+                try:
+                    event = await self.enrich(session, event, repo)
+                except GitHubAPIError as error:
+                    if error.status not in (404, 410):
+                        raise
+                    # Deleted/force-pushed objects must not block later events in the repository.
+                    log.warning("GitHub event detail no longer available in %s; sending the event fields", repo)
+                content = render(event, repo)
+            prepared.append((event, content))
+        with self.database() as db:
+            for event, content in prepared:
+                event_id = str(event["id"])
+                fresh = db.execute("INSERT OR IGNORE INTO events VALUES (?, ?)", (event_id, time.time())).rowcount
+                if fresh and initialized and EVENTS.get(event.get("type")) in self.config["events"]:
+                    if content:
+                        db.executemany("INSERT OR IGNORE INTO deliveries VALUES (?, ?, ?)",
+                                       [(event_id, group, content) for group in self.config["groups"]])
+            db.execute("INSERT OR IGNORE INTO repositories VALUES (?)", (repo,))
+        # Only cache a response after the event/outbox transaction has committed.
+        self.etags[repo] = new_etag
+
+    async def deliver(self):
+        with self.database() as db:
+            pending = db.execute("SELECT event, recipient, markdown FROM deliveries ORDER BY rowid LIMIT 100").fetchall()
+        blocked = set()
+        for event, group, content in pending:
+            if group not in self.config["groups"]:
+                with self.database() as db:
+                    db.execute("DELETE FROM deliveries WHERE event=? AND recipient=?", (event, group))
+                continue
+            if group in blocked:
+                continue
+            try:
+                result = await self.send(group_openid=group, msg_type=2, markdown={"content": content})
+                if not isinstance(result, dict) or not result.get("id"):
+                    raise ValueError("QQ did not return a message ID")
+            except Exception:
+                log.exception("GitHub Markdown delivery failed; keeping the notification for retry")
+                blocked.add(group)
+                continue
+            with self.database() as db:
+                db.execute("DELETE FROM deliveries WHERE event=? AND recipient=?", (event, group))
+
+    async def run(self):
+        log.info("GitHub notifications enabled for %s (%d QQ groups)", self.config["owner"], len(self.config["groups"]))
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as session:
+            next_poll = 0
+            while True:
+                try:
+                    await self.deliver()
+                    if time.time() >= next_poll:
+                        if time.time() >= self.refresh_at:
+                            await self.repositories(session)
+                        next_poll = time.time() + self.poll_interval
+                        for repo in self.repos:
+                            try:
+                                await self.collect(session, repo)
+                            except RateLimited:
+                                raise
+                            except Exception:
+                                log.exception("GitHub event polling failed for %s", repo)
+                        await self.deliver()
+                except RateLimited as error:
+                    next_poll = max(next_poll, time.time() + error.delay)
+                    log.warning("GitHub API rate limited; delaying polling for %.0f seconds", next_poll - time.time())
+                except Exception:
+                    log.exception("GitHub notification poll failed")
+                await asyncio.sleep(60)

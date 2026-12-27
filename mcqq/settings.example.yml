@@ -4,6 +4,8 @@ app_id: ''
 app_secret: ''
 allowed_groups: []
 group_number: ''
+# 可选，路径相对本文件；省略时自动读取同目录存在的 github-notifications.yml。
+# github_notifications_file: github-notifications.yml
 database: data/bindings.db
 listen_host: 127.0.0.1
 listen_port: 18765

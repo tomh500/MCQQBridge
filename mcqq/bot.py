@@ -21,6 +21,7 @@ from . import owner_console
 from .commands import HELP, expand_command_group, normalize_status_shortcut, parse
 from .config import load
 from .countdown_check_in import CountdownCheckIn
+from .github_notifications import GitHubNotifications, configured as github_configured
 from . import command_quota, launcher
 from botpy.message import GroupMessage
 from . import media
@@ -125,6 +126,8 @@ class QQBot(botpy.Client):
             raise ValueError("countdown_check_in_groups must be a subset of allowed_groups")
         self.countdown_check_in_groups = check_in_groups
         self.countdown_task = None
+        self.github_config = github_configured(settings)
+        self.github_task = None
 
     async def bot_connect(self, session):
         # botpy 1.2.1 predates GROUP_MESSAGE_CREATE and drops author nickname/bot fields.
@@ -170,9 +173,14 @@ class QQBot(botpy.Client):
                 self.countdown_check_in_groups, status.with_name("countdown-check-in.json"), self.api.post_group_message,
             )
             self.countdown_task = asyncio.create_task(monitor.run())
+        if self.github_config and self.github_config["groups"] and (self.github_task is None or self.github_task.done()):
+            monitor = GitHubNotifications(
+                self.github_config, status.with_name("github-notifications.db"), self.api.post_group_message,
+            )
+            self.github_task = asyncio.create_task(monitor.run())
 
     async def close(self):
-        tasks = [task for task in (self.chat_task, self.report_task, self.countdown_task) if task]
+        tasks = [task for task in (self.chat_task, self.report_task, self.countdown_task, self.github_task) if task]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)

@@ -19,6 +19,9 @@ def load():
     default = next((root / name for name in ('settings.yml', 'settings.yaml', 'settings.json') if (root / name).is_file()), root / 'settings.yml')
     path = Path(os.environ.get("MCQQ_SETTINGS", str(default))).resolve()
     cfg = read_mapping(path)
+    github_file = path.parent / cfg.get("github_notifications_file", "github-notifications.yml")
+    if cfg.get("github_notifications_file") or github_file.is_file():
+        cfg["github_notifications"] = read_mapping(github_file)
     if cfg.get("chat_alerts_file"):
         cfg["chat_alerts_file"] = str((path.parent / cfg["chat_alerts_file"]).resolve())
     daily = cfg.get("daily_waifu", {})
