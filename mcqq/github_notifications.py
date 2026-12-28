@@ -7,6 +7,7 @@ import re
 import sqlite3
 import time
 from contextlib import closing, contextmanager
+from datetime import datetime
 from pathlib import Path
 
 import aiohttp
@@ -143,6 +144,11 @@ class GitHubNotifications:
                     event TEXT NOT NULL, recipient TEXT NOT NULL, markdown TEXT NOT NULL,
                     PRIMARY KEY (event, recipient));
             """)
+            if "initialized_at" not in {row[1] for row in db.execute("PRAGMA table_info(repositories)")}:
+                db.execute("ALTER TABLE repositories ADD COLUMN initialized_at REAL")
+                # Older databases kept receipt times only; retain the original observation baseline.
+                baseline = db.execute("SELECT min(seen) FROM events").fetchone()[0]
+                db.execute("UPDATE repositories SET initialized_at=?", (baseline if baseline is not None else time.time(),))
 
     @contextmanager
     def database(self):
@@ -207,7 +213,8 @@ class GitHubNotifications:
 
     async def collect(self, session, repo):
         with self.database() as db:
-            initialized = db.execute("SELECT 1 FROM repositories WHERE name=?", (repo,)).fetchone()
+            initialized = db.execute("SELECT initialized_at FROM repositories WHERE name=?", (repo,)).fetchone()
+        baseline = initialized[0] if initialized else time.time()
         observed = []
         new_etag = None
         for page in range(1, 4):
@@ -231,7 +238,13 @@ class GitHubNotifications:
             with self.database() as db:
                 known = db.execute("SELECT 1 FROM events WHERE id=?", (str(event["id"]),)).fetchone()
             content = None
-            if not known and initialized and EVENTS.get(event.get("type")) in self.config["events"]:
+            # GitHub can expose previously unseen old events days later. Receipt order is not event time.
+            try:
+                created = datetime.fromisoformat(event.get("created_at", "").replace("Z", "+00:00"))
+                current = created.tzinfo is not None and created.timestamp() >= baseline
+            except (TypeError, ValueError, AttributeError):
+                current = False
+            if not known and initialized and current and EVENTS.get(event.get("type")) in self.config["events"]:
                 try:
                     event = await self.enrich(session, event, repo)
                 except GitHubAPIError as error:
@@ -249,7 +262,7 @@ class GitHubNotifications:
                     if content:
                         db.executemany("INSERT OR IGNORE INTO deliveries VALUES (?, ?, ?)",
                                        [(event_id, group, content) for group in self.config["groups"]])
-            db.execute("INSERT OR IGNORE INTO repositories VALUES (?)", (repo,))
+            db.execute("INSERT OR IGNORE INTO repositories (name, initialized_at) VALUES (?, ?)", (repo, baseline))
         # Only cache a response after the event/outbox transaction has committed.
         self.etags[repo] = new_etag
 

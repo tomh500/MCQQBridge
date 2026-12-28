@@ -1,5 +1,8 @@
 import tempfile
+import sqlite3
 import unittest
+from datetime import datetime, timezone
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -18,7 +21,8 @@ def settings():
 
 
 def issue(identity, kind="IssuesEvent"):
-    return {"id": str(identity), "type": kind, "actor": {"login": "contributor"}, "payload": {
+    return {"id": str(identity), "type": kind, "created_at": datetime.now(timezone.utc).isoformat(),
+            "actor": {"login": "contributor"}, "payload": {
         "action": "opened", "issue": {"number": 18, "title": "支持 Windows Arm64", "state": "open",
                                        "body": "使用场景与问题说明"},
     }}
@@ -134,6 +138,45 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.send.assert_awaited_once()
         self.assertEqual(self.send.await_args.kwargs["msg_type"], 2)
 
+    async def test_delayed_old_push_is_recorded_without_sending_after_restart(self):
+        await self.collect([issue(1)])
+        delayed = {**issue(31524715310, "PushEvent"), "created_at": "2026-12-26T14:35:41Z",
+                   "payload": {"ref": "refs/heads/sq/flux0210", "head": "cbbafb7195351bb6192d7e7d0ed6525f8d005709"}}
+        self.monitor = self.make_monitor()
+        self.monitor.request = AsyncMock(return_value=([issue(3), delayed, issue(1)], "new"))
+        await self.monitor.collect(None, "tomh500/project")
+        await self.monitor.deliver()
+        self.send.assert_awaited_once()
+        self.assertNotIn("Push", self.send.await_args.kwargs["markdown"]["content"])
+        self.monitor.request.assert_awaited_once()
+        with self.monitor.database() as db:
+            self.assertIsNotNone(db.execute("SELECT 1 FROM events WHERE id='31524715310'").fetchone())
+
+    async def test_missing_invalid_or_naive_event_times_do_not_send(self):
+        await self.collect([issue(1)])
+        rows = [{**issue(n), "created_at": value} for n, value in enumerate(
+            (None, "invalid", "2026-12-28T08:53:00", ""), start=2)]
+        await self.collect(rows + [issue(1)])
+        await self.monitor.deliver()
+        self.send.assert_not_awaited()
+
+    async def test_legacy_database_migration_preserves_first_observation_and_deduplication(self):
+        legacy = self.path.with_name("legacy.db")
+        with closing(sqlite3.connect(legacy)) as db, db:
+            db.executescript("CREATE TABLE repositories (name TEXT PRIMARY KEY);"
+                             "CREATE TABLE events (id TEXT PRIMARY KEY, seen REAL NOT NULL);")
+            db.execute("INSERT INTO repositories VALUES ('tomh500/project')")
+            db.execute("INSERT INTO events VALUES ('1', 1798382045)")
+        migrated = GitHubNotifications(self.cfg, legacy, self.send)
+        delayed = {**issue(2, "PushEvent"), "created_at": "2026-12-26T14:35:41Z"}
+        recent = {**issue(3), "created_at": "2026-12-27T15:00:00Z"}
+        migrated.request = AsyncMock(return_value=([recent, delayed, issue(1)], "new"))
+        await migrated.collect(None, "tomh500/project")
+        await migrated.deliver()
+        self.send.assert_awaited_once()
+        with migrated.database() as db:
+            self.assertEqual(db.execute("SELECT initialized_at FROM repositories").fetchone()[0], 1798382045)
+
     async def test_restart_deduplicates_and_preserves_failed_recipient_only(self):
         self.cfg["groups"].append(OTHER)
         await self.collect([issue(1)])
@@ -159,7 +202,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
     async def test_event_filter_ignores_issues_but_captures_push(self):
         await self.collect([issue(1)])
         self.cfg["events"] = ["push"]
-        push = {"id": "3", "type": "PushEvent", "payload": {"ref": "refs/heads/main"}}
+        push = {**issue(3, "PushEvent"), "payload": {"ref": "refs/heads/main"}}
         await self.collect([push, issue(2), issue(1)])
         await self.monitor.deliver()
         self.send.assert_awaited_once()
@@ -206,7 +249,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_missing_commit_detail_does_not_block_later_events(self):
         await self.collect([issue(1)])
-        push = {"id": "2", "type": "PushEvent", "payload": {"head": "a" * 40}}
+        push = {**issue(2, "PushEvent"), "payload": {"head": "a" * 40}}
         self.monitor.request.side_effect = [([issue(3), push, issue(1)], "new"), GitHubAPIError(404)]
         with self.assertLogs("mcqq.github_notifications", level="WARNING"):
             await self.monitor.collect(None, "tomh500/project")
