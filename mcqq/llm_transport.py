@@ -13,6 +13,24 @@ def request(cfg, messages, limit):
     paths = {"chat": "chat/completions", "openai": "responses", "anthropic": "messages"}
     if protocol not in paths:
         raise ValueError("Unknown LLM protocol")
+    if protocol in ("chat", "anthropic"):
+        converted = []
+        for message in messages:
+            content = message.get("content")
+            if isinstance(content, list):
+                parts = []
+                for part in content:
+                    if part["type"] == "input_text":
+                        parts.append({"type": "text", "text": part["text"]})
+                    elif protocol == "chat":
+                        parts.append({"type": "image_url", "image_url": {"url": part["image_url"], "detail": "low"}})
+                    else:
+                        prefix, data = part["image_url"].split(",", 1)
+                        parts.append({"type": "image", "source": {"type": "base64",
+                                      "media_type": prefix[5:].split(";")[0], "data": data}})
+                message = {**message, "content": parts}
+            converted.append(message)
+        messages = converted
     root = cfg["base_url"].rstrip("/")
     if not root.endswith("/v1"):
         root += "/v1"
@@ -79,7 +97,9 @@ def parse(protocol, data):
     total, read, write = usage_counts(protocol, data)
     log.info("LLM usage protocol=%s input=%s cached=%s write=%s output=%s",
              protocol, total, read, write, usage.get("completion_tokens", usage.get("output_tokens")))
-    if protocol == "chat":
+    if protocol == "chatgpt":
+        text = data["text"]
+    elif protocol == "chat":
         text = data["choices"][0]["message"]["content"]
     elif protocol == "openai":
         text = "".join(part["text"] for item in data["output"] if item.get("type") == "message"

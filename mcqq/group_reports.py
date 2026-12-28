@@ -172,6 +172,11 @@ class DailyReports:
             yield "[" + ",".join(line for line, _ in batch) + "]", {user for _, user in batch}
 
     async def report(self, group, start, end, *, manual=False, warm=False):
+        from .llm_context import request_scope
+        with request_scope(group=group, category="batch", task="manual_starmap" if manual else "automatic_starmap"):
+            return await self._report(group, start, end, manual=manual, warm=warm)
+
+    async def _report(self, group, start, end, *, manual=False, warm=False):
         rows = await asyncio.to_thread(self.history.day, group, start.timestamp(), end.timestamp())
         counts = Counter(member for _, member, _, _, _ in rows)
         labels = {member: f"u{i}" for i, member in enumerate(counts, 1)}

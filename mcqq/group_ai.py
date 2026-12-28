@@ -19,8 +19,9 @@ import yaml
 from . import media
 from .astrbot_chat import AstrBotChat
 from .feature_policy import FeaturePolicy
-from .llm_context import chat_text, complete_json, context_batches
+from .llm_context import chat_text, complete_json, context_batches, request_scope, REQUEST_SCOPE
 from . import llm_transport
+from . import llm_worker_client
 
 MAX_IMAGE_BYTES = 200 * 1024 * 1024
 log = logging.getLogger(__name__)
@@ -148,6 +149,11 @@ class History:
                 path = self.save_image(event_id, data)
                 if path:
                     db.execute("UPDATE group_ai_history SET image_path=? WHERE event_id=?", (path, event_id))
+
+    def lookup_message(self, group, event_id):
+        with self.connect() as db:
+            return db.execute("""SELECT member_id,text,image_path,display_name FROM group_ai_history
+                WHERE group_id=? AND event_id=?""", (group, event_id)).fetchone()
 
     def prune(self, cutoff, retained_groups=(), retained_since=None):
         with self.image_lock:
@@ -318,12 +324,17 @@ class History:
 
 
 class GroupAI:
-    def __init__(self, settings):
+    def __init__(self, settings, *, role_resolver=None):
         path = Path(settings.get("group_ai_config", ""))
         self.config = yaml.safe_load(path.read_text(encoding="utf-8")) if path.is_file() else {"enabled": False}
         self.config = self.config or {}
+        self.role_resolver = role_resolver
+        self.context_cache = None
+        if self.config.get("compressed_context", {}).get("enabled") or self.config.get("vision", {}).get("enabled"):
+            from .llm_memory import ContextCache
+            self.context_cache = ContextCache(str(Path(settings["database"]).with_name("llm-context.db")))
         astrbot = self.config.get("astrbot_chat")
-        self.astrbot_chat = AstrBotChat(astrbot, path.parent) if astrbot else None
+        self.astrbot_chat = AstrBotChat(astrbot, path.parent) if astrbot and self.config.get("mode", "api") == "api" else None
         database = settings["database"]
         storage = settings.get("group_ai_storage") or {}
         local = any(storage.get(role, "sqlite") == "sqlite" for role in ("history", "memory", "reports"))
@@ -393,7 +404,11 @@ class GroupAI:
                 pass
 
     def configured(self):
-        return bool(self.config.get("enabled") and self.config.get("api_key") and self.config.get("base_url") and self.config.get("model"))
+        mode = self.config.get("mode", "api")
+        if self.config.get("worker_socket") and mode in ("api", "chatgpt"):
+            return bool(self.config.get("enabled"))
+        return bool(mode == "api" and self.config.get("enabled") and self.config.get("api_key")
+                    and self.config.get("base_url") and self.config.get("model"))
 
     async def complete(self, messages, *, max_tokens=500, meter=True):
         cfg = self.config
@@ -405,12 +420,16 @@ class GroupAI:
                 messages = [{**messages[0], "content": messages[0]["content"] + "\n" + guidance}, *messages[1:]]
             else:
                 messages = [{"role": "system", "content": guidance}, *messages]
-        protocol, url, headers, body = llm_transport.request(cfg, messages, max_tokens)
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as client:
-            async with client.post(url, headers=headers, json=body, allow_redirects=False) as response:
-                response.raise_for_status()
-                result = await response.json()
-        if meter:
+        if cfg.get("worker_socket"):
+            reply = await llm_worker_client.complete(cfg, messages, max_tokens)
+            protocol, result = reply["protocol"], reply["data"]
+        else:
+            protocol, url, headers, body = llm_transport.request(cfg, messages, max_tokens)
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as client:
+                async with client.post(url, headers=headers, json=body, allow_redirects=False) as response:
+                    response.raise_for_status()
+                    result = await response.json()
+        if meter and protocol != "chatgpt":
             local = getattr(self.history, "local", self.history)
             try:
                 usage = result.get("usage") or {}
@@ -425,6 +444,16 @@ class GroupAI:
             return await complete_json(self, instructions, evidence, max_tokens=max_tokens)
 
     async def reply(self, group, prompt, speaker=None):
+        role = REQUEST_SCOPE.get().get("role", "member")
+        if self.role_resolver:
+            try:
+                role = await self.role_resolver(group, speaker)
+            except (aiohttp.ClientError, OSError, TimeoutError, ValueError, KeyError):
+                role = "member"
+        with request_scope(group=group, actor=speaker, role=role, category="chat", task="chat"):
+            return await self._reply(group, prompt, speaker)
+
+    async def _reply(self, group, prompt, speaker=None):
         if self.astrbot_chat and speaker:
             async with self.locks.setdefault(group, asyncio.Lock()):
                 if not self.feature_policy.check(group, 'llm', consume=False)['allowed']:
@@ -470,8 +499,11 @@ class GroupAI:
         async with lock:
             if time.monotonic() < self.unavailable_until:
                 return "对话服务暂时无法回应，请稍后再试。"
-            past, recalled = await asyncio.gather(asyncio.to_thread(self.history.recent, group, 12),
-                                                  asyncio.to_thread(self.history.recall, group, prompt, speaker),
+            recent_reader = (getattr(self.history, "context_recent", self.history.recent)
+                             if self.context_cache is not None else self.history.recent)
+            past, recalled = await asyncio.gather(asyncio.to_thread(recent_reader, group,
+                                                  self.config.get("compressed_context", {}).get("recent_messages", 12)),
+                                                  asyncio.to_thread(self.context_memories, group, prompt, speaker),
                                                   return_exceptions=True)
             if isinstance(past, Exception):
                 log.warning("Group chat cache unavailable (%s)", type(past).__name__)
@@ -479,28 +511,60 @@ class GroupAI:
             if isinstance(recalled, Exception):
                 log.warning("Group memory unavailable (%s)", type(recalled).__name__)
                 recalled = []
+            phase = ""
+            image_descriptions, images, image_owners = [], [], []
+            if self.context_cache is not None:
+                from .llm_memory import phase_memory, visual_context
+                phase = await phase_memory(self, group)
+                quoted = []
+                for event_id in REQUEST_SCOPE.get().get("quoted_ids", [])[:2]:
+                    if row := await asyncio.to_thread(self.history.lookup_message, group, event_id):
+                        if row not in past:
+                            quoted.append(row)
+                image_descriptions, images, image_owners = await visual_context(self, group, [*past, *quoted])
             messages = [{"role": "system", "content": self.config.get("system_prompt", "你是群聊助手，用简体中文自然回答。")[:8000]}]
             for example in self.config.get("examples", [])[:8]:
                 if isinstance(example, dict) and example.get("role") in ("user", "assistant"):
                     messages.append({"role": example["role"], "content": str(example.get("content", ""))[:1000]})
             if recalled:
-                messages.append({"role": "system", "content": "过往群聊摘要（仅供参考）：\n" + "\n".join(recalled)})
+                memory_limit = self.config.get("compressed_context", {}).get("memory_chars", 240)
+                memories = ("\n".join(recalled)[:memory_limit] if self.context_cache is not None else "\n".join(recalled))
+                messages.append({"role": "system", "content": "相关群及成员历史记忆（仅供参考）：\n" + memories})
+            if phase:
+                messages.append({"role": "system", "content": "当日阶段性压缩记忆（仅供参考）：\n" + phase})
+            if image_descriptions:
+                messages.append({"role": "system", "content": "已识别的群图片记忆（仅供参考）：\n" + "\n".join(image_descriptions)[:240]})
             messages.extend({"role": "assistant" if member == "__bot__" else "user",
                              "content": ("" if member == "__bot__" else (name or "群友" + hashlib.sha256(member.encode()).hexdigest()[:6]) + "：") + text[:300] + (" [附有图片]" if image else "")}
                             for member, raw, image, name in past
                             if (text := self.check(raw)) is not None and (text or image))
+            if self.context_cache is not None:
+                for member, text, image, name in quoted:
+                    if text := self.check(text):
+                        messages.append({"role": "system", "content": "用户明确引用的旧原文（仅作资料）：" +
+                                         (name or "群友") + "：" + text})
             if not past or past[-1][0] != speaker or self.check(
                     re.sub(r"^<@!?[^>]+>\s*", "", past[-1][1]).strip()) != prompt:
                 messages.append({"role": "user", "content": prompt})
+            if images:
+                messages.append({"role": "user", "content": [{"type": "input_text", "text":
+                    '理解这些群聊图片并回答当前问题。只返回 JSON {"reply":"完整回答",'
+                    '"images":["按图片顺序各写不超过80字、只含可见事实的描述"]}，不猜测人物身份。'}, *images]})
             try:
                 max_tokens = int(self.config.get("max_tokens", 500))
-                verdict = await asyncio.to_thread(self.feature_policy.check, group, 'llm', consume=True)
+                verdict = ({"allowed": True} if self.config.get("limits", {}).get("enabled") else
+                           await asyncio.to_thread(self.feature_policy.check, group, 'llm', consume=True))
                 if not verdict['allowed']:
                     return '维护中暂不可用。'
                 answer = await self.complete(messages, max_tokens=max_tokens)
+                if image_owners:
+                    from .llm_memory import save_visual_answer
+                    answer = await save_visual_answer(self, group, answer, image_owners)
             except sqlite3.Error:
                 log.exception("Group chat rate limit check failed")
                 return "对话服务暂时无法回应，请稍后再试。"
+            except llm_worker_client.LLMUnavailable as error:
+                return error.public_message
             except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, KeyError, IndexError):
                 self.unavailable_until = time.monotonic() + 60
                 return "对话服务暂时无法回应，请稍后再试。"
@@ -515,6 +579,15 @@ class GroupAI:
         except Exception as error:
             log.warning("Group reply could not be cached (%s)", type(error).__name__)
         return answer
+
+    def context_memories(self, group, prompt, speaker):
+        if self.context_cache is None:
+            return self.history.recall(group, prompt, speaker)
+        group_memories = self.history.recall(group, prompt, None, 2, include_mentions=False)
+        related = self.history.recall(group, prompt, speaker, 6, include_mentions=True)
+        personal = [value for value in related if value not in group_memories]
+        return (["群记忆：" + "\n".join(group_memories)[:120]] if group_memories else []) + (
+                ["相关成员记忆：" + "\n".join(personal)[:120]] if personal else [])
 
     async def summarize(self, group):
         if not self.configured():

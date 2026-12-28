@@ -135,6 +135,17 @@ class ExternalHistory:
             if path:
                 self.raw.update_one({"_id": event_id}, {"$set": {"image": path}})
 
+    def context_recent(self, group, limit):
+        return self.raw_sql.context_recent(group, limit) if self.raw_sql is not None else self.recent(group, limit)
+
+    def lookup_message(self, group, event_id):
+        if self.raw_sql is not None:
+            return self.raw_sql.lookup_message(group, event_id)
+        if self.raw is None:
+            return self.local.lookup_message(group, event_id)
+        row = self.raw.find_one({"_id": event_id, "group": group})
+        return (row["member"], row["text"], row.get("image"), row.get("name", "")) if row else None
+
     def remove(self, predicate):
         for row in self.raw.find(predicate, {"image": 1}):
             self.raw.delete_one({"_id": row["_id"]})

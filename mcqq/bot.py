@@ -113,7 +113,7 @@ class QQBot(botpy.Client):
         self.chat_task = None
         self.expanded_store = reply_controls.ExpandedStore(settings["database"],
             settings.get("daily_waifu", {}).get("redis_url"))
-        self.group_ai = GroupAI(settings)
+        self.group_ai = GroupAI(settings, role_resolver=self.role_for)
         self.group_commands = load_group_commands(settings)
         self.daily_reports = DailyReports(
             self.group_ai, settings, self.send_group_report_image, notify=self.send_group_text,
@@ -224,16 +224,21 @@ class QQBot(botpy.Client):
 
     async def manual_group_report(self, message, group, member, cutoff):
         try:
-            if await self.role_for(group, member) not in ("owner", "admin"):
+            role = await self.role_for(group, member)
+            if role not in ("owner", "admin"):
                 await self.reply_group_text(message, "只有 Bot 主人或管理可以绘制群讯息情报。", translate=False)
                 return
-            images, _ = await self.daily_reports.report(group, midnight(cutoff), cutoff, manual=True)
+            from .llm_context import request_scope
+            with request_scope(group=group, actor=member, role=role, category="batch", task="manual_starmap"):
+                images, _ = await self.daily_reports.report(group, midnight(cutoff), cutoff, manual=True)
             await self.send_group_report_image(group, images[0], msg_id=message.id, sequence=1)
         except Exception:
             log.exception("Manual QQ daily report failed")
             await self.reply_group_text(message, "群讯息情报生成或发送失败，请稍后再试。", translate=False)
 
     async def run_group_plugin(self, command, argument, message, group, member, received):
+        from .llm_context import request_scope
+        role = "member"
         quota = quota_config(command)
         resetting = bool(quota and argument == "重置")
         if quota:
@@ -288,12 +293,15 @@ class QQBot(botpy.Client):
             if slots is None:
                 self._group_plugin_slots = slots = asyncio.Semaphore(2)
             async with asyncio.timeout(180), slots:
-                if command.sdk:
-                    event = GroupCommandEvent(message.id, group, member, command.name, argument, received)
-                    context = PluginContext(event, command.config["settings"], self, command.permissions)
-                    result = await command.handler(context)
-                else:
-                    result = await command.handler(self.group_ai, self.settings, group, argument, received, command.config)
+                if not quota and getattr(self.group_ai, "role_resolver", None):
+                    role = await self.role_for(group, member)
+                with request_scope(group=group, actor=member, role=role, category="batch", task="group_plugin"):
+                    if command.sdk:
+                        event = GroupCommandEvent(message.id, group, member, command.name, argument, received)
+                        context = PluginContext(event, command.config["settings"], self, command.permissions)
+                        result = await command.handler(context)
+                    else:
+                        result = await command.handler(self.group_ai, self.settings, group, argument, received, command.config)
             if isinstance(result, bytes):
                 elapsed = time.monotonic() - started
                 log.info("Group command %s image rendered in %.1fs", command.name, elapsed)
@@ -1175,7 +1183,8 @@ class QQBot(botpy.Client):
                 await self.manual_group_report(message, group, member, received)
             return
         if group in allowed and member:
-            if llm_mention or (not already_seen and text == '/历史讯息向量化'):
+            if (llm_mention or (not already_seen and text == '/历史讯息向量化')) and not (
+                    group_ai and getattr(group_ai, "config", {}).get("limits", {}).get("enabled")):
                 verdict = await self.feature_check(group, 'llm', consume=False)
                 if not verdict['allowed']:
                     await self.reply_group_text(message, '维护中暂不可用。')
@@ -1191,7 +1200,10 @@ class QQBot(botpy.Client):
             if group_ai and llm_mention and group in allowed and member:
                 checked = group_ai.check(text)
                 if checked is not None:
-                    await self.reply_group_text(message, await group_ai.reply(group, checked, member), translate=False)
+                    from .llm_context import request_scope, quoted_message_ids
+                    with request_scope(quoted_ids=quoted_message_ids(message)):
+                        answer = await group_ai.reply(group, checked, member)
+                    await self.reply_group_text(message, answer, translate=False)
             return
         if group_ai and group in allowed and member:
             checked = text if text.startswith("/") else group_ai.check(text)
@@ -1200,15 +1212,20 @@ class QQBot(botpy.Client):
             if re.fullmatch(r"/历史讯息向量化", text):
                 role = await self.role_for(group, member)
                 try:
-                    response = (await group_ai.summarize(group) if role in ("owner", "admin")
-                                else "只有 Bot 主人或管理可以整理历史讯息。")
+                    from .llm_context import request_scope
+                    with request_scope(group=group, actor=member, role=role, category="batch", task="history_summary"):
+                        response = (await group_ai.summarize(group) if role in ("owner", "admin")
+                                    else "只有 Bot 主人或管理可以整理历史讯息。")
                 except Exception:
                     log.exception("Group history compression failed")
                     response = "历史讯息整理或保存失败，请稍后再试。"
                 await self.reply_group_text(message, response)
                 return
             if llm_mention:
-                await self.reply_group_text(message, await group_ai.reply(group, checked, member), translate=False)
+                from .llm_context import request_scope, quoted_message_ids
+                with request_scope(quoted_ids=quoted_message_ids(message)):
+                    answer = await group_ai.reply(group, checked, member)
+                await self.reply_group_text(message, answer, translate=False)
                 return
         if re.fullmatch(r"/今日老婆\s+重置", text):
             await self.daily_waifu_reset(message)

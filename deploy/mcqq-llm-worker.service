@@ -1,0 +1,22 @@
+[Unit]
+Description=MCQQBridge isolated API and ChatGPT LLM worker
+After=network-online.target selective-egress.service
+Wants=network-online.target selective-egress.service
+
+[Service]
+WorkingDirectory=%h/qqbot-mc
+RuntimeDirectory=mcqq-llm
+RuntimeDirectoryMode=0700
+Environment=MCQQ_CHATGPT_STORAGE=%h/.local/share/mcqq-chatgpt
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus
+Environment=NODE_USE_ENV_PROXY=1
+ExecStart=%h/.local/bin/openai-worker %h/qqbot-mc/.venv/bin/python -m mcqq.llm_worker --config %h/qqbot-mc/group-ai.yml
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+MemoryMax=512M
+
+[Install]
+WantedBy=default.target

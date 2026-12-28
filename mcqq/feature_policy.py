@@ -115,6 +115,10 @@ class FeaturePolicy:
         return None
 
     def check(self, group, category, *, consume=True, schedule=None):
+        if category == "llm":
+            from .llm_context import REQUEST_SCOPE
+            if REQUEST_SCOPE.get().get("role") in ("owner", "admin") or REQUEST_SCOPE.get().get("task") == "automatic_starmap":
+                return {"allowed": True}
         rule = self.rule(group, category)
         if rule is None:
             return {'allowed': True}
