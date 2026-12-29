@@ -2,6 +2,27 @@
 
 BOT 通过用户私有 Unix socket 调用 `mcqq.llm_worker`。只有 worker 继承代理环境，BOT 和 API 主进程直连。`mode: chatgpt` 使用官方 Sign in with ChatGPT DevKit；`mode: api` 保留 API 参数，但仅接受 `https://api.openai.com`。两种模式不自动互相回退。
 
+配置 `astrbot_chat` 后，群闲聊经过 `QQ BOT → AstrBot WebChat／人格配置 → 独立 worker → 官方模型`；阶段压缩和批量总结仍从 BOT 调用 worker 的 Luna。当前提问者使用群内稳定的匿名身份编号，每条历史消息另带发言者编号；当前问题总是单独追加，昵称未知时不从群聊内容猜称呼。
+
+AstrBot 使用专用配置和专用 provider，仅指向 worker 的私有兼容接口，关闭第三方回退和自动附加模型任务。BOT 通过 Unix socket 为每次聊天签发短期随机能力票据；HTTP provider 只有该次票据对应的真实 QQ 身份与限额，不能从请求正文伪造管理员角色。每张票据最多进入一次模型请求。自动标题及不带有效票据的调用会在模型前被拦截。WebChat 会话预先命名，并在回复后删除，避免跨成员会话串线。
+
+worker 的 TCP 接口只暴露 `/v1/models` 和 `/v1/chat/completions`，必须通过私密 Bearer key 和来源网段验证；控制、额度、登录、角色签发接口仍仅限 Unix socket。示例部署字段：
+
+```yaml
+astrbot_chat:
+  base_url: http://127.0.0.1:6185
+  key_file: .private-astrbot-key
+  config_id: 专用配置ID
+  username: api_key:专用API密钥ID
+astrbot_gateway:
+  enabled: true
+  host: 172.18.0.1
+  port: 18786
+  key_file: /home/ubuntu/.config/mcqq-llm/astrbot-gateway.key
+  model: gpt-6.2-sol
+  allowed_networks: [127.0.0.1/32, 172.18.0.0/16]
+```
+
 部署 `deploy/mcqq-llm-worker.service` 前，将官方 DevKit 固定源码及依赖放在本地缓存，以 `deploy/build_chatgpt_sdk.py` 构建 `worker/chatgpt/sdk.mjs`，连同许可证和 provenance 部署。私有 bundle、凭据、运行数据库不提交仓库。quota reader 使用官方 Codex app-server，仅允许 account 元数据 RPC，不创建模型 turn。
 
 配置保留原 API 字段，新增示例：

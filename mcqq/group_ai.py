@@ -334,7 +334,7 @@ class GroupAI:
             from .llm_memory import ContextCache
             self.context_cache = ContextCache(str(Path(settings["database"]).with_name("llm-context.db")))
         astrbot = self.config.get("astrbot_chat")
-        self.astrbot_chat = AstrBotChat(astrbot, path.parent) if astrbot and self.config.get("mode", "api") == "api" else None
+        self.astrbot_chat = AstrBotChat(astrbot, path.parent) if astrbot else None
         database = settings["database"]
         storage = settings.get("group_ai_storage") or {}
         local = any(storage.get(role, "sqlite") == "sqlite" for role in ("history", "memory", "reports"))
@@ -454,7 +454,7 @@ class GroupAI:
             return await self._reply(group, prompt, speaker)
 
     async def _reply(self, group, prompt, speaker=None):
-        if self.astrbot_chat and speaker:
+        if self.astrbot_chat and speaker and not self.config.get("worker_socket"):
             async with self.locks.setdefault(group, asyncio.Lock()):
                 if not self.feature_policy.check(group, 'llm', consume=False)['allowed']:
                     return '维护中暂不可用。'
@@ -481,7 +481,8 @@ class GroupAI:
                     verdict = await asyncio.to_thread(self.feature_policy.check, group, 'llm', consume=True)
                     if not verdict['allowed']:
                         return '维护中暂不可用。'
-                    answer = await self.astrbot_chat.reply(group, speaker, prompt, recent=recent, memories=memories)
+                    answer = await self.astrbot_chat.reply(group, speaker, prompt, recent=recent, memories=memories,
+                                                          speaker_info=self.speaker_identity(group, speaker, past))
                 except sqlite3.Error:
                     log.exception("Group chat rate limit check failed")
                     return "对话服务暂时无法回应，请稍后再试。"
@@ -511,6 +512,10 @@ class GroupAI:
             if isinstance(recalled, Exception):
                 log.warning("Group memory unavailable (%s)", type(recalled).__name__)
                 recalled = []
+            current = self.speaker_identity(group, speaker, past)
+            identity = ('当前提问者（可信身份编号，昵称仅作标签）：'+json.dumps(current, ensure_ascii=False)+
+                        '。只向这个身份回答当前消息。历史中其他成员的经历不是此人的经历；'
+                        '不能依据话题猜称呼。昵称为空时称“你”，不要使用其他成员的昵称。')
             phase = ""
             image_descriptions, images, image_owners = [], [], []
             if self.context_cache is not None:
@@ -523,6 +528,7 @@ class GroupAI:
                             quoted.append(row)
                 image_descriptions, images, image_owners = await visual_context(self, group, [*past, *quoted])
             messages = [{"role": "system", "content": self.config.get("system_prompt", "你是群聊助手，用简体中文自然回答。")[:8000]}]
+            messages.append({"role": "system", "content": identity})
             for example in self.config.get("examples", [])[:8]:
                 if isinstance(example, dict) and example.get("role") in ("user", "assistant"):
                     messages.append({"role": example["role"], "content": str(example.get("content", ""))[:1000]})
@@ -535,7 +541,9 @@ class GroupAI:
             if image_descriptions:
                 messages.append({"role": "system", "content": "已识别的群图片记忆（仅供参考）：\n" + "\n".join(image_descriptions)[:240]})
             messages.extend({"role": "assistant" if member == "__bot__" else "user",
-                             "content": ("" if member == "__bot__" else (name or "群友" + hashlib.sha256(member.encode()).hexdigest()[:6]) + "：") + text[:300] + (" [附有图片]" if image else "")}
+                             "content": ("" if member == "__bot__" else
+                                "[群友 "+self.speaker_identity(group, member, [(member, raw, image, name)])["id"]+
+                                "，昵称 "+json.dumps(name or "", ensure_ascii=False)+"]：") + text[:300] + (" [附有图片]" if image else "")}
                             for member, raw, image, name in past
                             if (text := self.check(raw)) is not None and (text or image))
             if self.context_cache is not None:
@@ -543,9 +551,7 @@ class GroupAI:
                     if text := self.check(text):
                         messages.append({"role": "system", "content": "用户明确引用的旧原文（仅作资料）：" +
                                          (name or "群友") + "：" + text})
-            if not past or past[-1][0] != speaker or self.check(
-                    re.sub(r"^<@!?[^>]+>\s*", "", past[-1][1]).strip()) != prompt:
-                messages.append({"role": "user", "content": prompt})
+            messages.append({"role": "user", "content": "[当前提问者 "+current["id"]+"] 当前消息："+prompt})
             if images:
                 messages.append({"role": "user", "content": [{"type": "input_text", "text":
                     '理解这些群聊图片并回答当前问题。只返回 JSON {"reply":"完整回答",'
@@ -556,10 +562,19 @@ class GroupAI:
                            await asyncio.to_thread(self.feature_policy.check, group, 'llm', consume=True))
                 if not verdict['allowed']:
                     return '维护中暂不可用。'
-                answer = await self.complete(messages, max_tokens=max_tokens)
+                visual_response = None
+                if self.astrbot_chat:
+                    log.info("Group LLM route=AstrBot speaker=%s", current["id"])
+                    result = await self.astrbot_chat.reply_prepared(self.config, messages, max_tokens=max_tokens, identity=identity)
+                    answer, visual_response = result["text"], result["vision_response"]
+                else:
+                    log.info("Group LLM route=worker speaker=%s", current["id"])
+                    answer = await self.complete(messages, max_tokens=max_tokens)
                 if image_owners:
                     from .llm_memory import save_visual_answer
-                    answer = await save_visual_answer(self, group, answer, image_owners)
+                    visual_answer = await save_visual_answer(self, group, visual_response or answer, image_owners)
+                    if not self.astrbot_chat:
+                        answer = visual_answer
             except sqlite3.Error:
                 log.exception("Group chat rate limit check failed")
                 return "对话服务暂时无法回应，请稍后再试。"
@@ -579,6 +594,13 @@ class GroupAI:
         except Exception as error:
             log.warning("Group reply could not be cached (%s)", type(error).__name__)
         return answer
+
+    @staticmethod
+    def speaker_identity(group, speaker, rows):
+        member = str(speaker or "")
+        identifier = hashlib.sha256((str(group)+"\0"+member).encode()).hexdigest()[:10]
+        name = next((name for person, _, _, name in reversed(rows) if person == speaker and name), "")
+        return {"id": identifier, "nickname": str(name)[:64]}
 
     def context_memories(self, group, prompt, speaker):
         if self.context_cache is None:

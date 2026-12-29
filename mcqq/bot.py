@@ -211,6 +211,16 @@ class QQBot(botpy.Client):
             return await message.reply(content=content, **({"msg_seq": sequence} if sequence else {}))
         return await self.post_full(message.group_openid, content, msg_id=message.id)
 
+    @staticmethod
+    def log_llm_receipt(message, receipt):
+        turn = hashlib.sha256(str(message.id).encode()).hexdigest()[:10]
+        if isinstance(receipt, dict) and receipt.get("id"):
+            log.info("Group LLM QQ reply accepted turn=%s", turn)
+        elif isinstance(receipt, dict) and receipt.get("message_audit"):
+            log.info("Group LLM QQ reply awaiting audit turn=%s", turn)
+        else:
+            log.warning("Group LLM QQ reply has no confirmed receipt turn=%s", turn)
+
     async def send_group_report_image(self, group, image, *, msg_id=None, sequence=1):
         # Generated charts are one-off files, not permanent Markdown assets.
         route = Route("POST", "/v2/groups/{group_openid}/files", group_openid=group)
@@ -1068,7 +1078,7 @@ class QQBot(botpy.Client):
                                          for target in GROUP_MENTION.findall(raw_text))
         if already_seen and not explicit_at:
             return
-        text = re.sub(r"^<@!?[^>]+>\s*", "", raw_text).strip()
+        text = re.sub(r"^<@!?[^>]+>\s*", "", raw_text.lstrip()).strip()
         text = normalize_status_shortcut(text)
         raw = getattr(message, "raw_data", None) or {}
         # Commands remain available when QQ switches @ events to full-message events.
@@ -1203,7 +1213,8 @@ class QQBot(botpy.Client):
                     from .llm_context import request_scope, quoted_message_ids
                     with request_scope(quoted_ids=quoted_message_ids(message)):
                         answer = await group_ai.reply(group, checked, member)
-                    await self.reply_group_text(message, answer, translate=False)
+                    receipt = await self.reply_group_text(message, answer, translate=False)
+                    self.log_llm_receipt(message, receipt)
             return
         if group_ai and group in allowed and member:
             checked = text if text.startswith("/") else group_ai.check(text)
@@ -1225,7 +1236,8 @@ class QQBot(botpy.Client):
                 from .llm_context import request_scope, quoted_message_ids
                 with request_scope(quoted_ids=quoted_message_ids(message)):
                     answer = await group_ai.reply(group, checked, member)
-                await self.reply_group_text(message, answer, translate=False)
+                receipt = await self.reply_group_text(message, answer, translate=False)
+                self.log_llm_receipt(message, receipt)
                 return
         if re.fullmatch(r"/今日老婆\s+重置", text):
             await self.daily_waifu_reset(message)

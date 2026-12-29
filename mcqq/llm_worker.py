@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
 from urllib.parse import urlsplit
 
 import aiohttp
@@ -14,6 +15,9 @@ from . import llm_transport
 from .llm_worker_client import LLMUnavailable, socket_path
 from .llm_budget import Budget
 from .llm_quota import OfficialQuota
+from .llm_astrbot_gateway import AstrBotGateway
+
+ASTRBOT_GATEWAY = web.AppKey("astrbot_gateway", AstrBotGateway)
 
 
 class ChatGPTBridge:
@@ -140,8 +144,7 @@ def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
         except (aiohttp.ClientError, OSError, TimeoutError):
             return web.json_response({"error": {"code": "upstream_unavailable"}}, status=502)
 
-    async def complete(request):
-        payload = await request.json()
+    async def execute(payload):
         messages, limit = validate_payload(payload)
         cfg = read_mapping(config_path)
         if not cfg.get("enabled"):
@@ -179,7 +182,7 @@ def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
                               else chatgpt.get("summary_model", "auto-luna"),
                         effort="low" if category == "chat" else "medium", category=category,
                         instant_unmetered=chatgpt.get("instant_unmetered", False))
-                    return web.json_response({"protocol": "chatgpt", "data": data})
+                    return {"protocol": "chatgpt", "data": data}
                 protocol, url, headers, body = llm_transport.request(cfg, messages, limit)
                 target = urlsplit(url)
                 if target.scheme != "https" or target.hostname != "api.openai.com" or target.port not in (None, 443):
@@ -191,7 +194,7 @@ def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
                         async with client.post(url, headers=headers, json=body, allow_redirects=False) as response:
                             response.raise_for_status()
                             data = await response.json()
-                return web.json_response({"protocol": protocol, "data": data})
+                return {"protocol": protocol, "data": data}
             finally:
                 if reservation:
                     try:
@@ -199,6 +202,26 @@ def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
                     except (ValueError, OSError, TimeoutError):
                         after = None
                     budget.finish(reservation, after)
+
+    async def complete(request):
+        return web.json_response(await execute(await request.json()))
+
+    gateway_config = initial.get("astrbot_gateway") or {}
+    gateway = AstrBotGateway(gateway_config, execute, validate_payload)
+
+    @web.middleware
+    async def private_control(request, handler):
+        transport_socket = request.transport.get_extra_info("socket") if request.transport else None
+        if gateway_config.get("enabled") and (not transport_socket or transport_socket.family != getattr(socket, "AF_UNIX", None)):
+            if request.path not in ("/v1/chat/completions", "/v1/models"):
+                raise web.HTTPForbidden()
+        return await handler(request)
+
+    async def register_turn(request):
+        return web.json_response(gateway.register(await request.json()))
+
+    async def close_turn(request):
+        return web.json_response(gateway.close(request.match_info["ticket"]))
 
     async def health(request):
         cfg = read_mapping(config_path)
@@ -227,11 +250,16 @@ def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
         await bridge.close()
         await quota.close()
 
-    app = web.Application(middlewares=[errors], client_max_size=8 * 1024 * 1024)
+    app = web.Application(middlewares=[errors, private_control], client_max_size=8 * 1024 * 1024)
+    app[ASTRBOT_GATEWAY] = gateway
     app.router.add_post("/complete", complete)
     app.router.add_get("/health", health)
     app.router.add_get("/usage", usage)
     app.router.add_post("/chatgpt/{operation}", control)
+    app.router.add_post("/astrbot/turns", register_turn)
+    app.router.add_post("/astrbot/turns/{ticket}/close", close_turn)
+    app.router.add_get("/v1/models", gateway.models)
+    app.router.add_post("/v1/chat/completions", gateway.complete)
     app.on_cleanup.append(cleanup)
     return app
 
@@ -247,7 +275,9 @@ def main():
     if path.is_symlink() or (path.exists() and not path.is_socket()):
         raise SystemExit("Unsafe worker socket path")
     os.umask(0o077)
-    web.run_app(create_app(args.config), path=str(path), access_log=None, print=None)
+    gateway = cfg.get("astrbot_gateway") or {}
+    options = {"host": gateway["host"], "port": int(gateway["port"])} if gateway.get("enabled") else {}
+    web.run_app(create_app(args.config), path=str(path), access_log=None, print=None, **options)
 
 
 if __name__ == "__main__":
