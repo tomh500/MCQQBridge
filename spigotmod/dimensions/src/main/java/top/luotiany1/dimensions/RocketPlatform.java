@@ -9,6 +9,7 @@ import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Display;
@@ -46,6 +47,7 @@ final class RocketPlatform implements Listener {
     private final NamespacedKey recoveryKey;
     private final EarthCargo cargo;
     private final java.util.Map<UUID, Flight> flights = new java.util.HashMap<>();
+    private final java.util.Set<UUID> parachuting = new java.util.HashSet<>();
 
     RocketPlatform(DimensionPlugin plugin, LunarMaterials materials, CatalogBlocks blocks) {
         this.plugin = plugin;
@@ -88,16 +90,25 @@ final class RocketPlatform implements Listener {
     }
 
     private void align(Interaction rocket) {
-        if (!rocket.isValid() || tier(rocket) == null || busy(rocket)) return;
+        if (!rocket.isValid() || busy(rocket)) return;
+        Part part = tier(rocket);
+        if (part == null) return;
         var location = rocket.getLocation();
         var center = platformBlock(location);
-        if (Math.abs(location.getY() - center.getY() - ROCKET_BASE) < 0.0001) return;
-        if (!PAD_ID.equals(blocks.idAt(center)) || center.getType() != Material.IRON_TRAPDOOR) return;
         var passengers = rocket.getPassengers();
         if (passengers.stream().anyMatch(passenger -> !(passenger instanceof ItemDisplay))) return;
-        passengers.forEach(rocket::removePassenger);
-        rocket.teleport(rocketLocation(center));
-        passengers.forEach(rocket::addPassenger);
+        if (center.getType() == Material.IRON_TRAPDOOR
+                && Math.abs(location.getY() - center.getY() - ROCKET_BASE) >= 0.0001
+                && PAD_ID.equals(blocks.idAt(center))) {
+            passengers.forEach(rocket::removePassenger);
+            rocket.teleport(rocketLocation(center));
+            passengers.forEach(rocket::addPassenger);
+        }
+        // A save during ascent contains the pad entity but not the temporary seat carrying its model.
+        if (passengers.isEmpty() && PAD_ID.equals(blocks.idAt(center))) {
+            ItemDisplay display = spawnModel(rocket, part);
+            if (!rocket.addPassenger(display)) display.remove();
+        }
     }
 
     static int capacity(Part part) {
@@ -164,6 +175,16 @@ final class RocketPlatform implements Listener {
         return plugin.earthItem(id, 1);
     }
 
+    private ItemDisplay spawnModel(Interaction rocket, Part tier) {
+        return plugin.spawnDisplay("rocket_display", rocket.getLocation(), entity -> {
+            entity.setInvulnerable(true);
+            entity.setBillboard(Display.Billboard.VERTICAL);
+            ItemStack model = model(rocket, tier);
+            entity.setItemStack(model.getItemMeta().hasItemModel() ? model : new ItemStack(Material.FIREWORK_ROCKET));
+            entity.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
+        });
+    }
+
     static int restoredFuel(boolean prefilled, int stored, int maximum) {
         return prefilled ? maximum : Math.clamp(stored, 0, maximum);
     }
@@ -208,13 +229,7 @@ final class RocketPlatform implements Listener {
         if (!rocket.isValid()) return;
         ItemDisplay display = null;
         try {
-            display = plugin.spawnDisplay("rocket_display", location, entity -> {
-                entity.setInvulnerable(true);
-                entity.setBillboard(Display.Billboard.VERTICAL);
-                ItemStack model = model(rocket, tier);
-                entity.setItemStack(model.getItemMeta().hasItemModel() ? model : new ItemStack(Material.FIREWORK_ROCKET));
-                entity.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
-            });
+            display = spawnModel(rocket, tier);
             if (!display.isValid() || !rocket.addPassenger(display)) {
                 remove(rocket, display);
                 player.sendMessage("火箭部署失败，物品已保留。");
@@ -479,8 +494,16 @@ final class RocketPlatform implements Listener {
     }
 
     void abort(Player player) {
+        parachuting.remove(player.getUniqueId());
         Flight flight = flights.get(player.getUniqueId());
         if (flight != null) flight.finish(false);
+    }
+
+    @EventHandler
+    public void respawn(org.bukkit.event.player.PlayerRespawnEvent event) {
+        var player = event.getPlayer();
+        parachuting.remove(player.getUniqueId());
+        player.getPersistentDataContainer().remove(recoveryKey);
     }
 
     void recover(Player player) {
@@ -494,23 +517,43 @@ final class RocketPlatform implements Listener {
             data.remove(recoveryKey);
             return;
         }
-        var world = Bukkit.getWorld(point.world());
-        var target = world == null ? null : plugin.safe(point.location(world));
-        if (target == null) target = plugin.safe(player.getWorld().getSpawnLocation());
-        if (target == null || !player.teleport(target)) {
+        if (returnToGround(player, point.location(Bukkit.getWorld(point.world())))) {
+            player.sendMessage("上次飞行中断，已安全返回地球。请检查平台上的火箭和货物。");
+        }
+    }
+
+    private boolean returnToGround(Player player, Location pad) {
+        var target = plugin.safeReturn(pad);
+        if (target == null || !plugin.teleport(player, target)) {
             player.addPotionEffect(new org.bukkit.potion.PotionEffect(
                     org.bukkit.potion.PotionEffectType.SLOW_FALLING, 3600, 0));
-            player.sendMessage("上次飞行中断，安全返回暂不可用，请重新登录或联系管理员。");
-            return;
+            player.sendMessage("安全返回暂不可用，请重新登录或联系管理员。");
+            return false;
         }
-        player.setVelocity(new org.bukkit.util.Vector());
-        player.setFallDistance(0);
-        data.remove(recoveryKey);
-        player.sendMessage("上次飞行中断，已安全返回发射区。请检查平台上的火箭和货物。");
+        player.getPersistentDataContainer().remove(recoveryKey);
+        return true;
+    }
+
+    // The crate can stop descending before the pilot lands. Its lifetime cannot own the checkpoint.
+    private void trackLanding(Player pilot) {
+        UUID id = pilot.getUniqueId();
+        World earth = pilot.getWorld();
+        parachuting.add(id);
+        Bukkit.getScheduler().runTaskTimer(plugin, task -> {
+            if (!parachuting.contains(id) || FlightRecovery.endDescent(pilot, earth, recoveryKey)) {
+                parachuting.remove(id);
+                task.cancel();
+            }
+        }, 1L, 1L);
     }
 
     void close() {
         for (Flight flight : List.copyOf(flights.values())) flight.finish(false);
+        for (UUID id : List.copyOf(parachuting)) {
+            var player = Bukkit.getPlayer(id);
+            if (player != null) recover(player);
+        }
+        parachuting.clear();
     }
 
     static boolean burnTick(int ascentTicks) {
@@ -734,9 +777,6 @@ final class RocketPlatform implements Listener {
                     return;
                 }
             }
-            var random = java.util.concurrent.ThreadLocalRandom.current();
-            drop = pad.clone().add(random.nextDouble(-5, 5), 0, random.nextDouble(-5, 5));
-            drop.setY(Math.min(230, pad.getWorld().getMaxHeight() - 1));
             seat.eject();
             seat.remove();
             if (display != null && display.isValid()) {
@@ -747,14 +787,20 @@ final class RocketPlatform implements Listener {
             entry.setY(Math.min(250, pad.getWorld().getMaxHeight() - 2));
             boolean chute = plugin.earthWear().equipped(pilot)
                     && entry.getY() > pad.getWorld().getHighestBlockYAt(entry);
-            pilot.setFallDistance(0);
-            if (!pilot.teleport(chute ? entry : pad)) {
-                finish(false);
-                return;
+            if (chute && plugin.teleport(pilot, entry)) {
+                trackLanding(pilot);
+                plugin.earthWear().arrive(pilot);
+            } else {
+                if (!returnToGround(pilot, pad)) {
+                    flights.remove(pilot.getUniqueId(), this);
+                    cancel();
+                    return;
+                }
+                pilot.sendMessage("未开伞，已安全返回地面。");
             }
-            pilot.getPersistentDataContainer().remove(recoveryKey);
-            if (chute) plugin.earthWear().arrive(pilot);
-            else pilot.sendMessage("未开伞，已安全返回平台。");
+            var random = java.util.concurrent.ThreadLocalRandom.current();
+            drop = pad.clone().add(random.nextDouble(-5, 5), 0, random.nextDouble(-5, 5));
+            drop.setY(Math.min(230, pad.getWorld().getMaxHeight() - 1));
             status("已返回地球 · 补给箱即将降落");
             pilot.sendMessage("补给箱即将降落。");
         }
@@ -819,18 +865,14 @@ final class RocketPlatform implements Listener {
                 display.teleport(pad);
                 rocket.addPassenger(display);
             }
-            if (drop != null && pilot.getLocation().getY() < ORBIT_Y) {
+            if (drop != null) {
                 status("补给箱降落中止 · 货物已保留");
                 pilot.sendMessage("补给箱未能降落，火箭和货物已保留在平台。");
                 return;
             }
             status(ticks <= IGNITION ? "点火中止" : "飞行中止");
-            if (!pilot.isDead() && pilot.getWorld().equals(pad.getWorld())) {
-                pilot.setFallDistance(0);
-                if (pilot.teleport(pad)) pilot.getPersistentDataContainer().remove(recoveryKey);
-                else pilot.addPotionEffect(new org.bukkit.potion.PotionEffect(
-                        org.bukkit.potion.PotionEffectType.SLOW_FALLING, 3600, 0));
-                pilot.setFallDistance(0);
+            if (pilot.isOnline() && !pilot.isDead() && pilot.getWorld().equals(pad.getWorld())) {
+                returnToGround(pilot, pad);
             }
         }
     }

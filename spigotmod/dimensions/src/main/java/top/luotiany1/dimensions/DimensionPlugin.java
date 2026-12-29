@@ -644,17 +644,16 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
     }
 
     private Location returnLocation(Player player) {
-        Location origin = remembered(player);
-        Location destination = origin == null || isLunar(origin.getWorld()) ? null : safe(origin);
-        if (destination != null) {
-            return destination;
-        }
-        for (World world : Bukkit.getWorlds()) {
-            if (!isLunar(world) && (destination = safe(world.getSpawnLocation())) != null) {
-                return destination;
-            }
-        }
-        return null;
+        var data = player.getPersistentDataContainer();
+        var point = FlightRecovery.decode(data.get(originKey, PersistentDataType.STRING));
+        return safeReturn(point == null ? null : point.location(Bukkit.getWorld(point.world())));
+    }
+
+    Location safeReturn(Location origin) {
+        return FlightRecovery.destination(origin != null && !isLunar(origin.getWorld()) ? origin : null, () -> {
+            World earth = Bukkit.getWorld(earthName);
+            return earth != null && earthWorld(earth) && !isLunar(earth) ? earth.getSpawnLocation() : null;
+        }, this::safe);
     }
 
     Location safe(Location location) {
@@ -665,7 +664,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
         return safety.findSafeSpawnLocation(location, 8, 8);
     }
 
-    private boolean teleport(Player player, Location target) {
+    boolean teleport(Player player, Location target) {
         if (!player.teleport(target) || !Objects.equals(player.getWorld(), target.getWorld())) {
             return false;
         }
@@ -675,32 +674,7 @@ public final class DimensionPlugin extends JavaPlugin implements Listener {
     }
 
     private void remember(Player player, Location point) {
-        String value = "%s,%s,%s,%s,%s,%s".formatted(point.getWorld().getUID(), point.getX(), point.getY(),
-                point.getZ(), point.getYaw(), point.getPitch());
-        player.getPersistentDataContainer().set(originKey, PersistentDataType.STRING, value);
-    }
-
-    private Location remembered(Player player) {
-        String value = player.getPersistentDataContainer().get(originKey, PersistentDataType.STRING);
-        if (value == null) {
-            return null;
-        }
-        String[] parts = value.split(",", -1);
-        if (parts.length != 6) {
-            return null;
-        }
-        try {
-            World world = Bukkit.getWorld(UUID.fromString(parts[0]));
-            if (world == null) {
-                return null;
-            }
-            Location point = new Location(world, Double.parseDouble(parts[1]), Double.parseDouble(parts[2]),
-                    Double.parseDouble(parts[3]), Float.parseFloat(parts[4]), Float.parseFloat(parts[5]));
-            point.checkFinite();
-            return point;
-        } catch (IllegalArgumentException invalidPoint) {
-            return null;
-        }
+        player.getPersistentDataContainer().set(originKey, PersistentDataType.STRING, FlightRecovery.at(point).encode());
     }
 
     boolean isLunar(World world) {

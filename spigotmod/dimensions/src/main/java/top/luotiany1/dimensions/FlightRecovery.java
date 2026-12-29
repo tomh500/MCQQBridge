@@ -1,10 +1,14 @@
 package top.luotiany1.dimensions;
 
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
 import org.bukkit.World;
+import org.bukkit.entity.Player;
 
-/** A persisted launch point, independent of the temporary pilot seat. */
+/** Both the in-flight checkpoint and the lunar return point use this format. */
 record FlightRecovery(UUID world, double x, double y, double z, float yaw, float pitch) {
     static FlightRecovery at(Location point) {
         point.checkFinite();
@@ -33,7 +37,25 @@ record FlightRecovery(UUID world, double x, double y, double z, float yaw, float
     }
 
     Location location(World loadedWorld) {
-        if (!world.equals(loadedWorld.getUID())) throw new IllegalArgumentException("Wrong recovery world");
+        if (loadedWorld == null || !world.equals(loadedWorld.getUID())
+                || Math.abs(x) >= 30_000_000 || Math.abs(z) >= 30_000_000
+                || y < loadedWorld.getMinHeight() || y >= loadedWorld.getMaxHeight()) return null;
         return new Location(loadedWorld, x, y, z, yaw, pitch);
+    }
+
+    static Location destination(Location origin, Supplier<Location> fallback, Function<Location, Location> safe) {
+        Location target = origin == null ? null : safe.apply(origin);
+        if (target != null) return target;
+        Location spawn = fallback.get();
+        return spawn == null ? null : safe.apply(spawn);
+    }
+
+    static boolean endDescent(Player player, World earth, NamespacedKey checkpoint) {
+        if (!player.isOnline()) return true;
+        if (!player.isDead() && player.getWorld() == earth && !player.isOnGround() && !player.isInWater()) {
+            return false;
+        }
+        player.getPersistentDataContainer().remove(checkpoint);
+        return true;
     }
 }
