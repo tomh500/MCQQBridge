@@ -51,6 +51,22 @@ public final class EarthFluidsTest {
         restored.generate(1000000000);
         check(restored.energy == generator.energy);
 
+        var dismantle = new EarthFluids.Machine(0);
+        check(dismantle.tanksEmpty());
+        check(dismantle.fillOil(1000, true) == 1000);
+        dismantle.refine(2000);
+        check(!dismantle.tanksEmpty() && dismantle.oil == 1000);
+        dismantle.energy = 1000 * EarthFluids.COST + 1;
+        dismantle.refine(2002);
+        check(!dismantle.tanksEmpty() && dismantle.oil == 999 && dismantle.fuel == 1);
+        check(dismantle.drainFuel(1000, false) == 1 && !dismantle.tanksEmpty());
+        dismantle = EarthFluids.Machine.read(dismantle.encode(), 4000);
+        dismantle.refine(4000);
+        check(dismantle.oil == 0 && !dismantle.tanksEmpty());
+        check(dismantle.drainFuel(1000, true) == 0 && !dismantle.tanksEmpty());
+        check(dismantle.drainFuel(1000, false) == 999 && dismantle.tanksEmpty());
+        check(dismantle.energy == 1);
+
         var refinery = new EarthFluids.Machine(0);
         refinery.oil = 1000;
         refinery.energy = EarthFluids.BATTERY;

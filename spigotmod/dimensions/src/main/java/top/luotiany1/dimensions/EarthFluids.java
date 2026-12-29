@@ -159,6 +159,10 @@ final class EarthFluids implements Listener {
             return drained;
         }
 
+        boolean tanksEmpty() {
+            return oil == 0 && fuel == 0;
+        }
+
         long[] encode() { return new long[]{tick, oil, fuel, energy, burn, heat}; }
 
         static Machine read(long[] values, long now) {
@@ -236,6 +240,17 @@ final class EarthFluids implements Listener {
             var block = event.getBlock();
             block.getChunk().getPersistentDataContainer().remove(key(plugin, block));
         }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void protectRefinery(BlockBreakEvent event) {
+        Block block = event.getBlock();
+        if (!REFINERY.equals(plugin.earthBlocks().idAt(block))) return;
+        Machine refinery = read(plugin, block, false);
+        if (refinery.tanksEmpty()) return;
+        event.setCancelled(true);
+        event.getPlayer().sendMessage("炼油机内还有原油 " + refinery.oil + " mB、燃料 " + refinery.fuel
+                + " mB。用空液体罐取出燃料，剩余原油需供电炼完。清空两槽后即可拆除。");
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
