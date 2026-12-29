@@ -9,7 +9,7 @@ The handshake reports the manifest SHA-256 only while every registry key resolve
 Run from `crossplay/fabric` in PowerShell with JDK 25 after building the universal JAR. Generate each classpath with `gradle "-PminecraftTarget=26.2" sdkClasspath --offline`, substituting the target version if the file is missing. The test initializes registry contents in a new JVM for each version. It uses a temporary config directory. It never launches the game or a server.
 
 ```powershell
-$jar = 'build/libs/FabricMaster-0.4.24-universal.jar'
+$jar = 'build/libs/FabricMaster-0.4.25-universal.jar'
 foreach ($target in '26.2', '26.3', '26.4', '26.4.1') {
     $deps = (Get-Content "build/$target/sdk-classpath.args")[1] | ConvertFrom-Json
     javac --release 25 -encoding UTF-8 -proc:none -cp "$jar;$deps" -d build/native-check tests/NativeRegistryTest.java

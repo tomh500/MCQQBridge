@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory=$true)][string]$PackRoot,
     [Parameter(Mandatory=$true)][string]$Certificate,
-    [string]$BaseVersion='0.3.20',
+    [string]$BaseVersion='0.3.22',
     [string]$JavaHome='C:/Program Files/Java/jdk1.8.0_202'
 )
 $ErrorActionPreference='Stop'

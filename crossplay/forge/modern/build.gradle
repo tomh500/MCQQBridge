@@ -5,14 +5,15 @@ plugins {
 }
 
 group = 'top.luotiany1'
-version = '0.3.20'
+version = '0.3.22'
 base { archivesName = 'ForgeMasterModernAdapter' }
 def targets = [
     '1.16.5': '36.2.42', '1.20.1': '47.4.29', '1.21.11': '61.2.5',
     '26.1': '62.0.9', '26.1.1': '63.0.2', '26.1.2': '64.1.6',
-    '26.2': '65.1.6', '26.3': '66.1.9', '26.4': '67.0.6', '26.4.1': '68.0.1'
+    '26.2': '65.1.6', '26.3': '66.1.9', '26.4': '67.0.6', '26.4.1': '68.0.2'
 ]
-def target = providers.gradleProperty('minecraftTarget').orElse('26.3').get()
+def requested = providers.gradleProperty('minecraftTarget').orElse('latest').get()
+def target = requested == 'latest' ? '26.4.1' : requested
 if (!targets.containsKey(target)) {
     throw new GradleException("Unsupported Forge target: ${target}")
 }

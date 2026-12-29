@@ -7,7 +7,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 base_path, adapter_path, cert_path, out, old = sys.argv[1:]
 out = Path(out)
-version = "0.3.21"
+version = "0.3.22"
 prefix = "top/luotiany1/mcqq/crossplay/"
 common = Path(__file__).resolve().parents[2] / "common/src/main/java/top/luotiany1/mcqq/crossplay"
 common_names = {p.stem for p in common.glob("*.java")}

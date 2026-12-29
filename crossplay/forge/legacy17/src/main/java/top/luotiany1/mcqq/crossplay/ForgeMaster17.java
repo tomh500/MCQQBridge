@@ -6,7 +6,7 @@ import cpw.mods.fml.common.network.NetworkCheckHandler;
 import cpw.mods.fml.relauncher.Side;
 import java.util.Map;
 
-@Mod(modid="forgemaster", name="ForgeMaster", version="0.3.21",
+@Mod(modid="forgemaster", name="ForgeMaster", version="0.3.22",
         acceptedMinecraftVersions="[1.7.10]", acceptableRemoteVersions="*")
 public final class ForgeMaster17 {
     @Mod.EventHandler

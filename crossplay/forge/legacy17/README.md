@@ -8,11 +8,11 @@ TLS 1.2 固定 ECDHE_RSA_WITH_AES_256_GCM_SHA384。客户端只接受打包时�
 
 ## 构建
 
-以整合包路径和配套接入证书为参数运行 Build.ps1。已有 0.3.20 Java 8 全量包作为基线，1.7.10 adapter 单独编译、SRG 映射后合并为 0.3.21。独立包仅带 Java 8 共用通信类及本适配器。私钥不要放入 client JAR，也不要提交到源码仓库。
+以整合包路径和配套接入证书为参数运行 Build.ps1。已有 0.3.22 Java 8 全量包作为基线，1.7.10 adapter 单独编译、SRG 映射后合并为 0.3.22。独立包仅带 Java 8 共用通信类及本适配器。私钥不要放入 client JAR，也不要提交到源码仓库。
 
 ## 接入进程
 
-`java -cp ForgeMaster-1.7.10-0.3.21.jar top.luotiany1.mcqq.crossplay.Legacy17Tunnel /private/cluster.p12 /private/password.txt 25566 25567`
+`java -cp ForgeMaster-1.7.10-0.3.22.jar top.luotiany1.mcqq.crossplay.Legacy17Tunnel /private/cluster.p12 /private/password.txt 25566 25567`
 
 Forge 原生子服监听 127.0.0.1:25567。独立部署和群组服部署使用相同监听进程，也可由 LuoMaster 的生命周期适配器管理此进程。LuoMaster 当前是 HTTP 控制平面，接入进程应作为单独的受管网络节点配置。旧版 BungeeCord 代理的数据路径独立于此接入端。
 
