@@ -98,6 +98,15 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.bridge.call.assert_awaited_once_with("status")
         self.api.assert_not_awaited()
 
+    async def test_browser_login_refuses_an_unofficial_url_before_opening(self):
+        from mcqq.llm_admin import browser_login
+        with patch("mcqq.llm_admin.llm_worker_client.call", new=AsyncMock(return_value={
+                "authorization_url": "https://auth.openai.com.unapproved.invalid/authorize"})), \
+             patch("mcqq.llm_admin.subprocess.Popen") as browser:
+            with self.assertRaises(ValueError):
+                await browser_login({})
+            browser.assert_not_called()
+
     async def test_client_cannot_change_server_mode(self):
         client = await self.client()
         response = await client.post("/complete", json={"mode": "api", "messages": [{"role": "user", "content": "hello"}], "max_tokens": 50})

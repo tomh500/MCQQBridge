@@ -37,9 +37,9 @@ export function chooseModel(models, requested, options = {}) {
   throw new Error('model_selection_required');
 }
 
-export function encryptionProvider(available, getKey) {
+export function encryptionProvider(available, getKey, id = 'mcqq-linux-secret-service-aes256gcm-v1') {
   return {
-    id: 'mcqq-linux-secret-service-aes256gcm-v1',
+    id,
     isAvailable: available,
     async encrypt(plaintext) {
       const key = await getKey(true);

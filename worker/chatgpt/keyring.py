@@ -1,10 +1,32 @@
-"""Private pipe helper backed by the Ubuntu user's Secret Service keyring."""
+"""Read the service credential or an explicitly unlocked Secret Service key."""
 import base64
 import os
+from pathlib import Path
+import stat
 import sys
 
 
+def service_key(directory):
+    path = Path(directory) / "mcqq-chatgpt-key"
+    metadata = path.lstat()
+    if not stat.S_ISREG(metadata.st_mode):
+        raise ValueError("invalid_service_credential")
+    if os.name == "posix" and (metadata.st_uid != os.getuid() or metadata.st_mode & 0o077):
+        raise ValueError("invalid_service_credential_permissions")
+    value = path.read_bytes().strip()
+    if len(base64.b64decode(value, validate=True)) != 32:
+        raise ValueError("invalid_service_credential")
+    return value.decode("ascii")
+
+
 def main():
+    action = sys.argv[1]
+    if action not in ("available", "create", "read"):
+        raise ValueError("invalid_action")
+    if directory := os.environ.get("CREDENTIALS_DIRECTORY"):
+        value = service_key(directory)
+        print("available" if action == "available" else value, end="")
+        return
     import gi
     gi.require_version("Secret", "1")
     from gi.repository import Secret
@@ -12,7 +34,6 @@ def main():
     collection = Secret.Collection.for_alias_sync(service, Secret.COLLECTION_DEFAULT, Secret.CollectionFlags.NONE, None)
     if collection is None or collection.get_locked():
         raise RuntimeError("storage_encryption_unavailable")
-    action = sys.argv[1]
     if action == "available":
         print("available")
         return

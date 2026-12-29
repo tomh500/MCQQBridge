@@ -34,6 +34,7 @@ let modelCatalog;
 const credentialEncryption = encryptionProvider(
   async () => { try { return await keyring('available') === 'available'; } catch { return false; } },
   async create => Buffer.from(await keyring(create ? 'create' : 'read'), 'base64'),
+  process.env.CREDENTIALS_DIRECTORY ? 'mcqq-systemd-user-aes256gcm-v1' : 'mcqq-linux-secret-service-aes256gcm-v1',
 );
 const client = createChatGPT({
   appName: 'MCQQBridge', appId: 'top.luotiany1.mcqqbridge', redirectPort: 18784,
@@ -55,6 +56,8 @@ async function handle(request) {
   switch (request.operation) {
     case 'status': return status();
     case 'login': {
+      const current = await status();
+      if (current.status === 'connected' && current.sharing) return { connected: true };
       if (pendingLogin) {
         if (pendingUrl) return { authorization_url: pendingUrl, callback_port: 18784 };
         throw new Error('connection_busy');

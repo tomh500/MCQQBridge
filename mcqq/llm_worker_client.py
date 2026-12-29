@@ -15,7 +15,7 @@ MESSAGES = {
     "official_provider_required": "API 模式仅允许 OpenAI 官方接口，请服主检查配置。",
     "api_quota_unavailable": "API 用量不能折算为套餐周额度，普通成员调用已停止。",
     "model_not_found": "此模型不在当前 ChatGPT 账号允许的模型列表中。",
-    "storage_encryption_unavailable": "ChatGPT 安全凭据存储不可用，请服主解锁服务器系统密钥环。",
+    "storage_encryption_unavailable": "ChatGPT 服务加密凭据不可用，请服主检查独立 LLM 服务配置。",
     "worker_unavailable": "独立 LLM 服务暂时不可用，请稍后再试。",
     "configuration_mismatch": "LLM 模式配置已变化，请重载服务后再试。",
     "quota_unavailable": "暂时无法确认官方套餐额度，本次未进入模型响应阶段。",

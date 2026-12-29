@@ -7,6 +7,7 @@ Wants=network-online.target selective-egress.service
 WorkingDirectory=%h/qqbot-mc
 RuntimeDirectory=mcqq-llm
 RuntimeDirectoryMode=0700
+LoadCredentialEncrypted=mcqq-chatgpt-key:%h/.config/mcqq-llm/chatgpt-key.cred
 Environment=MCQQ_CHATGPT_STORAGE=%h/.local/share/mcqq-chatgpt
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus
 Environment=NODE_USE_ENV_PROXY=1
