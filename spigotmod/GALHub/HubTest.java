@@ -16,7 +16,7 @@ public final class HubTest {
         }
         Map<?,?> permissions=(Map<?,?>)descriptor.get("permissions");
         Map<?,?> ordinary=(Map<?,?>)permissions.get("galhub.common");
-        assert ordinary!=null && Boolean.TRUE.equals(ordinary.get("default"));
+        assert ordinary!=null && "op".equals(ordinary.get("default"));
         Map<?,?> children=(Map<?,?>)ordinary.get("children");
         for(String node:Arrays.asList("essentials.spawn","essentials.home","essentials.sethome","essentials.mail.send","essentials.tpa"))
             assert Boolean.TRUE.equals(children.get(node));

@@ -1,6 +1,6 @@
 name: GALHub
 main: top.luotiany1.galhub.Hub
-version: 0.1.22
+version: 0.1.23
 api-version: '1.13'
 softdepend: [SpigotMaster, SpigotMasterGAL, GALInput, GALDevice, GALTouchCombat, Essentials, EssentialsSpawn, LuoTP, GALKillFeed, NeteasePets, GALThirst, ShengGalaDimensions, BedWars1058, Minigames, Citizens, ChestCommands, DeluxeMenus]
 commands:
@@ -10,12 +10,12 @@ commands:
     permission: galhub.open
 permissions:
   galhub.open:
-    default: true
+    default: op
   galhub.switch:
-    default: true
+    default: op
   galhub.common:
     description: Ordinary navigation, homes and communication; explicit denials still take priority.
-    default: true
+    default: op
     children:
       essentials.spawn: true
       essentials.home: true

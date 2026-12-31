@@ -12,14 +12,26 @@ import org.bukkit.scoreboard.*;
 public final class Status extends JavaPlugin implements Listener {
  private final Map<UUID,Scoreboard> boards=new HashMap<>(),previous=new HashMap<>();
  private Location village;
+ private StatisticsExport statistics;
  public void onEnable(){
+  statistics=new StatisticsExport(this);
   saveDefaultConfig();getServer().getPluginManager().registerEvents(this,this);
+  getServer().getPluginManager().registerEvents(new GuestProtection(),this);
   getServer().getPluginManager().registerEvents(new FarmProtection(()->getConfig().getBoolean("lobby")&&getConfig().getBoolean("protect-farmland",true)),this);
   if(getConfig().getBoolean("lobby")) prepareVillage();
   Bukkit.getOnlinePlayers().forEach(this::join);
+  Bukkit.getScheduler().runTaskTimer(this,()->{for(Player p:Bukkit.getOnlinePlayers())statistics.capture(p,true);},20,1200);
   Bukkit.getScheduler().runTaskTimer(this,()->{for(Player p:Bukkit.getOnlinePlayers()) update(p);},20,20);
  }
  public boolean onCommand(org.bukkit.command.CommandSender sender,org.bukkit.command.Command command,String label,String[] args){
+  if(command.getName().equalsIgnoreCase("galstats")){
+   if(!(sender instanceof Player)){sender.sendMessage("请在游戏中查看个人统计");return true;}
+   Player p=(Player)sender;
+   sender.sendMessage("§b个人统计 §f"+p.getName());
+   sender.sendMessage("§7游戏时间 §f"+playTime(p)+" §7死亡 §f"+stat(p,"DEATHS"));
+   sender.sendMessage("§7玩家击杀 §f"+stat(p,"PLAYER_KILLS")+" §7生物击杀 §f"+stat(p,"MOB_KILLS"));
+   return true;
+  }
   if(!sender.hasPermission("galstatus.admin"))return true;
   if(args.length>=1&&args.length<=3&&args[0].equalsIgnoreCase("scanvillages")){
    try{int x=args.length==3?Integer.parseInt(args[1]):0,z=args.length==3?Integer.parseInt(args[2]):0;if(Math.abs((long)x)>20000||Math.abs((long)z)>20000)throw new IllegalArgumentException();VillageSurvey.start(this,sender,x,z);}catch(IllegalArgumentException invalid){sender.sendMessage("Offsets must be integers within 20000");}return true;}
@@ -59,15 +71,16 @@ public final class Status extends JavaPlugin implements Listener {
  }
  private boolean menu(ItemStack item){return item!=null&&item.hasItemMeta()&&item.getItemMeta().hasLore()&&item.getItemMeta().getLore().contains("§8galstatus:menu");}
  @EventHandler public void joined(PlayerJoinEvent e){Bukkit.getScheduler().runTask(this,()->{if(e.getPlayer().isOnline())join(e.getPlayer());});}
- @EventHandler public void quit(PlayerQuitEvent e){boards.remove(e.getPlayer().getUniqueId());previous.remove(e.getPlayer().getUniqueId());}
+ @EventHandler public void quit(PlayerQuitEvent e){statistics.capture(e.getPlayer(),false);boards.remove(e.getPlayer().getUniqueId());previous.remove(e.getPlayer().getUniqueId());}
  @EventHandler public void click(PlayerInteractEvent e){if(e.getHand()!=EquipmentSlot.HAND||!e.getAction().name().startsWith("RIGHT_CLICK")||!menu(e.getItem()))return;e.setCancelled(true);e.getPlayer().performCommand("galhub:cd");}
  @EventHandler public void drop(PlayerDropItemEvent e){if(menu(e.getItemDrop().getItemStack()))e.setCancelled(true);}
  @EventHandler public void move(PlayerMoveEvent e){if(village==null||e.getTo()==null||e.getTo().getWorld()!=village.getWorld())return;WorldBorder border=village.getWorld().getWorldBorder();Location center=border.getCenter();double r=border.getSize()/2;if(Math.abs(e.getTo().getX()-center.getX())>r||Math.abs(e.getTo().getZ()-center.getZ())>r){e.setTo(village.clone());e.getPlayer().sendMessage("§7已到达大厅边界。");}}
  private int stat(Player p,String... names){for(String name:names)try{return p.getStatistic(Statistic.valueOf(name));}catch(IllegalArgumentException ignored){}return 0;}
+ private String playTime(Player p){long minutes=stat(p,"PLAY_ONE_MINUTE","PLAY_ONE_TICK")/1200L;return minutes/60+"h "+minutes%60+"m";}
  private void update(Player p){
   Scoreboard b=boards.get(p.getUniqueId());if(b==null){b=Bukkit.getScoreboardManager().getNewScoreboard();Objective o=b.registerNewObjective("galstatus","dummy");o.setDisplayName("§b圣旮旯群组服");o.setDisplaySlot(DisplaySlot.SIDEBAR);for(int i=0;i<11;i++){String key=ChatColor.values()[i].toString();Team t=b.registerNewTeam("line"+i);t.addEntry(key);o.getScore(key).setScore(11-i);}boards.put(p.getUniqueId(),b);p.setScoreboard(b);}
-  String[] lines={"§f"+p.getName(),"§7所在：§f"+(village!=null?"大厅":"生存服"),"§7生命：§c"+(int)Math.ceil(p.getHealth())+" §7饥饿：§6"+p.getFoodLevel(),"§7等级：§a"+p.getLevel(),"§7玩家击杀：§f"+stat(p,"PLAYER_KILLS"),"§7生物击杀：§f"+stat(p,"MOB_KILLS"),"§7死亡次数：§f"+stat(p,"DEATHS"),"§7游戏时间：§f"+stat(p,"PLAY_ONE_MINUTE","PLAY_ONE_TICK")/72000+" 小时","§7在线：§f"+Bukkit.getOnlinePlayers().size(),"§8────────────","§e输入 /cd 打开菜单"};
+  String[] lines={"§f"+p.getName(),"§7所在：§f"+(village!=null?"大厅":"生存服"),"§7生命：§c"+(int)Math.ceil(p.getHealth())+" §7饥饿：§6"+p.getFoodLevel(),"§7等级：§a"+p.getLevel(),"§7玩家击杀：§f"+stat(p,"PLAYER_KILLS"),"§7生物击杀：§f"+stat(p,"MOB_KILLS"),"§7死亡次数：§f"+stat(p,"DEATHS"),"§7游戏时间：§f"+playTime(p),"§7在线：§f"+Bukkit.getOnlinePlayers().size(),"§8────────────","§e输入 /cd 打开菜单"};
   for(int i=0;i<lines.length;i++){String v=lines[i];if(v.length()>32)v=v.substring(0,32);Team t=b.getTeam("line"+i);int cut=Math.min(16,v.length());if(cut>0&&v.charAt(cut-1)=='§')cut--;String prefix=v.substring(0,cut),suffix=ChatColor.getLastColors(prefix)+v.substring(cut);if(suffix.length()>16)suffix=suffix.substring(0,16);if(!prefix.equals(t.getPrefix()))t.setPrefix(prefix);if(!suffix.equals(t.getSuffix()))t.setSuffix(suffix);}
  }
- public void onDisable(){for(Player p:Bukkit.getOnlinePlayers())if(p.getScoreboard()==boards.get(p.getUniqueId())&&previous.containsKey(p.getUniqueId()))p.setScoreboard(previous.get(p.getUniqueId()));boards.clear();previous.clear();}
+ public void onDisable(){if(statistics!=null){for(Player p:Bukkit.getOnlinePlayers())statistics.capture(p,false);statistics.close();}for(Player p:Bukkit.getOnlinePlayers())if(p.getScoreboard()==boards.get(p.getUniqueId())&&previous.containsKey(p.getUniqueId()))p.setScoreboard(previous.get(p.getUniqueId()));boards.clear();previous.clear();}
 }

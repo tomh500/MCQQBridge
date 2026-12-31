@@ -1,0 +1,60 @@
+{
+  "default": [
+    "galhub.open",
+    "essentials.spawn",
+    "essentials.help",
+    "essentials.rules",
+    "essentials.motd",
+    "bungeecord.command.list"
+  ],
+  "player": [
+    "galhub.open",
+    "galhub.switch",
+    "galhub.common",
+    "galstatus.play",
+    "galstatus.stats",
+    "essentials.sethome.multiple",
+    "essentials.balance",
+    "essentials.pay",
+    "bungeecord.command.server",
+    "bungeecord.command.list",
+    "bungeechat.command.global",
+    "bungeechat.command.local",
+    "bungeechat.command.msg",
+    "chestcommands.open.lobby.yml",
+    "essentials.afk",
+    "essentials.feed",
+    "essentials.hat",
+    "essentials.mail",
+    "essentials.msg"
+  ],
+  "admin2": [
+    "essentials.kick",
+    "essentials.mute",
+    "essentials.tempban",
+    "essentials.seen",
+    "essentials.geoip.show",
+    "bungeecord.command.find"
+  ],
+  "admin3": [
+    "essentials.ban",
+    "essentials.unban",
+    "essentials.tp",
+    "essentials.tphere",
+    "essentials.invsee",
+    "essentials.enderchest",
+    "essentials.gamemode",
+    "essentials.gamemode.survival",
+    "essentials.gamemode.creative",
+    "essentials.gamemode.spectator",
+    "essentials.give",
+    "essentials.time",
+    "essentials.time.set",
+    "essentials.weather",
+    "essentials.setwarp",
+    "essentials.delwarp",
+    "bungeecord.command.alert",
+    "bungeecord.command.kick",
+    "bungeecord.command.send"
+  ]
+}

@@ -161,6 +161,8 @@ def create_app(cfg, resolver=resolve, *, status_clock=None, status_monotonic=Non
         return web.json_response(await asyncio.to_thread(store.verify_link, data["code"], actor))
 
     app.router.add_get("/healthz", health)
+    from . import game_statistics
+    game_statistics.register(app, cfg)
     app.router.add_get("/v1/status", status)
     app.router.add_post("/v1/bind", bind)
     app.router.add_post("/v1/query", query)

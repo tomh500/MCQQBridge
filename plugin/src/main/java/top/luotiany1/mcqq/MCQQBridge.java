@@ -177,8 +177,11 @@ public final class MCQQBridge extends Plugin implements Listener {
                 int length = 0, count;
                 while (length < bytes.length && (count = stream.read(bytes, length, bytes.length - length)) != -1) length += count;
                 String result = new String(bytes, 0, length, StandardCharsets.UTF_8);
-                if (result.equals("allow")) return true;
-                if (result.equals("deny")) return false;
+                if (result.equals("allow") || result.equals("deny")) {
+                    boolean bound = result.equals("allow");
+                    PlayerMembership.synchronize(incoming, bound);
+                    return bound;
+                }
                 throw new IllegalStateException("Invalid whitelist response");
             }
         } finally { connection.disconnect(); }
