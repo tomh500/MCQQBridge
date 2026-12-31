@@ -1,80 +1,69 @@
-# VanillaMaster 0.1.0
+# VanillaMaster 0.2.0
 
-原版 Windows x64 客户端的 DLL 事件桥，目标为 Java Edition 26.2、26.3、26.4、26.4.1，使用 Java 25。无需 Fabric、Forge 或 NeoForge。
+原版 Java Edition 26.2、26.3、26.4、26.4.1 的 Windows x64 客户端接入工具，目标 JVM 为 Java 25。
 
-C++ DLL 通过 JVM JVMTI 在启动时加载，经 JNI 调用 Java Class-File API，为客户端 tick、自定义数据包 codec 和接收入口添加钩子。复用 SpigotMaster 的 `mcqq:gal`、能力协商、结构化事件及 RPC，不改变服务端协议。服务器只能发送数据，入口类由本机 JVM 参数指定。
+## 玩家使用
 
-这是启动时 DLL 接入；不附加已运行的游戏进程。DLL 和 Java 桥必须放在同一目录，保留文件名：
+只需分发 `VanillaMaster-0.2.0.exe` 一份文件。无需安装 Fabric、Forge、NeoForge 或单独的 Java 环境，也不用修改游戏启动参数。
 
-```text
-VanillaMaster-0.1.0.dll
-VanillaMaster-0.1.0.jar
-```
+1. 正常启动原版客户端，并保持游戏运行。
+2. 打开工具，选择自己的 Minecraft 进程。没有找到时点“刷新”。
+3. 点击“可用 mods 列表”，勾选所需功能。首版只有“游戏内语音”，默认勾选。
+4. 点击“注入”，等待工具显示游戏已确认接入成功。
 
-在原版实例的 JVM 参数中添加（路径按实际位置填写）：
+工具用 NinaUI 原生控件编写，NinaUI 和 C++ CRT 静态链接。DLL、Java 桥、固定用途的 JVM Attach 辅助程序、精简 Java 运行库及许可证全部内嵌在 EXE 中。JVM 加载 DLL/JAR 需要文件路径，工具会将内嵌文件解包到当前用户私有的 `%LOCALAPPDATA%/VanillaMaster/0.2.0/<构建哈希>/`，逐文件核对内容后使用；玩家不用手动摆放文件。
 
-```text
-"-agentpath:C:\MC\VanillaMaster-0.1.0\VanillaMaster-0.1.0.dll"
--Dvanillamaster.entrypoint=top.luotiany1.example.ClientEvents
-```
+使用 JVM 官方 Attach/JVMTI 重转换机制，只允许选择当前用户的原版 MC 进程，固定加载本工具内嵌、校验过的组件。禁用 Attach 或动态 Agent 的 JVM 会明确报错；工具不绕过这些限制，也不提权。不要与其他 Master 客户端同时安装。已接入后不重复安装；更改 mod 选择或升级版本需要重启该游戏实例。
 
-将自己的事件类 JAR 加入同一实例的 Java classpath。入口只加载本机类，不接收服务器下发代码。只安装 DLL/桥 JAR 而未配置入口时，客户端仍能协商和响应 `mastergal:client_info`，但没有自定义游戏事件处理器。不要和其他 Master 客户端重复安装。
+## 游戏内语音
 
-快速试用可将入口参数换成下面这一行，使用桥 JAR 内置的示例。它在聊天栏显示握手成功、SpigotMaster 通知和现有探险手册示例的状态/附近签到事件：
+原版适配器复用现有 GalVoice 的跨加载器共用实现：协议/编解码在 `common`，设备和设置在 `client-common`；现代客户端行为与设置页的模板目前位于 Fabric 源码目录，现有 Forge、NeoForge 也从这些模板生成。模板的目录位置不代表 Fabric 专属协议。原版只替换加载器事件、按键注册和绘制入口：
 
-```text
--Dvanillamaster.entrypoint=top.luotiany1.mcqq.crossplay.VanillaExample
-```
+- 按住鼠标键 4 发言；在 Minecraft 控制设置中可以改键。
+- V 或 `/galvoice` 打开语音设置，选择麦克风/播放设备，调整增益和音量。
+- 服务端允许时可切换附近/同世界收听。队伍、对局和观战隔离由现有 GalVoice 服务端执行。
+- 在菜单中、失去焦点、断线或切服后停止采集并清空旧队列；必须松开后重新按住才能开始下一次发言。
+- 发言者提示在聊天栏附近显示，中文和英文文本沿用 Fabric 资源。
+- 配置仍为游戏目录的 `config/galvoice.properties`。按键由原版控制设置保存至该实例的 `options.txt`。
 
-## 简单事件接口
+复用 `galvoice:upload_v1`、`galvoice:audio_v1` 和收听模式事件，经 SpigotMaster/BungeeMaster 的现有 GAL 通道转发；与现有 GalVoice 服务端互通。不启用语音时只接入事件桥。麦克风仅在用户按住发言键且满足游戏状态条件时打开。
+
+## 事件接口
+
+继续提供 `VanillaMaster.listenForEvent`、`notifyToServer`、`listenForFunction`、`callFunction`、`onReady`。本机自定义入口可通过可选 JVM 属性 `vanillamaster.entrypoint` 指定；普通玩家使用工具不需要这些参数。服务器不能下发可执行代码。
 
 ```java
-package top.luotiany1.example;
-
-import java.util.Map;
-import top.luotiany1.mcqq.crossplay.VanillaMaster;
-
-public final class ClientEvents {
-    public static void initialize() {
-        VanillaMaster.listenForEvent("demo", "game", "PlayerReady", data -> {
-            System.out.println("服务端游戏事件：" + data);
-            VanillaMaster.notifyToServer("demo", "game", "Ack", Map.of("ok", true));
-        });
-        VanillaMaster.listenForFunction("demo", "game", "ClientStatus",
-                args -> Map.of("ready", true));
-    }
+public static void initialize() {
+    VanillaMaster.listenForEvent("demo", "game", "PlayerReady", data -> {
+        VanillaMaster.notifyToServer("demo", "game", "Ack", Map.of("ok", true));
+    });
 }
 ```
 
-在 `initialize()` 中一次注册所有处理器，入口与回调都在游戏主线程执行。处理器不要阻塞主线程。`notifyToServer()` 返回 `CompletableFuture<Boolean>`：对端未声明事件时为 `false`；`callFunction()` 返回 `CompletableFuture<Map<String,Object>>`，支持超时、对端错误和会话关闭失败。调用接口会转交游戏主线程，并在调用时复制数据。
+处理器在游戏主线程注册并执行；请求和事件发送会转交游戏主线程。语音采集和播放使用现有 GalVoice 的独立工作线程。普通事件订阅示例和协议见 [探险手册事件](../demo/EVENTS.md)。
 
-已有二进制 GAL 动作使用 `listenForEvent("mastergal:notice", bytes -> ...)` 和 `notifyToServer("namespace:action", bytes)`。`onReady(() -> ...)` 在每次会话握手成功时触发；可在这里开始发送请求。
+## 构建
 
-服务端对应调用示例（`master` 为现有 `SpigotMasterGAL` 实例）：
-
-```java
-master.listenForEvent("demo", "game", "Ack", (player, data) -> {
-    // 根据玩家对象与服务端游戏状态处理确认。
-});
-// 玩家已完成 GAL 握手后调用：
-master.notifyToClient(player, "demo", "game", "PlayerReady", Map.of("name", player.getName()));
-```
-
-服务端使用现有 SpigotMaster `GalEventApi`，注册 `Ack`、发送 `PlayerReady`，三段名称及大小写保持一致。示例参见 [事件示例](../demo/EVENTS.md)。这是订阅服务器明确转发的游戏事件，不会自动转发全部 Bukkit 事件；权限及游戏规则继续由服务器检查。
-
-## 构建与验证
-
-安装 Java 25 JDK、CMake、Visual Studio C++ x64 工具，准备本地原版客户端 JAR 和启动器 libraries：
+需要 Java 25 JDK、CMake、MSVC x64 和 Windows SDK。源码入口仍在 MCQQBridge，NinaUI 与 GalVoice 仅作为只读源码依赖，不向上游目录写构建产物。
 
 ```powershell
-./build.ps1 -MinecraftJar C:/cache/26.2/minecraft-client.jar -Libraries C:/MC/libraries
-./test.ps1 -MinecraftCache C:/cache -Libraries C:/MC/libraries
+./build.ps1 -Injector `
+  -NinaSource C:/Users/you/source/repos/NinaUI `
+  -VoiceRoot C:/work/ShengGalaSMP-Plugins/GalVoice
+./test.ps1
 ```
 
-测试缓存目录下分别提供 `26.2/minecraft-client.jar` 等四个版本。默认使用本机 Fabric Loom 客户端缓存、相邻的 `mojang_minecraft_info.json` 和对应 Gradle 依赖缓存；也可通过 `-Libraries` 指定启动器依赖目录。客户端 JAR 旁必须有 `mojang_minecraft_info.json` 或同名 `.json` 版本清单，用于准确选择各版本依赖。运行不需要 Fabric。产物在 `build/VanillaMaster-0.1.0`。
+默认使用本机 Fabric Loom 中四个原版客户端 JAR 与版本清单、Gradle 精确依赖缓存。可通过 `-MinecraftJar`、`-Libraries` 指定本地原版文件。客户端 JAR 旁须有 `mojang_minecraft_info.json` 或同名 `.json` 清单。语音适配需要四版 JAR 位于同一缓存根目录的各版本子目录。
 
-自动测试不启动游戏或服务器：验证四版本三个注入入口的字节码，实际以 `-agentpath` 加载 DLL，测试消息 codec、帧长限制、原版其他频道回退，以及双向结构化事件、RPC、重置和再次握手。真实客户端连接现有开发服、切服、断线和重连仍须单独验证。
+产物目录 `build/VanillaMaster-0.2.0` 中的 EXE 就是玩家交付件；同目录 DLL、桥 JAR 与辅助 JAR 用于开发检查，无需一起分发。旧版 0.1.0 的启动加载交付路径保持不变。
 
-0.1.0 本机记录：26.2、26.3、26.4、26.4.1 均通过上述离线回归，包含游戏阶段与配置阶段完整自定义包编码/解码、客户端频道注册。尚未完成真实玩家进服验收，也未部署到现有客户端或正式服。
+## 验证边界
 
-只提供事件和请求响应能力；没有声明自定义菜单渲染、Fabric 原生注册、JEI 或其他加载器能力。原版服务器和未安装 SpigotMaster 的服务器不会建立事件会话。重连会清除旧会话，上一连接排队中的事件不会进入新连接。
+- 四版本 Java 适配器编译、六个目标类八个字节码钩子、数据包 codec 和结构化事件/RPC 回归。
+- 在本测试自行创建、未启动游戏的 JVM 中先加载真实客户端类，再通过官方 Attach 加载 DLL，检查已加载类重转换及实际数据包处理。测试不接入玩家进程。
+- 复用 Fabric 的语音编解码、默认设备/音量/收听范围及配置保存回归，不打开音频设备。
+- 单文件资源解包、精简内嵌运行库和隐藏 NinaUI 窗口启动检查。
+
+以上不等于真实玩家验收。真实游戏中的麦克风采集、扬声器播放、HUD、改键、进服对讲和切服仍需实机验收；本轮未修改已有客户端，也未部署服务端。相关测试输出保存在本目录 `build`。
+
+NinaUI 与 GalVoice 的 MIT 许可随内嵌组件保留；精简 Java 运行库保留其原始法律文件。

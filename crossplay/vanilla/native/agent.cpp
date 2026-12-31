@@ -1,18 +1,40 @@
 #include <jni.h>
 #include <jvmti.h>
 #include <windows.h>
+#include <atomic>
 #include <cstdio>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 namespace {
 jclass transformer = nullptr;
 jmethodID transform = nullptr;
+bool voice_requested = false;
+std::atomic<bool> failed{false};
+std::atomic_flag installing = ATOMIC_FLAG_INIT;
 
 bool target(const char* name) {
-    return name && (std::string(name) == "net/minecraft/client/Minecraft" ||
-        std::string(name) == "net/minecraft/network/protocol/common/custom/DiscardedPayload" ||
-        std::string(name) == "net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl");
+    if (!name) return false;
+    const std::string value(name);
+    return value == "net/minecraft/client/Minecraft" ||
+        value == "net/minecraft/network/protocol/common/custom/DiscardedPayload" ||
+        value == "net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl" ||
+        value == "net/minecraft/client/multiplayer/ClientPacketListener" ||
+        value == "net/minecraft/client/gui/Hud" ||
+        value == "net/minecraft/client/resources/language/ClientLanguage";
+}
+
+void property(JNIEnv* env, const char* key, const char* value) {
+    jclass system = env->FindClass("java/lang/System");
+    jmethodID setter = env->GetStaticMethodID(system, "setProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
+    jstring name = env->NewStringUTF(key);
+    jstring text = env->NewStringUTF(value);
+    jobject previous = env->CallStaticObjectMethod(system, setter, name, text);
+    if (previous) env->DeleteLocalRef(previous);
+    env->DeleteLocalRef(name);
+    env->DeleteLocalRef(text);
+    env->DeleteLocalRef(system);
 }
 
 void JNICALL class_file(jvmtiEnv* ti, JNIEnv* env, jclass, jobject, const char* name,
@@ -26,6 +48,9 @@ void JNICALL class_file(jvmtiEnv* ti, JNIEnv* env, jclass, jobject, const char* 
     if (env->ExceptionCheck()) {
         env->ExceptionDescribe();
         env->ExceptionClear();
+        failed = true;
+        property(env, "vanillamaster.native.ready", "false");
+        property(env, "vanillamaster.status", "failed:unsupported class layout");
         std::fprintf(stderr, "[VanillaMaster] Hook failed: %s\n", name);
     } else if (result) {
         jsize size = env->GetArrayLength(result);
@@ -33,6 +58,10 @@ void JNICALL class_file(jvmtiEnv* ti, JNIEnv* env, jclass, jobject, const char* 
             env->GetByteArrayRegion(result, 0, size, reinterpret_cast<jbyte*>(*out));
             *out_length = size;
             std::fprintf(stderr, "[VanillaMaster] Hooked %s\n", name);
+        } else {
+            failed = true;
+            property(env, "vanillamaster.native.ready", "false");
+            property(env, "vanillamaster.status", "failed:hook allocation");
         }
     }
     if (result) env->DeleteLocalRef(result);
@@ -40,53 +69,109 @@ void JNICALL class_file(jvmtiEnv* ti, JNIEnv* env, jclass, jobject, const char* 
     env->DeleteLocalRef(input);
 }
 
-void JNICALL vm_init(jvmtiEnv* ti, JNIEnv* env, jthread) {
-    jclass local = env->FindClass("top/luotiany1/mcqq/crossplay/VanillaTransformer");
+bool prepare(jvmtiEnv* ti) {
+    HMODULE module = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            reinterpret_cast<LPCWSTR>(&prepare), &module)) return false;
+    wchar_t path[32768];
+    DWORD size = GetModuleFileNameW(module, path, 32768);
+    if (!size || size >= 32768) return false;
+    auto jar = std::filesystem::path(path).parent_path() / L"VanillaMaster-0.2.0.jar";
+    std::error_code error;
+    auto utf8 = jar.u8string();
+    if (!std::filesystem::is_regular_file(jar, error) ||
+            ti->AddToSystemClassLoaderSearch(reinterpret_cast<const char*>(utf8.c_str())) != JVMTI_ERROR_NONE) return false;
+    jvmtiCapabilities capabilities{};
+    capabilities.can_generate_all_class_hook_events = 1;
+    capabilities.can_retransform_classes = 1;
+    return ti->AddCapabilities(&capabilities) == JVMTI_ERROR_NONE;
+}
+
+bool install(jvmtiEnv* ti, JNIEnv* env) {
+    property(env, "vanillamaster.native.ready", "false");
+    property(env, "vanillamaster.status", "loading");
+    property(env, "vanillamaster.voice", voice_requested ? "true" : "false");
+    jclass loader_type = env->FindClass("java/lang/ClassLoader");
+    jmethodID get_loader = env->GetStaticMethodID(loader_type, "getSystemClassLoader", "()Ljava/lang/ClassLoader;");
+    jobject loader = env->CallStaticObjectMethod(loader_type, get_loader);
+    jmethodID load = env->GetMethodID(loader_type, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
+    jstring name = env->NewStringUTF("top.luotiany1.mcqq.crossplay.VanillaTransformer");
+    auto local = static_cast<jclass>(env->CallObjectMethod(loader, load, name));
     if (local) {
         transformer = static_cast<jclass>(env->NewGlobalRef(local));
         transform = env->GetStaticMethodID(transformer, "transform", "(Ljava/lang/String;[B)[B");
         env->DeleteLocalRef(local);
     }
+    env->DeleteLocalRef(name);
+    env->DeleteLocalRef(loader);
+    env->DeleteLocalRef(loader_type);
     if (env->ExceptionCheck() || !transformer || !transform) {
         env->ExceptionDescribe();
-        env->FatalError("VanillaMaster Java bridge could not be loaded");
+        env->ExceptionClear();
+        return false;
+    }
+    return ti->SetEventNotificationMode(JVMTI_ENABLE, JVMTI_EVENT_CLASS_FILE_LOAD_HOOK, nullptr) == JVMTI_ERROR_NONE;
+}
+
+void JNICALL vm_init(jvmtiEnv* ti, JNIEnv* env, jthread) {
+    if (!install(ti, env)) {
+        property(env, "vanillamaster.status", "failed:bridge load");
         return;
     }
-    if (ti->SetEventNotificationMode(JVMTI_ENABLE, JVMTI_EVENT_CLASS_FILE_LOAD_HOOK, nullptr) != JVMTI_ERROR_NONE)
-        env->FatalError("VanillaMaster class hook could not be enabled");
+    property(env, "vanillamaster.native.ready", "true");
+}
+
+bool options_valid(const char* options) {
+    if (!options || !*options || std::string(options) == "voice=0") return true;
+    if (std::string(options) != "voice=1") return false;
+    voice_requested = true;
+    return true;
+}
+
+bool callbacks(jvmtiEnv* ti) {
+    jvmtiEventCallbacks events{};
+    events.VMInit = vm_init;
+    events.ClassFileLoadHook = class_file;
+    return ti->SetEventCallbacks(&events, sizeof(events)) == JVMTI_ERROR_NONE;
 }
 }
 
 extern "C" JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM* vm, char* options, void*) {
     jvmtiEnv* ti = nullptr;
-    if (vm->GetEnv(reinterpret_cast<void**>(&ti), JVMTI_VERSION_1_2) != JNI_OK) return JNI_ERR;
-    HMODULE module = nullptr;
-    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-            reinterpret_cast<LPCWSTR>(&Agent_OnLoad), &module)) return JNI_ERR;
-    wchar_t path[32768];
-    DWORD size = GetModuleFileNameW(module, path, 32768);
-    if (!size || size >= 32768) return JNI_ERR;
-    auto jar = std::filesystem::path(path).parent_path() / L"VanillaMaster-0.1.0.jar";
-    // The bridge is selected locally beside this DLL, never by a server packet.
-    if (options && *options) {
-        std::fprintf(stderr, "[VanillaMaster] This agent takes no options\n");
+    if (!options_valid(options) || vm->GetEnv(reinterpret_cast<void**>(&ti), JVMTI_VERSION_1_2) != JNI_OK) return JNI_ERR;
+    if (!prepare(ti) || !callbacks(ti)) return JNI_ERR;
+    return ti->SetEventNotificationMode(JVMTI_ENABLE, JVMTI_EVENT_VM_INIT, nullptr) == JVMTI_ERROR_NONE ? JNI_OK : JNI_ERR;
+}
+
+extern "C" JNIEXPORT jint JNICALL Agent_OnAttach(JavaVM* vm, char* options, void*) {
+    if (installing.test_and_set() || transformer) return JNI_ERR;
+    jvmtiEnv* ti = nullptr;
+    JNIEnv* env = nullptr;
+    if (!options_valid(options) || vm->GetEnv(reinterpret_cast<void**>(&ti), JVMTI_VERSION_1_2) != JNI_OK ||
+            vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_8) != JNI_OK) return JNI_ERR;
+    // Only JVM-supported attach/retransformation is used; disabled attach is not bypassed.
+    if (!prepare(ti) || !callbacks(ti) || !install(ti, env)) return JNI_ERR;
+    jint count = 0;
+    jclass* loaded = nullptr;
+    if (ti->GetLoadedClasses(&count, &loaded) != JVMTI_ERROR_NONE) return JNI_ERR;
+    std::vector<jclass> selected;
+    for (jint index = 0; index < count; ++index) {
+        char* signature = nullptr;
+        if (ti->GetClassSignature(loaded[index], &signature, nullptr) == JVMTI_ERROR_NONE && signature) {
+            std::string name(signature);
+            if (name.size() > 2 && target(name.substr(1, name.size() - 2).c_str())) selected.push_back(loaded[index]);
+            else env->DeleteLocalRef(loaded[index]);
+            ti->Deallocate(reinterpret_cast<unsigned char*>(signature));
+        } else env->DeleteLocalRef(loaded[index]);
+    }
+    ti->Deallocate(reinterpret_cast<unsigned char*>(loaded));
+    auto result = selected.empty() ? JVMTI_ERROR_INVALID_CLASS :
+        ti->RetransformClasses(static_cast<jint>(selected.size()), selected.data());
+    for (jclass type : selected) env->DeleteLocalRef(type);
+    if (result != JVMTI_ERROR_NONE || failed) {
+        property(env, "vanillamaster.status", "failed:retransformation");
         return JNI_ERR;
     }
-    auto utf8 = jar.u8string();
-    std::error_code file_error;
-    if (!std::filesystem::is_regular_file(jar, file_error) ||
-            ti->AddToSystemClassLoaderSearch(reinterpret_cast<const char*>(utf8.c_str())) != JVMTI_ERROR_NONE) {
-        std::fprintf(stderr, "[VanillaMaster] Missing or unreadable sibling VanillaMaster-0.1.0.jar\n");
-        return JNI_ERR;
-    }
-    jvmtiCapabilities capabilities{};
-    capabilities.can_generate_all_class_hook_events = 1;
-    if (ti->AddCapabilities(&capabilities) != JVMTI_ERROR_NONE) return JNI_ERR;
-    jvmtiEventCallbacks callbacks{};
-    callbacks.VMInit = vm_init;
-    callbacks.ClassFileLoadHook = class_file;
-    if (ti->SetEventCallbacks(&callbacks, sizeof(callbacks)) != JVMTI_ERROR_NONE ||
-            ti->SetEventNotificationMode(JVMTI_ENABLE, JVMTI_EVENT_VM_INIT, nullptr) != JVMTI_ERROR_NONE)
-        return JNI_ERR;
+    property(env, "vanillamaster.native.ready", "true");
     return JNI_OK;
 }
