@@ -11,6 +11,7 @@
 - [探险手册示例与开发步骤](demo/README.md) · [示例事件协议](demo/EVENTS.md)
 - [BungeeMaster](docs/BungeeMaster-GAL.md)
 - [FabricMaster](docs/FabricMaster-GAL.md)
+- [VanillaMaster 原版 DLL 事件桥](vanilla/README.md)
 - [ForgeMaster 版本与构建](../CONTRACT.md)
 - [BedrockMaster](docs/BedrockPack.md)
 - [界面映射与验收](docs/MenuMapping.md)
