@@ -15,15 +15,42 @@ public final class StatisticsExport implements AutoCloseable {
     private final JavaPlugin plugin;
     private final Path directory;
     private final ExecutorService writer = Executors.newSingleThreadExecutor();
+    private final Map<UUID, Session> sessions = new HashMap<>();
+
+    private static final class Session {
+        final long started = System.nanoTime();
+        final CompletableFuture<Long> previous;
+        Session(CompletableFuture<Long> previous) { this.previous = previous; }
+    }
 
     public StatisticsExport(JavaPlugin plugin) {
         this.plugin = plugin;
         directory = plugin.getDataFolder().toPath().resolve("statistics");
     }
 
+    private Session session(UUID id) {
+        return sessions.computeIfAbsent(id, ignored -> new Session(CompletableFuture.supplyAsync(() -> {
+            Path path = directory.resolve(id + ".json");
+            try {
+                String saved = new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
+                java.util.regex.Matcher value = java.util.regex.Pattern.compile("\"tracked_online_ms\"\\s*:\\s*(\\d+)").matcher(saved);
+                return value.find() ? Long.parseLong(value.group(1)) : 0L;
+            } catch (NoSuchFileException missing) { return 0L; }
+            catch (IOException | NumberFormatException failure) {
+                throw new CompletionException(failure);
+            }
+        }, writer)));
+    }
+
+    public void connected(Player player) { session(player.getUniqueId()); }
+
     public void capture(Player player, boolean online) {
+        UUID id = player.getUniqueId();
+        Session session = session(id);
+        long elapsed = Math.max(0, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - session.started));
+        if (!online) sessions.remove(id);
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("schema_version", 1);
+        data.put("schema_version", 2);
         data.put("updated_at", System.currentTimeMillis());
         data.put("uuid", player.getUniqueId().toString());
         data.put("name", player.getName());
@@ -60,22 +87,35 @@ public final class StatisticsExport implements AutoCloseable {
             }
         }
         data.put("statistics", statistics);
-        String json = json(data);
+        data.put("native", NativeStatistics.capture(player));
         Path target = directory.resolve(player.getUniqueId() + ".json");
         writer.execute(() -> {
             Path temporary = target.resolveSibling(target.getFileName() + ".tmp");
             try {
                 Files.createDirectories(directory);
-                Files.write(temporary, json.getBytes(StandardCharsets.UTF_8));
+                data.put("tracked_online_ms", Math.addExact(session.previous.join(), elapsed));
+                byte[] encoded = json(data).getBytes(StandardCharsets.UTF_8);
+                Path outbox = directory.getParent().resolve("statistics-outbox");
+                Files.createDirectories(outbox);
+                Path queued = outbox.resolve(id + "-" + data.get("updated_at") + "-" + UUID.randomUUID() + ".json");
+                Path pending = queued.resolveSibling(queued.getFileName() + ".tmp");
+                Files.write(pending, encoded);
+                move(pending, queued);
+                Files.write(temporary, encoded);
                 try {
                     Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
                 } catch (AtomicMoveNotSupportedException unsupported) {
                     Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
                 }
-            } catch (IOException failure) {
-                plugin.getLogger().warning("Statistics export failed: " + failure.getMessage());
+            } catch (IOException | CompletionException | ArithmeticException failure) {
+                plugin.getLogger().warning("Statistics export failed: " + failure.getClass().getSimpleName());
             }
         });
+    }
+
+    private static void move(Path source, Path target) throws IOException {
+        try { Files.move(source, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE); }
+        catch (AtomicMoveNotSupportedException unsupported) { Files.move(source, target, StandardCopyOption.REPLACE_EXISTING); }
     }
 
     static String json(Object value) {

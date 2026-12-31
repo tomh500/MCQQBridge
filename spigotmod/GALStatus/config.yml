@@ -1,4 +1,7 @@
 lobby: false
+scoreboard:
+  enabled: true
+  yield-to-game: true
 protect-farmland: true
 village-x: -248
 village-z: 8

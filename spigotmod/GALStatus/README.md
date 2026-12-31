@@ -1,8 +1,16 @@
-# GALStatus 0.2.1
+# GALStatus 0.3.0
+
+四服每 60 秒采集一次，加入、退出和正常停服时补充快照。`schema_version=2` 保留原版统计，同时增加 `tracked_online_ms`，从安装本版开始累计真实连接毫秒，包含 AFK。旧文件缺少这个字段时从零开始记录。原版游戏 tick 继续使用原统计字段。计时使用单调时钟，写盘线程读取上次累计值，重连及正常重启后接续。
+
+BW 的 `native.bedwars1058` 读取已加载的原生缓存，包含胜负、普通及最终击杀、死亡、拆床和场次。缓存未就绪会标记不可用。QQ API 同时只读 BW 现有 SQLite 或 MySQL 历史数据，在线时优先原生缓存。原版统计与 BW 原生统计分别保留各自口径。
+
+`scoreboard.enabled=false` 用于 BW，仅采集数据。其他子服使用统一风格，`scoreboard.yield-to-game=true` 时遇到玩法侧栏让出，玩法侧栏消失后恢复。
+
+QQ API 使用现有 MySQL 凭据写入 `mcqq_game_statistics_snapshots`，按服、UUID、采样毫秒去重。`statistics-outbox` 保存待入库快照，确认提交后清理。历史不自动删除。`GET /v1/statistics/<UUID>/history?start=<毫秒>&end=<毫秒>&limit=200` 返回实际采样时间和截断标记，沿用 `bot_token` 鉴权。快照精度为 60 秒，活动统计应保留实际边界时间，并处理缺失基线及计数重置。
 
 新增 `/galstats` 个人统计及原版全部统计分类导出，覆盖采集、合成、使用、拾取、丢弃、实体击杀、移动距离和累计游戏时间。原版统计随游戏账号加载，已存在的历史统计在玩家下次登录后进入导出文件。侧栏游戏时间显示小时和分钟。
 
-每分钟在服务端线程读取在线玩家统计，退出和停服时保存离线快照，专用写盘线程通过临时文件和原子替换写入 `plugins/GALStatus/statistics/<UUID>.json`。读取方按 `schema_version=1` 解析，`updated_at` 是 Unix 毫秒，原版统计使用原始计量单位，时间为 tick、距离为厘米。各子服独立保留统计，汇总方按实际用途选择统计口径。
+每分钟在服务端线程读取在线玩家统计，退出和停服时保存离线快照，专用写盘线程通过临时文件和原子替换写入 `plugins/GALStatus/statistics/<UUID>.json`。API 兼容版本 1、2，`updated_at` 是 Unix 毫秒，原版统计使用原始计量单位，时间为 tick、距离为厘米。各子服独立保留统计，汇总方按实际用途选择统计口径。
 
 QQ API 提供 `GET /v1/statistics/<UUID>`，沿用现有 `bot_token` Bearer 鉴权，QQ 桥与 C++ 总代可经受控后端调用此接口。默认读取 `/home/ubuntu/mcserver`，可用 API 配置 `game_statistics_root` 指定运行根目录。结果包含各服快照和 `stale`，超过三分钟的快照按离线返回。客户端游戏插件消息不能调用此服务接口。
 
@@ -12,7 +20,7 @@ LP 权限 `galstatus.stats` 允许查询个人统计，`galstatus.play` 允许�
 
 lobby 默认 false。仅大厅设置为 true，并在迁移前通过 /locate Village 确认 village-x/z。在附近寻找地面安全点，更新世界与 Essentials default/newbies 出生点；村庄半径默认 96 格，设置以该半径两倍为边长的原版可见方形边界，越界返回与此方形范围一致。加入大厅时返回村庄，空槽发放右键菜单星星，不覆盖已有物品。现有建筑和地图保持原样。
 
-构建：./build.ps1。只安装到大厅和生存服。配置与出生点是服务器运行状态，不从开发世界复制到生产。
+构建使用 `./build.ps1`。四服分别配置 `server-id`，BW 关闭本插件侧栏。配置与出生点是服务器运行状态，不从开发世界复制到生产。
 
 管理员可用 `/galstatus scanvillages [中心X 中心Z]` 比较附近自然村庄：在当前 1.12.2 大厅查询结构位置，分 tick 采样 96×96 区域的地面高度、水面与平原比例，结果写入插件运行目录 village-survey.csv。过程可能生成未探索区块；不是创建另一台测试服。该勘察入口只在 1.12.2 实测，不作为新版生存服功能。
 
