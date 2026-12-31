@@ -22,7 +22,7 @@ def bedwars_rows(root, player_uuid=None):
         connection = pymysql.connect(host=options["host"], port=int(options.get("port", 3306)),
                                      user=options["user"], password=options["pass"], database=options["database"],
                                      charset="utf8mb4", connect_timeout=4, read_timeout=8,
-                                     ssl={} if options.get("ssl") else None)
+                                     ssl={"check_hostname": False} if options.get("ssl") else None)
         placeholder = "%s"
     else:
         path = directory / "Cache/shop.db"

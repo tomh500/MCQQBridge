@@ -12,6 +12,20 @@ from mcqq.game_statistics_history import History, bedwars_rows
 
 
 class GameStatisticsTests(unittest.TestCase):
+    def test_native_mysql_ssl_flag_enables_driver_tls(self):
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root) / "server/bw/plugins/BedWars1058"
+            directory.mkdir(parents=True)
+            (directory / "config.yml").write_text(
+                "database:\n  enable: true\n  host: localhost\n  user: test\n  pass: unused\n  database: disposable\n  ssl: true\n", encoding="utf-8")
+            with patch("mcqq.game_statistics_history.pymysql.connect") as connect:
+                cursor = connect.return_value.cursor.return_value
+                cursor.description = [("uuid",)]
+                cursor.fetchall.return_value = []
+                self.assertEqual(bedwars_rows(root), [])
+                self.assertTrue(connect.call_args.kwargs["ssl"])
+                connect.return_value.close.assert_called_once()
+
     def test_preprovisioned_history_does_not_require_create_privilege(self):
         with patch("mcqq.game_statistics_history.pymysql.connect") as connect:
             cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
