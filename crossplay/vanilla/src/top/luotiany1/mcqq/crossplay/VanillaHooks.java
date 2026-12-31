@@ -23,7 +23,6 @@ public final class VanillaHooks {
     private static boolean registering;
     private static boolean enabled;
     private static long nextHello;
-    private static VanillaVoiceAdapter voice;
 
     static GalEventApi<Minecraft> events() { return EVENTS; }
     static GalApi<Minecraft> api() { return API; }
@@ -40,26 +39,20 @@ public final class VanillaHooks {
             return;
         }
         API.onRequest("mastergal:client_info", (client, payload) -> version.getBytes(StandardCharsets.UTF_8));
+        API.onEvent("galclient:overlay_v1", (client, bytes) -> NativeOverlay.send(bytes));
         String entrypoint = System.getProperty("vanillamaster.entrypoint", "");
         registering = true;
         try {
-            if (Boolean.getBoolean("vanillamaster.voice")) {
-                String adapter = version.replace('.', '_');
-                voice = (VanillaVoiceAdapter) Class.forName("top.luotiany1.galvoice.VanillaVoice" + adapter)
-                        .getConstructor().newInstance();
-                voice.initialize(API);
-            }
             if (!entrypoint.isBlank()) {
                 Class<?> type = Class.forName(entrypoint, true, ClassLoader.getSystemClassLoader());
                 type.getMethod("initialize").invoke(null);
             }
             enabled = true;
             System.setProperty("vanillamaster.version", VanillaMaster.VERSION);
-            System.setProperty("vanillamaster.mods", voice == null ? "" : "galvoice");
+            System.setProperty("vanillamaster.mods", "");
             System.setProperty("vanillamaster.status", "ready");
             LOG.log(System.Logger.Level.INFO, "VanillaMaster " + VanillaMaster.VERSION + " ready on " + version);
         } catch (ReflectiveOperationException | RuntimeException failure) {
-            if (voice != null) { voice.close(); voice = null; }
             System.setProperty("vanillamaster.status", "failed:client initialization");
             LOG.log(System.Logger.Level.ERROR, "Local entrypoint failed; event bridge disabled", failure);
         } finally { registering = false; }
@@ -70,7 +63,7 @@ public final class VanillaHooks {
             if (enabled) {
                 enabled = false;
                 API.close(Minecraft.getInstance());
-                if (voice != null) voice.reset();
+                NativeOverlay.close();
             }
             return;
         }
@@ -82,7 +75,7 @@ public final class VanillaHooks {
                 && current.getConnection().getPacketListener() == current;
         if (!playing) current = null;
         if (session != current) {
-            if (voice != null) voice.reset();
+            NativeOverlay.close();
             API.close(client);
             session = current;
             nextHello = 0;
@@ -95,34 +88,27 @@ public final class VanillaHooks {
             API.begin(client);
         }
         API.expire();
-        if (voice != null) {
-            if (session != null && session.getCommands().getRoot().getChild("galvoice") == null) {
-                session.getCommands().register(com.mojang.brigadier.builder.LiteralArgumentBuilder
-                        .<net.minecraft.client.multiplayer.ClientSuggestionProvider>literal("galvoice").executes(context -> {
-                            voice.requestSettings();
-                            return 1;
-                        }));
-            }
-            voice.tick(client);
+        for (int count = 0; count < 8; ++count) {
+            byte[] response = NativeOverlay.poll();
+            if (response == null) break;
+            if (session != null && API.canSendEvent(client, "galclient:overlay_result_v1"))
+                API.sendEvent(client, "galclient:overlay_result_v1", response);
         }
     }
 
     public static boolean command(String command) {
-        if (!enabled || voice == null || !command.equals("galvoice")) return false;
-        voice.requestSettings();
-        return true;
+        return false;
     }
 
     public static void draw(Object graphics) {
-        if (enabled && voice != null) voice.draw((net.minecraft.client.gui.GuiGraphicsExtractor) graphics);
     }
 
     public static String translation(String key) {
-        return enabled && voice != null ? VanillaVoiceSupport.translation(key) : null;
+        return null;
     }
 
     public static void close() {
-        if (voice != null) voice.close();
+        NativeOverlay.close();
     }
 
     private static void send(Minecraft client, VanillaPayload payload) {

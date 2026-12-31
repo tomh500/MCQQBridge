@@ -6,12 +6,11 @@
 #include <filesystem>
 #include <string>
 #include <vector>
-#include "voice_jni.h"
+#include "overlay_jni.h"
 
 namespace {
 jclass transformer = nullptr;
 jmethodID transform = nullptr;
-bool voice_requested = false;
 std::atomic<bool> failed{false};
 std::atomic_flag installing = ATOMIC_FLAG_INIT;
 
@@ -20,10 +19,7 @@ bool target(const char* name) {
     const std::string value(name);
     return value == "net/minecraft/client/Minecraft" ||
         value == "net/minecraft/network/protocol/common/custom/DiscardedPayload" ||
-        value == "net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl" ||
-        value == "net/minecraft/client/multiplayer/ClientPacketListener" ||
-        value == "net/minecraft/client/gui/Hud" ||
-        value == "net/minecraft/client/resources/language/ClientLanguage";
+        value == "net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl";
 }
 
 void property(JNIEnv* env, const char* key, const char* value) {
@@ -78,7 +74,7 @@ bool prepare(jvmtiEnv* ti) {
     wchar_t path[32768];
     DWORD size = GetModuleFileNameW(module, path, 32768);
     if (!size || size >= 32768) return false;
-    auto jar = std::filesystem::path(path).parent_path() / L"VanillaMaster-0.3.0.jar";
+    auto jar = std::filesystem::path(path).parent_path() / L"VanillaMaster-0.4.0.jar";
     std::error_code error;
     auto utf8 = jar.u8string();
     if (!std::filesystem::is_regular_file(jar, error) ||
@@ -92,7 +88,7 @@ bool prepare(jvmtiEnv* ti) {
 bool install(jvmtiEnv* ti, JNIEnv* env) {
     property(env, "vanillamaster.native.ready", "false");
     property(env, "vanillamaster.status", "loading");
-    property(env, "vanillamaster.voice", voice_requested ? "true" : "false");
+    property(env, "vanillamaster.voice", "false");
     jclass loader_type = env->FindClass("java/lang/ClassLoader");
     jmethodID get_loader = env->GetStaticMethodID(loader_type, "getSystemClassLoader", "()Ljava/lang/ClassLoader;");
     jobject loader = env->CallStaticObjectMethod(loader_type, get_loader);
@@ -106,11 +102,11 @@ bool install(jvmtiEnv* ti, JNIEnv* env) {
         transform = env->GetStaticMethodID(transformer, "transform", "(Ljava/lang/String;[B)[B");
         env->DeleteLocalRef(local);
     }
-    bool voice_abi = !env->ExceptionCheck() && register_voice_natives(env, loader);
+    bool overlay_abi = !env->ExceptionCheck() && register_overlay_natives(env, loader);
     env->DeleteLocalRef(name);
     env->DeleteLocalRef(loader);
     env->DeleteLocalRef(loader_type);
-    if (env->ExceptionCheck() || !transformer || !transform || !voice_abi) {
+    if (env->ExceptionCheck() || !transformer || !transform || !overlay_abi) {
         env->ExceptionDescribe();
         env->ExceptionClear();
         return false;
@@ -128,9 +124,7 @@ void JNICALL vm_init(jvmtiEnv* ti, JNIEnv* env, jthread) {
 
 bool options_valid(const char* options) {
     if (!options || !*options || std::string(options) == "voice=0") return true;
-    if (std::string(options) != "voice=1") return false;
-    voice_requested = true;
-    return true;
+    return false;
 }
 
 bool callbacks(jvmtiEnv* ti) {

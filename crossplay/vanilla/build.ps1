@@ -10,8 +10,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $build = Join-Path $root 'build'
-$classes = Join-Path $build 'classes-0.3.0'
-$delivery = Join-Path $build 'VanillaMaster-0.3.0'
+$classes = Join-Path $build 'classes-0.4.0'
+$delivery = Join-Path $build 'VanillaMaster-0.4.0'
 New-Item -ItemType Directory -Force $classes,$delivery | Out-Null
 if (!(Test-Path -LiteralPath $MinecraftJar)) { throw "Missing Minecraft client: $MinecraftJar" }
 . "$root/dependencies.ps1"
@@ -20,7 +20,8 @@ $classpath = (@($MinecraftJar) + $dependencies) -join ';'
 $common = Join-Path $root '../common/src/main/java/top/luotiany1/mcqq/crossplay'
 $sources = @('GalApi','GalPacket','GalEndpoint','GalEventApi','GalEventData','GalRegistry','GalRegistrySync') |
     ForEach-Object { Join-Path $common "$_.java" }
-$sources += @(Get-ChildItem -LiteralPath (Join-Path $root 'src') -Filter '*.java' -Recurse | ForEach-Object FullName)
+$sources += @('VanillaHooks','VanillaMaster','VanillaPayload','VanillaTransformer','NativeOverlay') |
+    ForEach-Object { Join-Path $root "src/top/luotiany1/mcqq/crossplay/$_.java" }
 # javac argument files avoid Windows command-line limits and preserve paths with spaces.
 $arguments = @('--release','25','-encoding','UTF-8','-cp',$classpath,'-d',$classes) + $sources
 $argfile = Join-Path $build 'compile.args'
@@ -28,8 +29,7 @@ $arguments | ForEach-Object { '"' + $_.Replace('\','\\').Replace('"','\"') + '"'
     Set-Content -LiteralPath $argfile -Encoding utf8NoBOM
 & "$JdkHome/bin/javac.exe" "@$argfile"
 if ($LASTEXITCODE) { throw 'Java compilation failed' }
-& "$root/voice-build.ps1" -JdkHome $JdkHome -BuildDirectory $build -Classes $classes -VoiceRoot $VoiceRoot -MinecraftCache (Split-Path -Parent (Split-Path -Parent $MinecraftJar)) -Libraries $Libraries
-& "$JdkHome/bin/jar.exe" --create --file "$delivery/VanillaMaster-0.3.0.jar" -C $classes .
+& "$JdkHome/bin/jar.exe" --create --file "$delivery/VanillaMaster-0.4.0.jar" -C $classes .
 if ($LASTEXITCODE) { throw 'Java packaging failed' }
 if (!$SkipNative) {
     $previousJavaHome = $env:JAVA_HOME
@@ -39,7 +39,7 @@ if (!$SkipNative) {
         if ($LASTEXITCODE) { throw 'CMake configuration failed' }
         & cmake --build "$build/native" --config Release --target VanillaMaster
         if ($LASTEXITCODE) { throw 'DLL build failed' }
-        Copy-Item -LiteralPath "$build/native/Release/VanillaMaster-0.3.0.dll" -Destination $delivery
+        Copy-Item -LiteralPath "$build/native/Release/VanillaMaster-0.4.0.dll" -Destination $delivery
     } finally { $env:JAVA_HOME = $previousJavaHome }
 }
 if ($Injector) {

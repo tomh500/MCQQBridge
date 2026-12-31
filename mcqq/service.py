@@ -20,6 +20,9 @@ SESSION = web.AppKey("session", aiohttp.ClientSession)
 
 def create_app(cfg, resolver=resolve, *, status_clock=None, status_monotonic=None):
     store = Store(cfg["database"], cfg.get("rebind_cooldown_seconds", 60))
+    client_api = None
+    if cfg.get("galclient", {}).get("enabled", False):
+        from galclient_service import api as client_api
 
     @web.middleware
     async def auth(request, handler):
@@ -27,7 +30,7 @@ def create_app(cfg, resolver=resolve, *, status_clock=None, status_monotonic=Non
             return await server_status.authorized_request(request, cfg, handler)
         if request.path == "/healthz":
             return await handler(request)
-        if request.path not in launcher.PUBLIC_PATHS:
+        if request.path not in launcher.PUBLIC_PATHS and not (client_api and request.path in client_api.PATHS):
             key = "proxy_token" if request.path in ("/v1/authorize", "/v1/link", "/v1/verify", "/v1/status", "/v1/chat/from-game", "/v1/chat/to-game", "/v1/chat/ack-game", "/v1/chat/check", "/v1/command/poll", "/v1/command/complete") else "bot_token"
             if not hmac.compare_digest(request.headers.get("Authorization", ""), "Bearer " + cfg[key]):
                 raise web.HTTPUnauthorized()
@@ -172,6 +175,8 @@ def create_app(cfg, resolver=resolve, *, status_clock=None, status_monotonic=Non
     app.router.add_get("/v1/link", link)
     app.router.add_post("/v1/verify", verify)
     launcher.register(app, cfg)
+    if client_api:
+        client_api.register(app, cfg)
     from . import chat
     from . import media
     media_resolver, _, _ = media.register(app, cfg, store)

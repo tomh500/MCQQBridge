@@ -80,7 +80,7 @@ fs::path cache_root(const std::wstring& payload_id) {
         throw std::runtime_error("Private cache permissions unavailable");
     SECURITY_ATTRIBUTES attributes{sizeof(SECURITY_ATTRIBUTES), descriptor, FALSE};
     auto base = local / L"VanillaMaster";
-    auto version = base / L"0.3.0";
+    auto version = base / L"0.4.0";
     auto root = version / payload_id;
     bool success = true;
     for (const auto& path : {base, version, root}) {
@@ -93,7 +93,7 @@ fs::path cache_root(const std::wstring& payload_id) {
 }
 
 fs::path extract_payload() {
-    Handle mutex(CreateMutexW(nullptr, FALSE, L"Local\\VanillaMaster-0.3.0-payload"));
+    Handle mutex(CreateMutexW(nullptr, FALSE, L"Local\\VanillaMaster-0.4.0-payload"));
     if (!mutex.value) throw std::runtime_error("Cache lock unavailable");
     DWORD waited = WaitForSingleObject(mutex.value, 30000);
     if (waited != WAIT_OBJECT_0 && waited != WAIT_ABANDONED) throw std::runtime_error("Another injector is preparing its payload");
@@ -245,46 +245,30 @@ int run_ui(bool verify_ui = false) {
     try {
         {
             ui::WindowOptions options;
-            options.title = "VanillaMaster 0.3.0";
-            options.size = {560, 354};
+            options.title = "VanillaMaster 0.4.0";
+            options.size = {560, 284};
             options.resizable = false;
             auto window = ui::create_window(options);
             auto heading = ui::create_label(window, widget("原版 Minecraft 26.2–26.4.1 · Windows x64", 20, 18, 520));
             auto prompt = ui::create_label(window, widget("选择你已启动的原版客户端", 20, 48, 420));
             auto clients = ui::create_combo_box(window, widget("", 20, 78, 394, 30));
             auto refresh = ui::create_button(window, widget("刷新", 426, 78, 114, 30));
-            auto mods = ui::create_button(window, widget("可用 mods 列表 ▾", 20, 122, 150, 30));
-            auto selected = ui::create_label(window, widget("已选：游戏内语音", 184, 126, 350));
-            auto voice = ui::create_check_box(window, widget("游戏内语音 · GalVoice", 30, 164, 490));
-            voice.checked(true);
-            auto description = ui::create_label(window, widget("按住鼠标键 4 发言；V 或 /galvoice 打开设置。\n默认按键、设备设置和语音范围与 Fabric 版一致。", 30, 198, 500, 42));
-            ui::set_visible(voice, false);
-            ui::set_visible(description, false);
-            auto status = ui::create_label(window, widget("正在准备内嵌组件并查找客户端…", 20, 250, 520, 42));
-            auto inject = ui::create_button(window, widget("注入", 420, 304, 120, 32));
-            bool expanded = false;
+            auto description = ui::create_label(window, widget("仅接入双向事件。自定义 UI 和独立语音由 GalClient 提供。", 20, 122, 520, 36));
+            auto status = ui::create_label(window, widget("正在准备内嵌组件并查找客户端…", 20, 166, 520, 48));
+            auto inject = ui::create_button(window, widget("接入事件桥", 390, 230, 150, 32));
             std::vector<std::string> pids;
             std::jthread worker;
             auto alive = std::make_shared<std::atomic<bool>>(true);
             auto busy = [&](bool value) {
                 ui::set_enabled(refresh, !value);
-                ui::set_enabled(mods, !value);
-                ui::set_enabled(voice, !value);
                 ui::set_enabled(clients, !value);
                 ui::set_enabled(inject, !value && !pids.empty());
             };
-            mods.on_click([&] {
-                expanded = !expanded;
-                ui::set_visible(voice, expanded);
-                ui::set_visible(description, expanded);
-                ui::set_text(mods, expanded ? "可用 mods 列表 ▴" : "可用 mods 列表 ▾");
-            });
-            voice.on_click([&] { ui::set_text(selected, voice.checked() ? "已选：游戏内语音" : "已选：仅事件桥"); });
             auto launch = [&](bool attaching) {
                 int index = ui::get_value(clients);
                 if (attaching && (index < 0 || static_cast<std::size_t>(index) >= pids.size())) return;
                 std::string pid = attaching ? pids[index] : "";
-                bool enable_voice = voice.checked();
+                bool enable_voice = false;
                 busy(true);
                 ui::set_text(status, attaching ? "正在接入所选客户端，等待游戏确认…" : "正在准备内嵌组件并查找客户端…");
                 worker = std::jthread([&, pid, enable_voice, attaching, alive] {
@@ -310,10 +294,10 @@ int run_ui(bool verify_ui = false) {
                             }
                             ui::set_items(clients, names);
                             if (!pids.empty()) ui::set_value(clients, 0);
-                            ui::set_text(status, pids.empty() ? "未找到可接入的原版客户端。请先启动游戏，再点刷新。" : "选择客户端和所需 mod，然后点击注入。");
+                            ui::set_text(status, pids.empty() ? "未找到可接入的原版客户端。请先启动游戏，再点刷新。" : "选择客户端，然后接入事件桥。");
                         }
-                        if (output.find("OK\t") != std::string::npos) ui::set_text(status, "接入成功。可在游戏内使用所选功能。");
-                        else if (output.find("ALREADY\t") != std::string::npos) ui::set_text(status, "该客户端已接入。更换 mod 选择需重启游戏后再接入。");
+                        if (output.find("OK\t") != std::string::npos) ui::set_text(status, "事件桥接入成功，可在 GalClient 选择该游戏窗口连接 Overlay。");
+                        else if (output.find("ALREADY\t") != std::string::npos) ui::set_text(status, "该客户端已接入。升级事件桥需重启游戏。");
                         else if (output.find("ERROR\t") != std::string::npos) ui::set_text(status, "接入失败：" + output.substr(output.find("ERROR\t") + 6, 240) + "\n请确认是 Java 25 原版客户端且允许 JVM 动态接入。");
                         busy(false);
                         if (verify_ui) ui::quit();

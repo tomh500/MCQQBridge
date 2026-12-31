@@ -10,7 +10,7 @@ import java.util.concurrent.TimeUnit;
 public final class AttachProbe {
     public static void main(String[] args) throws Exception {
         var java = Path.of(System.getProperty("java.home"), "bin", "java.exe");
-        var child = new ProcessBuilder(java.toString(), "-Xverify:all", "-cp", System.getProperty("java.class.path"),
+        var child = new ProcessBuilder(java.toString(), "-Xverify:all", "-Xcheck:jni", "-cp", System.getProperty("java.class.path"),
                 AttachFixture.class.getName(), args[0]).redirectErrorStream(true).start();
         try (var tasks = Executors.newVirtualThreadPerTaskExecutor();
                 var input = new BufferedReader(new InputStreamReader(child.getInputStream()))) {

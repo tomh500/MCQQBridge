@@ -25,18 +25,6 @@ public final class VanillaTransformer {
                     "(Lnet/minecraft/resources/Identifier;I)Lnet/minecraft/network/codec/StreamCodec;");
             case "net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl" -> Map.of("handleCustomPayload",
                     "(Lnet/minecraft/network/protocol/common/ClientboundCustomPayloadPacket;)V");
-            case "net/minecraft/client/multiplayer/ClientPacketListener" -> Map.of("sendCommand", "(Ljava/lang/String;)V");
-            case "net/minecraft/client/gui/Hud" -> {
-                String descriptor = ClassFile.of().parse(bytes).methods().stream()
-                        .filter(m -> m.methodName().equalsString("extractChat")).findFirst().orElseThrow()
-                        .methodType().stringValue();
-                if (!java.util.Set.of("(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
-                        "(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V").contains(descriptor))
-                    throw new IllegalStateException("Unsupported HUD layout");
-                yield Map.of("extractChat", descriptor);
-            }
-            case "net/minecraft/client/resources/language/ClientLanguage" -> Map.of(
-                    "getOrDefault", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", "has", "(Ljava/lang/String;)Z");
             default -> Map.of();
         };
         if (methods.isEmpty()) return null;
@@ -59,16 +47,10 @@ public final class VanillaTransformer {
                                 b.aload(0).iload(1).invokestatic(HOOKS, "codec", MethodTypeDesc.of(OBJECT, OBJECT, ClassDesc.ofDescriptor("I")))
                                         .dup().ifnull(original).checkcast(ClassDesc.of("net.minecraft.network.codec.StreamCodec"))
                                         .areturn().labelBinding(original).pop();
-                            } else if (method.equals("handleCustomPayload") || method.equals("sendCommand")) {
+                            } else if (method.equals("handleCustomPayload")) {
                                 var original = b.newLabel();
-                                if (method.equals("handleCustomPayload")) b.aload(0).aload(1).invokestatic(HOOKS, "receive", MethodTypeDesc.of(BOOL, OBJECT, OBJECT));
-                                else b.aload(1).invokestatic(HOOKS, "command", MethodTypeDesc.of(BOOL, STRING));
+                                b.aload(0).aload(1).invokestatic(HOOKS, "receive", MethodTypeDesc.of(BOOL, OBJECT, OBJECT));
                                 b.ifeq(original).return_().labelBinding(original);
-                            } else if (method.equals("getOrDefault") || method.equals("has")) {
-                                var original = b.newLabel();
-                                b.aload(1).invokestatic(HOOKS, "translation", MethodTypeDesc.of(STRING, STRING));
-                                if (method.equals("getOrDefault")) b.dup().ifnull(original).areturn().labelBinding(original).pop();
-                                else b.ifnull(original).iconst_1().ireturn().labelBinding(original);
                             } else if (method.equals("close")) {
                                 b.invokestatic(HOOKS, "close", MethodTypeDesc.ofDescriptor("()V"));
                             }
@@ -76,7 +58,6 @@ public final class VanillaTransformer {
                         @Override public void accept(CodeBuilder b, CodeElement e) {
                             if (e instanceof ReturnInstruction r && r.opcode() == Opcode.RETURN) {
                                 if (method.equals("tick")) b.invokestatic(HOOKS, "tick", MethodTypeDesc.ofDescriptor("()V"));
-                                if (method.equals("extractChat")) b.aload(1).invokestatic(HOOKS, "draw", MethodTypeDesc.of(ClassDesc.ofDescriptor("V"), OBJECT));
                             }
                             b.with(e);
                         }

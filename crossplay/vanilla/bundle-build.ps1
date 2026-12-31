@@ -5,8 +5,8 @@ $root=$PSScriptRoot
 $helperClasses=Join-Path $BuildDirectory 'helper-classes'
 $generated=Join-Path $BuildDirectory 'generated/helper'
 New-Item -ItemType Directory -Force $helperClasses,$generated | Out-Null
-$dllHash=(Get-FileHash -LiteralPath "$Delivery/VanillaMaster-0.3.0.dll" -Algorithm SHA256).Hash.ToLower()
-$jarHash=(Get-FileHash -LiteralPath "$Delivery/VanillaMaster-0.3.0.jar" -Algorithm SHA256).Hash.ToLower()
+$dllHash=(Get-FileHash -LiteralPath "$Delivery/VanillaMaster-0.4.0.dll" -Algorithm SHA256).Hash.ToLower()
+$jarHash=(Get-FileHash -LiteralPath "$Delivery/VanillaMaster-0.4.0.jar" -Algorithm SHA256).Hash.ToLower()
 @"
 package top.luotiany1.mcqq.vanilla;
 final class PayloadPins {
@@ -27,13 +27,12 @@ if(!(Test-Path -LiteralPath "$runtime/bin/java.exe")){
 $licenses=Join-Path $Delivery 'licenses'
 New-Item -ItemType Directory -Force $licenses | Out-Null
 Copy-Item -LiteralPath "$NinaSource/LICENSE" -Destination "$licenses/NinaUI.txt"
-Copy-Item -LiteralPath "$VoiceRoot/../LICENSE" -Destination "$licenses/GalVoice.txt"
 $bundle=Join-Path $BuildDirectory 'payload.bundle'
 $entries=@()
 foreach($file in Get-ChildItem -LiteralPath $runtime -Recurse -File){
     $entries+=@{name='runtime/'+[IO.Path]::GetRelativePath($runtime,$file.FullName).Replace('\','/');path=$file.FullName}
 }
-foreach($name in @('VanillaMaster-0.3.0.dll','VanillaMaster-0.3.0.jar','VanillaAttach.jar','licenses/NinaUI.txt','licenses/GalVoice.txt')){
+foreach($name in @('VanillaMaster-0.4.0.dll','VanillaMaster-0.4.0.jar','VanillaAttach.jar','licenses/NinaUI.txt')){
     $entries+=@{name=$name;path=(Join-Path $Delivery $name)}
 }
 $output=[IO.BinaryWriter]::new([IO.File]::Create($bundle))
@@ -54,4 +53,4 @@ try{
 if($LASTEXITCODE){throw 'Injector configuration failed'}
 & cmake --build "$BuildDirectory/native" --config Release --target VanillaInjector
 if($LASTEXITCODE){throw 'Injector compilation failed'}
-Copy-Item -LiteralPath "$BuildDirectory/native/Release/VanillaMaster-0.3.0.exe" -Destination $Delivery
+Copy-Item -LiteralPath "$BuildDirectory/native/Release/VanillaMaster-0.4.0.exe" -Destination $Delivery

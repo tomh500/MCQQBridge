@@ -8,7 +8,7 @@ import net.minecraft.client.Minecraft;
 
 /** Register from the local entrypoint; handlers run on the Minecraft game thread. */
 public final class VanillaMaster {
-    public static final String VERSION = "0.3.0";
+    public static final String VERSION = "0.4.0";
     private VanillaMaster() {}
 
     public static void listenForEvent(String action, Consumer<byte[]> handler) {

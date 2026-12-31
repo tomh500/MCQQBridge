@@ -24,8 +24,8 @@ public final class AttachMain {
                 VirtualMachine.list().stream().filter(AttachMain::candidate)
                         .forEach(vm -> System.out.println("CLIENT\t" + vm.id()));
             } else if (args.length == 3 && args[0].equals("attach") && args[1].matches("[0-9]{1,10}")
-                    && (args[2].equals("0") || args[2].equals("1"))) {
-                attach(args[1], args[2].equals("1"));
+                    && args[2].equals("0")) {
+                attach(args[1]);
             } else throw new IllegalArgumentException("Invalid tool request");
         } catch (Exception failure) {
             // JVM properties and launch arguments may contain account tokens. Never print them or exception messages.
@@ -46,13 +46,13 @@ public final class AttachMain {
                 .flatMap(process -> process.info().user()).filter(owner::equalsIgnoreCase).isPresent();
     }
 
-    private static void attach(String pid, boolean voice) throws Exception {
+    private static void attach(String pid) throws Exception {
         if (!VirtualMachine.list().stream().anyMatch(vm -> vm.id().equals(pid) && candidate(vm)))
             throw new SecurityException("Not an owned vanilla client");
         Path root = Path.of(AttachMain.class.getProtectionDomain().getCodeSource().getLocation().toURI()).getParent();
-        Path dll = root.resolve("VanillaMaster-0.3.0.dll");
+        Path dll = root.resolve("VanillaMaster-0.4.0.dll");
         check(dll, PayloadPins.DLL);
-        check(root.resolve("VanillaMaster-0.3.0.jar"), PayloadPins.JAR);
+        check(root.resolve("VanillaMaster-0.4.0.jar"), PayloadPins.JAR);
         var vm = VirtualMachine.attach(pid);
         try {
             Properties properties = vm.getSystemProperties();
@@ -65,13 +65,13 @@ public final class AttachMain {
                 System.out.println("ALREADY\t" + properties.getProperty("vanillamaster.mods", ""));
                 return;
             }
-            vm.loadAgentPath(dll.toString(), voice ? "voice=1" : "voice=0");
+            vm.loadAgentPath(dll.toString(), "voice=0");
             long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(20);
             do {
                 properties = vm.getSystemProperties();
                 String status = properties.getProperty("vanillamaster.status", "");
-                if (status.equals("ready") && properties.getProperty("vanillamaster.version", "").equals("0.3.0")
-                        && properties.getProperty("vanillamaster.mods", "").equals(voice ? "galvoice" : "")) {
+                if (status.equals("ready") && properties.getProperty("vanillamaster.version", "").equals("0.4.0")
+                        && properties.getProperty("vanillamaster.mods", "").isEmpty()) {
                     System.out.println("OK\t" + version);
                     return;
                 }

@@ -26,9 +26,7 @@ public final class VanillaProbe {
         try (var jar = new JarFile(args[0])) {
             for (String name : new String[] {"net/minecraft/client/Minecraft",
                     "net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl",
-                    "net/minecraft/network/protocol/common/custom/DiscardedPayload",
-                    "net/minecraft/client/multiplayer/ClientPacketListener", "net/minecraft/client/gui/Hud",
-                    "net/minecraft/client/resources/language/ClientLanguage"}) {
+                    "net/minecraft/network/protocol/common/custom/DiscardedPayload"}) {
                 byte[] original;
                 try (var input = jar.getInputStream(jar.getJarEntry(name + ".class"))) { original = input.readAllBytes(); }
                 byte[] patched = VanillaTransformer.transform(name, original);
@@ -61,11 +59,9 @@ public final class VanillaProbe {
             var metadata = new com.google.gson.Gson().fromJson(new java.io.InputStreamReader(input), com.google.gson.JsonObject.class);
             version = metadata.get("id").getAsString();
         }
-        var adapter = Class.forName("top.luotiany1.galvoice.VanillaVoice" + version.replace('.', '_'), false,
-                ClassLoader.getSystemClassLoader());
-        check(VanillaVoiceAdapter.class.isAssignableFrom(adapter), "Voice adapter missing");
-        Class.forName(adapter.getName() + "Screen", false, ClassLoader.getSystemClassLoader());
-        System.out.println("PASS: six native classes/eight hooks, voice adapter, verified bytecode, packet codecs/limits/fallback, event/RPC/reset");
+        check(NativeOverlay.poll() == null, "Unexpected overlay connection in isolated fixture");
+        NativeOverlay.close();
+        System.out.println("PASS: three native classes/four hooks, verified bytecode, packet codecs/limits/fallback, event/RPC/reset, idle overlay IPC");
     }
 
     private static void packetCodecs() {
