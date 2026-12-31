@@ -80,7 +80,7 @@ fs::path cache_root(const std::wstring& payload_id) {
         throw std::runtime_error("Private cache permissions unavailable");
     SECURITY_ATTRIBUTES attributes{sizeof(SECURITY_ATTRIBUTES), descriptor, FALSE};
     auto base = local / L"VanillaMaster";
-    auto version = base / L"0.4.1";
+    auto version = base / L"0.4.2";
     auto root = version / payload_id;
     bool success = true;
     for (const auto& path : {base, version, root}) {
@@ -93,7 +93,7 @@ fs::path cache_root(const std::wstring& payload_id) {
 }
 
 fs::path extract_payload() {
-    Handle mutex(CreateMutexW(nullptr, FALSE, L"Local\\VanillaMaster-0.4.1-payload"));
+    Handle mutex(CreateMutexW(nullptr, FALSE, L"Local\\VanillaMaster-0.4.2-payload"));
     if (!mutex.value) throw std::runtime_error("Cache lock unavailable");
     DWORD waited = WaitForSingleObject(mutex.value, 30000);
     if (waited != WAIT_OBJECT_0 && waited != WAIT_ABANDONED) throw std::runtime_error("Another injector is preparing its payload");
@@ -245,7 +245,7 @@ int run_ui(bool verify_ui = false) {
     try {
         {
             ui::WindowOptions options;
-            options.title = "VanillaMaster 0.4.1";
+            options.title = "VanillaMaster 0.4.2";
             options.size = {560, 284};
             options.resizable = false;
             auto window = ui::create_window(options);

@@ -18,6 +18,7 @@ public final class VanillaHooks {
             (client, bytes) -> send(client, new VanillaPayload(VanillaPayload.GAL, bytes)),
             failure -> LOG.log(System.Logger.Level.WARNING, "Event handler failed", failure));
     private static final GalEventApi<Minecraft> EVENTS = new GalEventApi<>(API);
+    private static final VanillaDisplay<Minecraft> DISPLAY = new VanillaDisplay<>(API, NativeOverlay::send);
     private static ClientPacketListener session;
     private static boolean initialized;
     private static boolean registering;
@@ -39,7 +40,11 @@ public final class VanillaHooks {
             return;
         }
         registerProtocol(API, version);
-        API.onEvent("galclient:overlay_v1", (client, bytes) -> NativeOverlay.send(bytes));
+        API.onEvent("galclient:overlay_v1", (client, bytes) -> DISPLAY.raw(bytes));
+        API.onReady(client -> {
+            if (client.getCurrentServer() != null) DISPLAY.begin(client, client.getCurrentServer().ip,
+                    client.gameDirectory.toPath().resolve("config/mastergal-display.properties"));
+        });
         String entrypoint = System.getProperty("vanillamaster.entrypoint", "");
         registering = true;
         try {
@@ -69,6 +74,7 @@ public final class VanillaHooks {
             if (enabled) {
                 enabled = false;
                 API.close(Minecraft.getInstance());
+                DISPLAY.reset();
                 NativeOverlay.close();
             }
             return;
@@ -81,6 +87,7 @@ public final class VanillaHooks {
                 && current.getConnection().getPacketListener() == current;
         if (!playing) current = null;
         if (session != current) {
+            DISPLAY.reset();
             NativeOverlay.close();
             API.close(client);
             session = current;
@@ -97,9 +104,11 @@ public final class VanillaHooks {
         for (int count = 0; count < 8; ++count) {
             byte[] response = NativeOverlay.poll();
             if (response == null) break;
+            if (DISPLAY.reply(response)) continue;
             if (session != null && API.canSendEvent(client, "galclient:overlay_result_v1"))
                 API.sendEvent(client, "galclient:overlay_result_v1", response);
         }
+        if (session != null && API.isReady(client)) DISPLAY.tick();
     }
 
     public static boolean command(String command) {
@@ -114,6 +123,7 @@ public final class VanillaHooks {
     }
 
     public static void close() {
+        DISPLAY.reset();
         NativeOverlay.close();
     }
 
@@ -138,6 +148,8 @@ public final class VanillaHooks {
             // A queued packet from a previous backend must not negotiate the next session.
             if (!enabled || source != session || source != client.getConnection()) return;
             if (Arrays.equals(payload.bytes(), GalPacket.reset())) {
+                DISPLAY.reset();
+                NativeOverlay.close();
                 API.close(client);
                 nextHello = 0;
             } else API.receive(client, payload.bytes());

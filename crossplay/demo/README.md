@@ -71,6 +71,8 @@ python crossplay/demo/bedrock/build-pack.py
 
 ## 验收流程
 
+1.1.2 增加仅管理员默认可用的 `/galdemo overlay`（权限 `galdemo.overlay`）。启用 SpigotMaster 的 `client-sdk.enabled` 与 `dynamic-extensions` 后，进服会提供一份 class 显示声明，允许后显示持续刷新的“原版事件”进度。使用命令发送一份 JSON 业务界面，点击“确认回传”后，服务端校验玩家连接、权限、界面 ID 与 30 秒有效期，并记录 `OVERLAY_BUTTON_OK`。此演示复用 `GalPrograms.registerBatch/update` 与 `galclient:overlay_v1` / `overlay_result_v1`，用于现有开发服联调。
+
 1. 使用未安装 Master 的 Java 客户端输入 `/galdemo`，检查 Bukkit 界面。点击指南第一格后收到世界签到确认，重复操作只提示已签到。
 2. 使用支持 GAL 菜单的客户端输入同一个命令，验证相同功能的原生菜单。输入 `/galdemo inspect`，确认显示就绪及客户端报告版本。
 3. 以基岩客户端连接带 Floodgate 的代理，接受连接时下发的资源包。运行 `/galdemo`，确认签到按钮显示罗盘、查看通信能力按钮显示信号图。分别点击按钮，验证签到结果和诊断文本。关闭表单后可再次打开指南。

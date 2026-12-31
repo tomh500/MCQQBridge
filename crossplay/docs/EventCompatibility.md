@@ -46,4 +46,4 @@ FabricMaster.api().onReady(client -> FabricMaster.notifyToServer(
 
 现有 `GalPrograms.registerBatch` 接收显示声明的 class 字节。`GalDisplayBatch.part` 确实通过 `mastergal:display_part_v1` 下发这些字节；客户端 `GalTrust` 再次构造 `GalDisplayBatch` 校验。`GalDisplayClass` 仅接受固定构造器和返回常量字符串的 `public static String display()`，拒绝额外方法、字段、静态初始化器、计算调用和异常处理器。解析器手工检查字节码，没有定义或调用收到的类。
 
-提取出的字符串交给 `GalProgram`，只支持 `MAX` 和最多八条 `LE` 阈值显示规则；`GalTrust.draw` 调用已有客户端绘制回调。单个程序的 `program_fetch_v1` 则直接下发规则文本。因此现有能力是 class 格式的受限显示声明下发与解释运行，不是任意 Java class 执行。原版事件桥当前不声明这组显示程序动作；自定义 C++ Overlay 使用其已实现的 JSON 界面事件。
+提取出的字符串交给 `GalProgram`，只支持 `MAX` 和最多八条 `LE` 阈值显示规则；`GalTrust.draw` 调用已有客户端绘制回调。单个程序的 `program_fetch_v1` 则直接下发规则文本。因此现有能力是 class 格式的受限显示声明下发与解释运行，不是任意 Java class 执行。VanillaMaster 0.4.2 复用同一套动作和校验器，通过 C++ Overlay 绘制授权、声明预览和进度状态。业务界面按钮继续使用 `galclient:overlay_result_v1`，无需新增服务端事件协议。

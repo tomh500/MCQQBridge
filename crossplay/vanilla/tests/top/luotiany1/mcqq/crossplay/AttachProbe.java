@@ -4,6 +4,7 @@ import com.sun.tools.attach.VirtualMachine;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
@@ -21,6 +22,17 @@ public final class AttachProbe {
                 }
                 throw new AssertionError("Fixture exited before ready");
             }).get(20, TimeUnit.SECONDS);
+            Path helper = Path.of(args[1]).toAbsolutePath().getParent().resolve("VanillaAttach.jar");
+            var rejected = new ProcessBuilder(java.toString(), "--add-modules", "jdk.attach", "-cp", helper.toString(),
+                    "top.luotiany1.mcqq.vanilla.AttachMain", "attach", Long.toString(child.pid()), "0")
+                    .redirectErrorStream(true).start();
+            if (!rejected.waitFor(10, TimeUnit.SECONDS)) {
+                rejected.destroyForcibly();
+                throw new AssertionError("Helper rejection timed out");
+            }
+            String reason = new String(rejected.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            if (rejected.exitValue() != 1 || !reason.contains("ERROR\tSecurityException"))
+                throw new AssertionError("Helper accepted a non-game JVM");
             // Only this probe's own child PID is attached; no external target PID is accepted.
             var vm = VirtualMachine.attach(Long.toString(child.pid()));
             try { vm.loadAgentPath(Path.of(args[1]).toAbsolutePath().toString(), "voice=0"); }

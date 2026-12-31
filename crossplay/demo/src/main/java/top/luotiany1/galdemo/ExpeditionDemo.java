@@ -29,12 +29,14 @@ public final class ExpeditionDemo extends JavaPlugin {
     private final Map<UUID, Set<UUID>> visits = new HashMap<>();
     private SpigotMaster master;
     private GalApi<Player> gal;
+    private OverlayDemo overlay;
 
     @Override
     public void onEnable() {
         master = (SpigotMaster) Objects.requireNonNull(
                 getServer().getPluginManager().getPlugin("SpigotMaster"));
         gal = master.api();
+        overlay = new OverlayDemo(this, master);
         getServer().getPluginManager().registerEvents(new ExpeditionInventory(), this);
         gal.onReady(player -> {
             if (isEnabled() && canUse(player)) {
@@ -65,6 +67,10 @@ public final class ExpeditionDemo extends JavaPlugin {
             return true;
         }
         Player player = (Player) sender;
+        if (args.length == 1 && "overlay".equalsIgnoreCase(args[0])) {
+            overlay.open(player);
+            return true;
+        }
         if (!canUse(player)) {
             player.sendMessage("你没有使用探险手册的权限。");
             return true;

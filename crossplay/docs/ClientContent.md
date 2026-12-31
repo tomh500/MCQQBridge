@@ -163,6 +163,8 @@ Forge 构建见[契约](../../CONTRACT.md)。[NeoForge 构建](../neoforge/READM
 
 ### 批量显示扩展
 
+VanillaMaster 0.4.2 也使用这一套 class 显示协议和 `GalTrust`。连接 GalClient 0.1.1 的 C++ Overlay 后，在本机窗口中预览声明、选择本次或记住授权、查看状态并撤销权限。无需为原版另建服务端传输；业务按钮沿用 `galclient:overlay_result_v1`。开发服演示见 `/galdemo overlay`，该命令默认仅管理员可用。
+
 启用上述两个 client-sdk 开关后，插件在启动时调用 `GalPrograms.registerBatch(owner, declarations, allowed)`。用 LinkedHashMap 按顺序填写本地显示 ID 和 class 文件字节。返回的 GalProgram 按同一顺序供 update 使用。每个插件一批，每次连接最多四批，每批 1 到 32 个类，每类最多 8192 字节。
 
 现代客户端先检查整批声明，再显示一次授权页。可在原版书本中逐个检查反汇编。拒绝和仅本次允许均在断线时失效。记住信任绑定服务器地址、插件、显示 ID、顺序及每个文件的完整内容。变更后需重新确认。目录的免询问额度不适用于显示授权。
