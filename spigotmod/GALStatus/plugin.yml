@@ -1,5 +1,5 @@
 name: GALStatus
-version: 0.2.0
+version: 0.2.1
 main: top.luotiany1.status.Status
 softdepend: [GALHub, EssentialsSpawn]
 commands:

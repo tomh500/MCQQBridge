@@ -1,0 +1,171 @@
+diff --git a/Essentials/src/main/java/com/earth2me/essentials/MailServiceImpl.java b/Essentials/src/main/java/com/earth2me/essentials/MailServiceImpl.java
+index 59871fefa..7d4c9459d 100644
+--- a/Essentials/src/main/java/com/earth2me/essentials/MailServiceImpl.java
++++ b/Essentials/src/main/java/com/earth2me/essentials/MailServiceImpl.java
+@@ -15,6 +15,12 @@ import java.util.Date;
+ import static com.earth2me.essentials.I18n.tlLiteral;
+ 
+ public class MailServiceImpl implements MailService {
++    private final ThreadLocal<Boolean> lastSendSuccessful = new ThreadLocal<>();
++
++    public boolean wasLastSendSuccessful() {
++        return Boolean.TRUE.equals(lastSendSuccessful.get());
++    }
++
+     private final transient ThreadLocal<SimpleDateFormat> df = ThreadLocal.withInitial(() -> new SimpleDateFormat("yyyy/MM/dd HH:mm"));
+ 
+     public MailServiceImpl(IEssentials ess) {
+@@ -39,6 +45,7 @@ public class MailServiceImpl implements MailService {
+     private void sendMail(IUser recipient, MailMessage message) {
+         final UserMailEvent event = new UserMailEvent(recipient, message);
+         Bukkit.getPluginManager().callEvent(event);
++        lastSendSuccessful.set(false);
+         if (event.isCancelled()) {
+             return;
+         }
+@@ -46,6 +53,7 @@ public class MailServiceImpl implements MailService {
+         final ArrayList<MailMessage> messages = recipient.getMailMessages();
+         messages.add(0, message);
+         recipient.setMailList(messages);
++        lastSendSuccessful.set(true);
+     }
+ 
+     @Override
+diff --git a/Essentials/src/main/java/com/earth2me/essentials/commands/Commandmail.java b/Essentials/src/main/java/com/earth2me/essentials/commands/Commandmail.java
+index 683fce753..3ba54e77a 100644
+--- a/Essentials/src/main/java/com/earth2me/essentials/commands/Commandmail.java
++++ b/Essentials/src/main/java/com/earth2me/essentials/commands/Commandmail.java
+@@ -2,6 +2,7 @@ package com.earth2me.essentials.commands;
+ 
+ import com.earth2me.essentials.CommandSource;
+ import com.earth2me.essentials.Console;
++import com.earth2me.essentials.MailServiceImpl;
+ import com.earth2me.essentials.User;
+ import com.earth2me.essentials.messaging.IMessageRecipient;
+ import com.earth2me.essentials.textreader.SimpleTextPager;
+@@ -98,6 +99,7 @@ public class Commandmail extends EssentialsCommand {
+                     throw new TranslatableException("mailDelay", ess.getSettings().getMailsPerMinute());
+                 }
+                 u.sendMail(user, msg);
++                requireMailDelivery();
+             }
+ 
+             user.sendTl("mailSentTo", u.getDisplayName(), u.getName());
+@@ -141,6 +143,7 @@ public class Commandmail extends EssentialsCommand {
+                     throw new TranslatableException("mailDelay", ess.getSettings().getMailsPerMinute());
+                 }
+                 u.sendMail(user, msg, dateDiff);
++                requireMailDelivery();
+             }
+ 
+             user.sendTl("mailSentToExpire", u.getDisplayName(), DateUtil.formatDateDiff(dateDiff), u.getName());
+@@ -154,7 +157,7 @@ public class Commandmail extends EssentialsCommand {
+             ess.runTaskAsynchronously(new SendAll(user,
+                     FormatUtil.formatMessage(user, "essentials.mail",
+                             StringUtil.sanitizeString(FormatUtil.stripFormat(getFinalArg(args, 1)))), 0));
+-            user.sendTl("mailSent");
++            user.sendTl("mailQueued");
+             return;
+         }
+         if (args.length >= 3 && "sendtempall".equalsIgnoreCase(args[0])) {
+@@ -164,7 +167,7 @@ public class Commandmail extends EssentialsCommand {
+             ess.runTaskAsynchronously(new SendAll(user,
+                     FormatUtil.formatMessage(user, "essentials.mail",
+                             StringUtil.sanitizeString(FormatUtil.stripFormat(getFinalArg(args, 2)))), DateUtil.parseDateDiff(args[1], true)));
+-            user.sendTl("mailSent");
++            user.sendTl("mailQueued");
+             return;
+         }
+         if (args.length >= 1 && "clear".equalsIgnoreCase(args[0])) {
+@@ -253,6 +256,7 @@ public class Commandmail extends EssentialsCommand {
+                 throw new TranslatableException("playerNeverOnServer", args[1]);
+             }
+             u.sendMail(Console.getInstance(), FormatUtil.replaceFormat(getFinalArg(args, 2)));
++            requireMailDelivery();
+             sender.sendTl("mailSent");
+             return;
+         } else if (args.length >= 4 && "sendtemp".equalsIgnoreCase(args[0])) {
+@@ -264,16 +268,17 @@ public class Commandmail extends EssentialsCommand {
+             }
+             final long dateDiff = DateUtil.parseDateDiff(args[2], true);
+             u.sendMail(Console.getInstance(), FormatUtil.replaceFormat(getFinalArg(args, 3)), dateDiff);
++            requireMailDelivery();
+             sender.sendTl("mailSent");
+             return;
+         } else if (args.length >= 2 && "sendall".equalsIgnoreCase(args[0])) {
+             ess.runTaskAsynchronously(new SendAll(Console.getInstance(), FormatUtil.replaceFormat(getFinalArg(args, 1)), 0));
+-            sender.sendTl("mailSent");
++            sender.sendTl("mailQueued");
+             return;
+         } else if (args.length >= 3 && "sendtempall".equalsIgnoreCase(args[0])) {
+             final long dateDiff = DateUtil.parseDateDiff(args[1], true);
+             ess.runTaskAsynchronously(new SendAll(Console.getInstance(), FormatUtil.replaceFormat(getFinalArg(args, 2)), dateDiff));
+-            sender.sendTl("mailSent");
++            sender.sendTl("mailQueued");
+             return;
+         } else if (args.length >= 2) {
+             //allow sending from console without "send" argument, since it's the only thing the console can do
+@@ -284,12 +289,21 @@ public class Commandmail extends EssentialsCommand {
+                 throw new TranslatableException("playerNeverOnServer", args[0]);
+             }
+             u.sendMail(Console.getInstance(), FormatUtil.replaceFormat(getFinalArg(args, 1)));
++            requireMailDelivery();
+             sender.sendTl("mailSent");
+             return;
+         }
+         throw new NotEnoughArgumentsException();
+     }
+ 
++    private boolean mailDelivered() {
++        return !(ess.getMail() instanceof MailServiceImpl) || ((MailServiceImpl) ess.getMail()).wasLastSendSuccessful();
++    }
++
++    private void requireMailDelivery() throws TranslatableException {
++        if (!mailDelivered()) throw new TranslatableException("mailDeliveryCancelled");
++    }
++
+     private class SendAll implements Runnable {
+         private final IMessageRecipient messageRecipient;
+         private final String message;
+@@ -303,12 +317,17 @@ public class Commandmail extends EssentialsCommand {
+ 
+         @Override
+         public void run() {
++            int delivered = 0, rejected = 0;
+             for (final UUID u : ess.getUsers().getAllUserUUIDs()) {
+                 final User user = ess.getUsers().loadUncachedUser(u);
+                 if (user != null) {
+                     user.sendMail(messageRecipient, message, dateDiff);
++                    if (mailDelivered()) delivered++;
++                    else rejected++;
+                 }
+             }
++            final int sent = delivered, failed = rejected;
++            ess.getServer().getScheduler().runTask(ess, () -> messageRecipient.sendTl("mailBatchResult", sent, failed));
+         }
+     }
+ 
+diff --git a/Essentials/src/main/resources/messages.properties b/Essentials/src/main/resources/messages.properties
+index bc243b36b..0038aad1d 100644
+--- a/Essentials/src/main/resources/messages.properties
++++ b/Essentials/src/main/resources/messages.properties
+@@ -1633,3 +1633,7 @@ years=years
+ youAreHealed=<primary>You have been healed.
+ youHaveNewMail=<primary>You have<secondary> {0} <primary>messages\! Type <secondary>/mail read<primary> to view your mail.
+ xmppNotConfigured=XMPP is not configured properly. If you do not know what XMPP is, you may wish to remove the EssentialsXXMPP plugin from your server.
++
++mailDeliveryCancelled=<dark_red>Mail was not delivered.
++mailQueued=<secondary>Mail delivery queued.
++mailBatchResult=<secondary>Mail batch completed. Delivered {0}, rejected {1}.
+diff --git a/Essentials/src/main/resources/messages_zh.properties b/Essentials/src/main/resources/messages_zh.properties
+index c1677cbc8..4517971ad 100644
+--- a/Essentials/src/main/resources/messages_zh.properties
++++ b/Essentials/src/main/resources/messages_zh.properties
+@@ -1632,3 +1632,7 @@ years=年
+ youAreHealed=<primary>你已被治疗。
+ youHaveNewMail=<primary>你有<secondary>{0}<primary>条消息！输入<secondary>/mail read<primary>来查看。
+ xmppNotConfigured=XMPP未配置正确。如果你不知道什么是XMPP，那么建议从你的服务器中删除EssentialsXXMPP插件。
++
++mailDeliveryCancelled=<dark_red>邮件未送达。
++mailQueued=<secondary>邮件已进入投递队列。
++mailBatchResult=<secondary>邮件群发完成，成功 {0} 封，失败 {1} 封。

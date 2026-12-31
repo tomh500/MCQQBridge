@@ -1,0 +1,22 @@
+diff --git a/Essentials/src/main/java/com/earth2me/essentials/Trade.java b/Essentials/src/main/java/com/earth2me/essentials/Trade.java
+index 2575b0f23..ee04845d5 100644
+--- a/Essentials/src/main/java/com/earth2me/essentials/Trade.java
++++ b/Essentials/src/main/java/com/earth2me/essentials/Trade.java
+@@ -89,7 +89,7 @@ public class Trade {
+         if (sender != null) {
+             String senderIdentifier = sender;
+             if (ess.getSettings().isEcoLogUUIDEnabled()) {
+-                final UUID uuid = ess.getUsers().getNameCache().get(sender);
++                final UUID uuid = ess.getUsers().getNameCache().get((ess.getSettings().isSafeUsermap() ? com.earth2me.essentials.utils.StringUtil.safeString(sender) : sender));
+                 if (uuid != null) {
+                     senderIdentifier = uuid.toString();
+                 }
+@@ -122,7 +122,7 @@ public class Trade {
+         if (receiver != null) {
+             String receiverIdentifier = receiver;
+             if (ess.getSettings().isEcoLogUUIDEnabled()) {
+-                final UUID uuid = ess.getUsers().getNameCache().get(receiver);
++                final UUID uuid = ess.getUsers().getNameCache().get((ess.getSettings().isSafeUsermap() ? com.earth2me.essentials.utils.StringUtil.safeString(receiver) : receiver));
+                 if (uuid != null) {
+                     receiverIdentifier = uuid.toString();
+                 }

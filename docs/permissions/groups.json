@@ -31,6 +31,7 @@
   "admin2": [
     "essentials.kick",
     "essentials.mute",
+    "essentials.mute.offline",
     "essentials.tempban",
     "essentials.seen",
     "essentials.geoip.show",

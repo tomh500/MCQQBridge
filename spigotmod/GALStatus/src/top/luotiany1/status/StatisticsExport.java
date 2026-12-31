@@ -41,6 +41,8 @@ public final class StatisticsExport implements AutoCloseable {
                 Map<String, Object> values = new TreeMap<>();
                 if (statistic.getType() == Statistic.Type.ENTITY) {
                     for (EntityType type : EntityType.values()) {
+                        // Legacy CraftStatistic constructs a key directly from this nullable name.
+                        if (type.getName() == null) continue;
                         try {
                             int count = player.getStatistic(statistic, type);
                             if (count != 0) values.put(type.name().toLowerCase(Locale.ROOT), count);

@@ -13,6 +13,7 @@ if (Test-Path -LiteralPath $outputDir) {
 }
 New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
 $sources = @(Get-ChildItem -LiteralPath "$PSScriptRoot/src/main/java" -Recurse -Filter '*.java' | ForEach-Object { $_.FullName })
+$sources += (Resolve-Path "$PSScriptRoot/../spigot/src/main/java/top/luotiany1/mcqq/moderation/MuteWire.java").Path
 if (-not $ChatJar) {
     $ChatJar = (Get-ChildItem (Join-Path $ServerRoot "proxy/plugins") -Filter '*Chat*.jar' |
         Select-Object -First 1).FullName

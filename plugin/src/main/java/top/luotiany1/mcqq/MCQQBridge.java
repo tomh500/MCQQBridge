@@ -35,6 +35,7 @@ public final class MCQQBridge extends Plugin implements Listener {
     private net.md_5.bungee.api.scheduler.ScheduledTask recheckTask;
     private ChatBridge chat;
     private ChatPreferences chatPreferences;
+    private MuteSync muteSync;
     private WordFilter wordFilter;
     WordFilter wordFilter() { return wordFilter; }
     Configuration chatConfig() { return configured ? config : null; }
@@ -104,6 +105,10 @@ public final class MCQQBridge extends Plugin implements Listener {
         wordFilter = new WordFilter(this);
         chat = new ChatBridge(this);
         chatPreferences = new ChatPreferences(this);
+        if (getProxy().getPluginManager().getPlugin("BungeeChat") != null && new File(getDataFolder(), "mute-sync-keys.json").isFile()) {
+            try { muteSync = new MuteSync(this); }
+            catch (Exception failure) { getLogger().severe("Mute synchronization unavailable: " + failure.getClass().getSimpleName()); }
+        }
 
     }
 
@@ -232,6 +237,7 @@ public final class MCQQBridge extends Plugin implements Listener {
     }
 
     @Override public void onDisable() {
+        if (muteSync != null) muteSync.close();
         if (chatPreferences != null) chatPreferences.close();
         if (chat != null) chat.close();
         getProxy().getScheduler().cancel(this);

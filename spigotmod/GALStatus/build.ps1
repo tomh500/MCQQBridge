@@ -13,6 +13,6 @@ try {
  if($LASTEXITCODE){throw 'Farmland protection checks failed'}
  java -ea -cp "build/classes;build/test-classes;../../../../core/spigot-1.12.2.jar" top.luotiany1.status.GuestProtectionTest
  if($LASTEXITCODE){throw 'Guest protection checks failed'}
- jar cf build/GALStatus-0.2.0.jar -C build/classes . plugin.yml config.yml
+ jar cf build/GALStatus-0.2.1.jar -C build/classes . plugin.yml config.yml
  if($LASTEXITCODE){throw 'Package failed'}
 } finally {Pop-Location}

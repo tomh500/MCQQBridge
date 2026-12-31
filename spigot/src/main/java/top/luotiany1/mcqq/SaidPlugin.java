@@ -33,9 +33,16 @@ public final class SaidPlugin extends JavaPlugin implements Listener {
             getDataFolder().mkdirs(); java.nio.file.Files.copy(legacyConfig.toPath(), currentConfig.toPath());
         } catch(IOException e) { throw new IllegalStateException("Legacy configuration migration failed", e); }
         saveDefaultConfig();
+        if (Bukkit.getPluginManager().getPlugin("Essentials") != null && new File(getDataFolder(), "mute-sync.key").isFile()) {
+            try { new EssentialsMuteSync(this); }
+            catch (Exception failure) { getLogger().severe("Mute synchronization unavailable: " + failure.getClass().getSimpleName()); }
+        }
         remote = new RemoteBridge(this);
         remote.start();
         try { storage = new Storage(this); } catch(Exception e) { getLogger().severe("Storage initialization failed: " + e.getClass().getSimpleName() + "; chat remains enabled. Check database settings."); }
+        if (Bukkit.getPluginManager().getPlugin("Essentials") != null && getConfig().getBoolean("mail-rate-limit.enabled", false)) {
+            new EssentialsMailLimit(this);
+        }
         if (!getConfig().getBoolean("features.chat", true)) return;
         ConfigurationSection commands = getConfig().getConfigurationSection("group-commands");
         if (commands != null) for (String name : commands.getKeys(false)) {
