@@ -39,7 +39,7 @@ BungeeMaster 在启动时读取 `plugins/BungeeMaster/registry.tsv` 和 `plugins
 | `mcqq:galform` | Spigot ↔ BungeeCord | 发送表单描述、回传按钮索引或失败状态 |
 | `mcqq:crossplay`、`mcqq:crossbus` | 对应的客户端和后端旧通道 | 保留世界查询诊断路径 |
 
-Fabric 发 HELLO 公布可接收的动作，代理将其转发给当前后端。Spigot 发 WELCOME 公布自己的接收能力。之后，同一玩家当前连接上的事件、请求和响应才能通过。代理不会将旧后端的回包发给已经切服的玩家。Java 客户端无法借由后端专用通道进入该后端的请求处理器。业务授权、数据格式、幂等性和限流仍由实际处理动作的业务插件负责。
+Fabric、Forge、NeoForge 或已接入 VanillaMaster 事件桥的原版客户端发 HELLO 公布可接收的动作，代理将其转发给当前后端。Spigot 发 WELCOME 公布自己的接收能力。之后，同一玩家当前连接上的事件、请求和响应才能通过。代理不会将旧后端的回包发给已经切服的玩家。Java 客户端无法借由后端专用通道进入该后端的请求处理器。业务授权、数据格式、幂等性和限流仍由实际处理动作的业务插件负责。BungeeMaster 0.3.9 不检查 SDK loader 名称，原版事件桥沿用现有路由，无须单独的代理协议或插件。
 
 ### 调试协议帧
 

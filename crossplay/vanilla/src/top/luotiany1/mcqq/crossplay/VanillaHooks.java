@@ -38,7 +38,7 @@ public final class VanillaHooks {
             LOG.log(System.Logger.Level.ERROR, "Unsupported Minecraft version: " + version);
             return;
         }
-        API.onRequest("mastergal:client_info", (client, payload) -> version.getBytes(StandardCharsets.UTF_8));
+        registerProtocol(API, version);
         API.onEvent("galclient:overlay_v1", (client, bytes) -> NativeOverlay.send(bytes));
         String entrypoint = System.getProperty("vanillamaster.entrypoint", "");
         registering = true;
@@ -56,6 +56,12 @@ public final class VanillaHooks {
             System.setProperty("vanillamaster.status", "failed:client initialization");
             LOG.log(System.Logger.Level.ERROR, "Local entrypoint failed; event bridge disabled", failure);
         } finally { registering = false; }
+    }
+
+    static <P> void registerProtocol(GalApi<P> api, String version) {
+        api.onRequest("mastergal:client_info", (client, payload) -> version.getBytes(StandardCharsets.UTF_8));
+        api.onRequest("mastergal:sdk_profile_v1", (client, payload) -> payload.length == 0
+                ? ("vanilla|" + version + "|" + VanillaMaster.VERSION + "|").getBytes(StandardCharsets.US_ASCII) : null);
     }
 
     public static void tick() {

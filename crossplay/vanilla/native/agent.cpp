@@ -74,7 +74,7 @@ bool prepare(jvmtiEnv* ti) {
     wchar_t path[32768];
     DWORD size = GetModuleFileNameW(module, path, 32768);
     if (!size || size >= 32768) return false;
-    auto jar = std::filesystem::path(path).parent_path() / L"VanillaMaster-0.4.0.jar";
+    auto jar = std::filesystem::path(path).parent_path() / L"VanillaMaster-0.4.1.jar";
     std::error_code error;
     auto utf8 = jar.u8string();
     if (!std::filesystem::is_regular_file(jar, error) ||

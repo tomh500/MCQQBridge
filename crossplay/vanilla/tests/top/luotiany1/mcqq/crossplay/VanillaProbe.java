@@ -99,6 +99,7 @@ public final class VanillaProbe {
         pair[0] = new GalEndpoint<>(true, (p, bytes) -> pair[1].receive(p, bytes), failure -> { throw failure; });
         pair[1] = new GalEndpoint<>(false, (p, bytes) -> pair[0].receive(p, bytes), failure -> { throw failure; });
         var client = new GalEventApi<>(pair[0]);
+        VanillaHooks.registerProtocol(pair[0], "26.4.1");
         var server = new GalEventApi<>(pair[1]);
         var calls = new AtomicInteger();
         client.listenForEvent("demo", "game", "PlayerReady", (p, data) -> {
@@ -108,6 +109,11 @@ public final class VanillaProbe {
         server.listenForEvent("demo", "game", "Ack", (p, data) -> calls.incrementAndGet());
         server.listenForFunction("demo", "game", "Query", (p, data) -> data);
         pair[0].begin(peer);
+        check(new String(pair[1].request(peer, "mastergal:sdk_profile_v1", new byte[0]).join(),
+                java.nio.charset.StandardCharsets.US_ASCII).equals("vanilla|26.4.1|" + VanillaMaster.VERSION + "|"),
+                "Vanilla SDK profile changed");
+        check(!pair[1].canSendEvent(peer, "mastergal:program_state_v1")
+                && !pair[1].canSendEvent(peer, "mastergal:menu_open"), "Unsupported capabilities advertised");
         check(server.notifyPeer(peer, "demo", "game", "PlayerReady", Map.of("name", "Steve")), "Server event failed");
         check(client.notifyPeer(peer, "demo", "game", "Ack", Map.of()), "Client event failed");
         check(calls.get() == 2, "Event callback count changed");

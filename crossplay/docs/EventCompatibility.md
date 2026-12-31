@@ -13,6 +13,7 @@
 | 中国版客户端、Python 运行时和 PyRpc 包 | 本项目使用 Fabric Java、GAL 能力协商及 `mcqq:gal`/`mcqq:galbus` 信道。迁移需要在两端改用本项目 API，线协议互通未验证 |
 | 自定义实体、UI 渲染与原生客户端事件 | 每个功能按目标 Minecraft 的 API 单独实现；实体标识由业务协议定义，服务端重新授权 |
 | Forge 与 NeoForge | ForgeMaster 和 NeoForgeMaster 使用同一个 GAL 事件 API。NeoForgeMaster 0.1.6 提供 26.2、26.3、26.4 和 latest 的通信适配，业务界面依据接收能力选择 |
+| 原版事件桥 | VanillaMaster 0.4.1 复用相同 GAL 事件/RPC 和 Bungee 转发；SpigotMaster 0.4.18 接受 `vanilla` SDK profile。客户端使用 `VanillaMaster` 同名接口；不需新增服务端插件 |
 
 事件地址由命名空间、来源系统和事件名组成，区分大小写。三段使用字母、数字、下划线、点或连字符，总长度在 GAL 转义后不得超过 80 字符。在插件或 Mod 初始化时注册同一事件的一个监听器；连接就绪后发送，随服务器切换重新协商。事件消息最多 8 KiB，每个集合最多 256 项，集合嵌套有深度限制。端点拒绝无效载荷，仍由业务插件验证字段、玩家权限和游戏状态。
 
@@ -40,3 +41,9 @@ FabricMaster.api().onReady(client -> FabricMaster.notifyToServer(
 ```
 
 本地测试用两个 GAL 端点验证能力协商、结构化事件双向收发、整数精度、无效载荷拒绝及切服后失效。真实 Fabric 客户端接入代理和业务界面仍需验收。
+
+## class 下发链路
+
+现有 `GalPrograms.registerBatch` 接收显示声明的 class 字节。`GalDisplayBatch.part` 确实通过 `mastergal:display_part_v1` 下发这些字节；客户端 `GalTrust` 再次构造 `GalDisplayBatch` 校验。`GalDisplayClass` 仅接受固定构造器和返回常量字符串的 `public static String display()`，拒绝额外方法、字段、静态初始化器、计算调用和异常处理器。解析器手工检查字节码，没有定义或调用收到的类。
+
+提取出的字符串交给 `GalProgram`，只支持 `MAX` 和最多八条 `LE` 阈值显示规则；`GalTrust.draw` 调用已有客户端绘制回调。单个程序的 `program_fetch_v1` 则直接下发规则文本。因此现有能力是 class 格式的受限显示声明下发与解释运行，不是任意 Java class 执行。原版事件桥当前不声明这组显示程序动作；自定义 C++ Overlay 使用其已实现的 JSON 界面事件。

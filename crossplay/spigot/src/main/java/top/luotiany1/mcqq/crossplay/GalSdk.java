@@ -77,7 +77,7 @@ public final class GalSdk {
     static Client parse(byte[] bytes, EnumSet<Capability> negotiated) {
         if (bytes == null || bytes.length > 256) throw new IllegalArgumentException("Bad SDK profile");
         String[] parts = new String(bytes, StandardCharsets.US_ASCII).split("\\|", -1);
-        if (parts.length != 4 || !parts[0].matches("fabric|forge|neoforge")
+        if (parts.length != 4 || !parts[0].matches("fabric|forge|neoforge|vanilla")
                 || !parts[1].matches("[A-Za-z0-9_.+-]{1,48}") || !parts[2].matches("[A-Za-z0-9_.+-]{1,96}"))
             throw new IllegalArgumentException("Bad SDK profile");
         EnumSet<Capability> enabled = negotiated.clone();

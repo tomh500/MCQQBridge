@@ -4,6 +4,8 @@
 
 参阅 [SpigotMaster 事件迁移矩阵](EventCompatibility.md) 了解三段地址和结构化事件入口。
 
+0.4.18 增加 VanillaMaster 的 `vanilla` SDK 身份识别。原版事件桥沿用现有事件/RPC 和 BungeeMaster 0.3.9 转发，无须附加服务端桥插件。基础事件不依赖 `client-sdk.enabled`；启用该选项后可通过 `/mastergalsdk` 查看原版 profile。菜单、目录、显示程序等能力仍按实际动作协商，原版桥不会自动获得 Mod 的渲染能力。
+
 ## 适用版本
 
 本文对应 **SpigotMaster 0.4.9**。后端已用 Spigot **1.12.2** 和 **26.2** 完成 Java 协议往返测试。JAR 使用 Java 8 字节码，运行时仍须符合所选 Spigot 核心的要求，测试中分别使用了 Java 8 和 Java 25。Fabric 提供多版本单 JAR 和 **26.2、26.3、26.4 和 latest** 专用构建，接入旧后端时仍需能转换对应 Minecraft 协议的 Via 组件。Bedrock 表单经 BungeeMaster **0.3.6**、Geyser 和 Floodgate 转接，实机按钮验收仍待完成。代理每次进服或换服都重新确认基岩表单能力。
