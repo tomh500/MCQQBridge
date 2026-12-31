@@ -12,6 +12,14 @@ from mcqq.game_statistics_history import History, bedwars_rows
 
 
 class GameStatisticsTests(unittest.TestCase):
+    def test_preprovisioned_history_does_not_require_create_privilege(self):
+        with patch("mcqq.game_statistics_history.pymysql.connect") as connect:
+            cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
+            history = History({"mysql": {"host": "unused", "database": "disposable"}})
+            history.initialize()
+            self.assertEqual(cursor.execute.call_count, 1)
+            self.assertTrue(cursor.execute.call_args.args[0].startswith("SELECT "))
+
     def test_outbox_acknowledged_only_after_mysql_commit(self):
         player = "9d0575df-b2bd-4a44-8b0e-cec98f42c144"
         with tempfile.TemporaryDirectory() as root:

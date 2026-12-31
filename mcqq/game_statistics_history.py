@@ -62,6 +62,12 @@ class History:
 
     def initialize(self):
         with pymysql.connect(**self.options) as db, db.cursor() as cursor:
+            try:
+                cursor.execute(f"SELECT server,player_uuid,captured_ms,payload FROM {self.table} LIMIT 0")
+                return
+            except (pymysql.err.ProgrammingError, pymysql.err.OperationalError) as failure:
+                if failure.args[0] != 1146:
+                    raise
             cursor.execute(f"""CREATE TABLE IF NOT EXISTS {self.table} (
                 server VARCHAR(16) NOT NULL, player_uuid CHAR(36) NOT NULL,
                 captured_ms BIGINT NOT NULL, payload MEDIUMTEXT NOT NULL,
