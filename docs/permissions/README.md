@@ -20,11 +20,11 @@ MCQQBridge 2.0.5 在白名单 API 返回有效 `allow` 后通过 LuckPerms API �
 
 开发服验收覆盖 default、player、admin2、admin3 的有效权限、各组下 OP 默认权限、普通玩家无管理权限、显式拒绝优先、访客交互拦截，以及代理 API 添加和撤销 player 节点。实际 QQ 新绑定操作仍需由真实 QQ 身份发起。
 
-MCQQBridge 2.0.6 与 MCQQSpigot 2.0.2 同步 Essentials 和 BungeeChat 的限时禁言、永久禁言及解除状态。大厅和生存的 `/mute`、`/unmute` 交给所在子服的 Essentials 执行，保留 Essentials 的权限检查和时间语法。`admin2` 增加 `essentials.mute.offline`，用于管理其他子服的玩家，`admin3` 继承此权限。代理原生禁言变更每秒同步到子服，子服没有在线消息载体时在下一次玩家连接后收敛。
+MCQQBridge 2.0.6 与 MCQQSpigot 2.0.3 同步 Essentials 和 BungeeChat 的限时禁言、永久禁言及解除状态。大厅和生存的 `/mute`、`/unmute` 交给所在子服的 Essentials 执行，保留 Essentials 的权限检查和时间语法。`admin2` 增加 `essentials.mute.offline`，用于管理其他子服的玩家，`admin3` 继承此权限。代理原生禁言变更每秒同步到子服，子服没有在线消息载体时在下一次玩家连接后收敛。
 
 认证使用每子服独立的 32 字节随机密钥和标准 HMAC-SHA256。代理运行目录保存 `MCQQBridge/mute-sync-keys.json`，内容为代理子服名称到 Base64 密钥的映射。子服运行目录保存 `MCQQSpigot/mute-sync.key`，内容为对应密钥。消息包含时间戳、操作 ID 和状态修订号，重发使用相同操作 ID。子服待确认变更和代理修订状态保存在各自运行目录，密钥、数据库凭据和这些运行数据均不进入源码。
 
-群服邮件限流在两服的 MCQQSpigot 配置中启用 `mail-rate-limit.enabled`，`per-minute` 为 100，正式 `table-prefix` 为 `mcqq_mail_rate_`，开发使用 `dev_mcqq_mail_rate_`。参与的子服复用既有 MySQL 存储配置并共享表名前缀。事务锁定 guard 的单行，按数据库时间清理 60 秒前的 entries，再预留投递额度，重试使用稳定 UUID。表中只有投递标识和时间，邮件正文仍保存在 Essentials。
+群服邮件限流在两服的 MCQQSpigot 配置中启用 `mail-rate-limit.enabled`，`per-minute` 为 100，正式 `table-prefix` 为 `mcqq_mail_rate_`，开发使用 `dev_mcqq_mail_rate_`。邮件独立连接既有 `storage.sql` 配置中的 MySQL，共享表名前缀，通用键值存储可继续使用 YAML。事务锁定 guard 的单行，按数据库时间清理 60 秒前的 entries，再预留投递额度，重试使用稳定 UUID。表中只有投递标识和时间，邮件正文仍保存在 Essentials。
 
 数据库事务运行在已有存储工作线程，通过固定且校验参数的 SQL 批次减少网络往返。邮件事件最多等待 100 毫秒，数据库异常、初始化未完成或超时均取消投递，未知结果保守占用额度。本服核心补丁检查实际投递结果，取消的邮件不会返回错误成功提示，插件随后补充具体失败原因。群发先报告排队，结束后报告成功和失败数量。配置原生 `mails-per-minute` 为 1000000，实际群服额度由共享事务控制。已有其他插件取消的邮件不会申请额度。
 
