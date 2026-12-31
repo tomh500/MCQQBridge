@@ -22,17 +22,19 @@ public final class Storage implements AutoCloseable {
     private String sqlUrl;
     private final java.util.Properties sqlCredentials = new java.util.Properties();
     public Storage(JavaPlugin plugin) throws Exception { this(plugin.getDataFolder(), plugin.getConfig()); }
-    public Storage(File directory, org.bukkit.configuration.file.FileConfiguration config) throws Exception {
+    public Storage(File directory, org.bukkit.configuration.file.FileConfiguration config) throws Exception { this(directory, config, false); }
+    static Storage mailQuota(JavaPlugin plugin) throws Exception { return new Storage(plugin.getDataFolder(), plugin.getConfig(), true); }
+    private Storage(File directory, org.bukkit.configuration.file.FileConfiguration config, boolean quotaOnly) throws Exception {
         directory.mkdirs();
-        String type = config.getString("storage.type", "yaml");
+        String type = quotaOnly ? "sql" : config.getString("storage.type", "yaml");
         if (type.equals("yaml")) {
             file = new File(directory, "data.yml"); yaml = YamlConfiguration.loadConfiguration(file);
         } else if (type.equals("mongodb")) {
             mongo = MongoClients.create(config.getString("storage.mongodb.uri"));
             collection = mongo.getDatabase(config.getString("storage.mongodb.database", "mcqq")) .getCollection("settings");
         } else if (type.equals("sql")) {
-            table = config.getString("storage.sql.table", "mcqq_settings");
-            if (!table.matches("[A-Za-z_][A-Za-z0-9_]{0,62}")) throw new IllegalArgumentException("Invalid storage.sql.table");
+            table = quotaOnly ? null : config.getString("storage.sql.table", "mcqq_settings");
+            if (table != null && !table.matches("[A-Za-z_][A-Za-z0-9_]{0,62}")) throw new IllegalArgumentException("Invalid storage.sql.table");
             sqlUrl = config.getString("storage.sql.url", "");
             if (sqlUrl.isEmpty()) sqlUrl = "jdbc:sqlite:" + new File(directory, "data.db").getAbsolutePath();
             sqlCredentials.setProperty("user", config.getString("storage.sql.username", ""));
@@ -47,11 +49,13 @@ public final class Storage implements AutoCloseable {
                 : DriverManager.getConnection(sqlUrl, sqlCredentials);
         if (fresh == null) throw new SQLException("SQL driver did not accept storage URL");
         try {
-            try (Statement statement = fresh.createStatement()) {
-                statement.executeUpdate("CREATE TABLE IF NOT EXISTS " + table + " (setting_key VARCHAR(190) PRIMARY KEY, setting_value TEXT NOT NULL)");
+            if (table != null) {
+                try (Statement statement = fresh.createStatement()) {
+                    statement.executeUpdate("CREATE TABLE IF NOT EXISTS " + table + " (setting_key VARCHAR(190) PRIMARY KEY, setting_value TEXT NOT NULL)");
+                }
+                try (Statement statement = fresh.createStatement(); ResultSet ignored = statement.executeQuery(
+                        "SELECT setting_key,setting_value FROM " + table + " WHERE 1=0")) { }
             }
-            try (Statement statement = fresh.createStatement(); ResultSet ignored = statement.executeQuery(
-                    "SELECT setting_key,setting_value FROM " + table + " WHERE 1=0")) { }
         } catch (SQLException failure) {
             try { fresh.close(); } catch (SQLException close) { failure.addSuppressed(close); }
             throw failure;

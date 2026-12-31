@@ -21,10 +21,15 @@ import org.bukkit.configuration.ConfigurationSection;
 /** Captures the raw command tail so repeated spaces and punctuation survive. */
 public final class SaidPlugin extends JavaPlugin implements Listener {
     private Storage storage;
+    private EssentialsMailLimit mailLimit;
     private RemoteBridge remote;
     private BedWarsLobbyChat bedWarsLobby;
     public Storage storage() { if(storage==null) throw new IllegalStateException("Storage is unavailable"); return storage; }
-    @Override public void onDisable() { if(storage!=null) try { storage.close(); } catch(Exception e) { getLogger().warning("Storage shutdown failed"); } }
+    @Override public void onDisable() {
+        if (mailLimit != null) mailLimit.close();
+        if (storage != null) try { storage.close(); }
+        catch (Exception failure) { getLogger().warning("Storage shutdown failed"); }
+    }
     private final Map<String, String> destinations = new HashMap<>();
     @Override public void onEnable() {
         File legacyConfig = new File(getDataFolder().getParentFile(), "MCQQSaid/config.yml");
@@ -41,7 +46,7 @@ public final class SaidPlugin extends JavaPlugin implements Listener {
         remote.start();
         try { storage = new Storage(this); } catch(Exception e) { getLogger().severe("Storage initialization failed: " + e.getClass().getSimpleName() + "; chat remains enabled. Check database settings."); }
         if (Bukkit.getPluginManager().getPlugin("Essentials") != null && getConfig().getBoolean("mail-rate-limit.enabled", false)) {
-            new EssentialsMailLimit(this);
+            mailLimit = new EssentialsMailLimit(this);
         }
         if (!getConfig().getBoolean("features.chat", true)) return;
         ConfigurationSection commands = getConfig().getConfigurationSection("group-commands");

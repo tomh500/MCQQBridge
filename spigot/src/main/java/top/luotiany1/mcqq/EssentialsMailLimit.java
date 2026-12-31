@@ -7,7 +7,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.event.*;
 
-final class EssentialsMailLimit implements Listener {
+final class EssentialsMailLimit implements Listener, AutoCloseable {
     private final SaidPlugin plugin;
     private final Storage storage;
     private final String prefix;
@@ -17,8 +17,8 @@ final class EssentialsMailLimit implements Listener {
     EssentialsMailLimit(SaidPlugin plugin) {
         this.plugin = plugin;
         Storage configuredStorage = null;
-        try { configuredStorage = plugin.storage(); }
-        catch (IllegalStateException unavailable) { }
+        try { configuredStorage = Storage.mailQuota(plugin); }
+        catch (Exception unavailable) { }
         storage = configuredStorage;
         prefix = plugin.getConfig().getString("mail-rate-limit.table-prefix", "mcqq_mail_rate_");
         limit = plugin.getConfig().getInt("mail-rate-limit.per-minute", 100);
@@ -36,6 +36,11 @@ final class EssentialsMailLimit implements Listener {
             else plugin.getLogger().severe("Network mail quota initialization failed; mail will be rejected");
         });
         Bukkit.getPluginManager().registerEvents(this, plugin);
+    }
+
+    @Override public void close() {
+        if (storage != null) try { storage.close(); }
+        catch (Exception failure) { plugin.getLogger().warning("Mail quota storage shutdown failed"); }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
