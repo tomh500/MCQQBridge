@@ -1,0 +1,81 @@
+package top.luotiany1.galvoice;
+
+import java.util.HashMap;
+import java.util.Map;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import top.luotiany1.mcqq.crossplay.NativeScreenAccess;
+import top.luotiany1.mcqq.crossplay.NativeVoiceBindings;
+import top.luotiany1.mcqq.crossplay.NativeVoiceCore;
+
+public final class ADAPTERScreen extends Screen implements NativeScreenAccess {
+    private final Screen parent;
+    private final Map<Integer, AbstractWidget> controls = new HashMap<>();
+    private int focusAction = -1;
+    public ADAPTERScreen(Screen parent) {
+        super(Component.translatable("galvoice.settings"));
+        this.parent = parent;
+    }
+    @Override protected void init() {
+        NativeVoiceBindings.bindScreen(this);
+        NativeVoiceCore.buildUi(this, width, height);
+    }
+    @Override public void installButton(String caption, int x, int y, int width, int action, boolean enabled, boolean trim) {
+        Component full = Component.literal(caption);
+        Button button = Button.builder(full, pressed -> {
+            focusAction = action;
+            NativeVoiceCore.action(action);
+        }).bounds(x, y, width, 20).build();
+        button.active = enabled;
+        if (trim) {
+            button.setTooltip(Tooltip.create(full));
+            if (font.width(caption) > width - 10)
+                button.setMessage(Component.literal(font.plainSubstrByWidth(caption, width - 10 - font.width("…")) + "…"));
+        }
+        controls.put(action, button);
+        addRenderableWidget(button);
+    }
+    @Override public void installSlider(int action, int x, int y, int width, double gain) {
+        var slider = new GainSlider(action, x, y, width, gain);
+        controls.put(action, slider);
+        addRenderableWidget(slider);
+    }
+    @Override public void rebuild() {
+        clearWidgets();
+        controls.clear();
+        init();
+        if (controls.containsKey(focusAction)) setFocused(controls.get(focusAction));
+    }
+    @Override public void closeFromNative() { onClose(); }
+    @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        NativeVoiceCore.drawUi(graphics, width);
+    }
+    @Override public boolean isPauseScreen() { return false; }
+    @Override public void onClose() {
+        NativeVoiceCore.saveSettings();
+        NativeVoiceBindings.unbindScreen(this);
+        minecraft.gui.setScreen(parent);
+    }
+    @Override public void removed() {
+        NativeVoiceBindings.unbindScreen(this);
+        super.removed();
+    }
+    private static final class GainSlider extends AbstractSliderButton {
+        private final int action;
+        GainSlider(int action, int x, int y, int width, double gain) {
+            super(x, y, width, 20, Component.empty(), gain / 2);
+            this.action = action;
+            updateMessage();
+        }
+        @Override protected void updateMessage() {
+            setMessage(Component.literal(NativeVoiceCore.sliderLabel(action, value * 2)));
+        }
+        @Override protected void applyValue() { NativeVoiceCore.slider(action, value * 2); }
+    }
+}

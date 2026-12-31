@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <string>
 #include <vector>
+#include "voice_jni.h"
 
 namespace {
 jclass transformer = nullptr;
@@ -31,6 +32,7 @@ void property(JNIEnv* env, const char* key, const char* value) {
     jstring name = env->NewStringUTF(key);
     jstring text = env->NewStringUTF(value);
     jobject previous = env->CallStaticObjectMethod(system, setter, name, text);
+    if (env->ExceptionCheck()) { env->ExceptionDescribe(); env->ExceptionClear(); }
     if (previous) env->DeleteLocalRef(previous);
     env->DeleteLocalRef(name);
     env->DeleteLocalRef(text);
@@ -76,7 +78,7 @@ bool prepare(jvmtiEnv* ti) {
     wchar_t path[32768];
     DWORD size = GetModuleFileNameW(module, path, 32768);
     if (!size || size >= 32768) return false;
-    auto jar = std::filesystem::path(path).parent_path() / L"VanillaMaster-0.2.0.jar";
+    auto jar = std::filesystem::path(path).parent_path() / L"VanillaMaster-0.3.0.jar";
     std::error_code error;
     auto utf8 = jar.u8string();
     if (!std::filesystem::is_regular_file(jar, error) ||
@@ -94,18 +96,21 @@ bool install(jvmtiEnv* ti, JNIEnv* env) {
     jclass loader_type = env->FindClass("java/lang/ClassLoader");
     jmethodID get_loader = env->GetStaticMethodID(loader_type, "getSystemClassLoader", "()Ljava/lang/ClassLoader;");
     jobject loader = env->CallStaticObjectMethod(loader_type, get_loader);
+    if (env->ExceptionCheck() || !loader) { env->DeleteLocalRef(loader_type); return false; }
     jmethodID load = env->GetMethodID(loader_type, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
     jstring name = env->NewStringUTF("top.luotiany1.mcqq.crossplay.VanillaTransformer");
     auto local = static_cast<jclass>(env->CallObjectMethod(loader, load, name));
-    if (local) {
+    bool load_failed = env->ExceptionCheck();
+    if (!load_failed && local) {
         transformer = static_cast<jclass>(env->NewGlobalRef(local));
         transform = env->GetStaticMethodID(transformer, "transform", "(Ljava/lang/String;[B)[B");
         env->DeleteLocalRef(local);
     }
+    bool voice_abi = !env->ExceptionCheck() && register_voice_natives(env, loader);
     env->DeleteLocalRef(name);
     env->DeleteLocalRef(loader);
     env->DeleteLocalRef(loader_type);
-    if (env->ExceptionCheck() || !transformer || !transform) {
+    if (env->ExceptionCheck() || !transformer || !transform || !voice_abi) {
         env->ExceptionDescribe();
         env->ExceptionClear();
         return false;

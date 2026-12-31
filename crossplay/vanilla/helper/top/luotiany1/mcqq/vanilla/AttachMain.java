@@ -50,9 +50,9 @@ public final class AttachMain {
         if (!VirtualMachine.list().stream().anyMatch(vm -> vm.id().equals(pid) && candidate(vm)))
             throw new SecurityException("Not an owned vanilla client");
         Path root = Path.of(AttachMain.class.getProtectionDomain().getCodeSource().getLocation().toURI()).getParent();
-        Path dll = root.resolve("VanillaMaster-0.2.0.dll");
+        Path dll = root.resolve("VanillaMaster-0.3.0.dll");
         check(dll, PayloadPins.DLL);
-        check(root.resolve("VanillaMaster-0.2.0.jar"), PayloadPins.JAR);
+        check(root.resolve("VanillaMaster-0.3.0.jar"), PayloadPins.JAR);
         var vm = VirtualMachine.attach(pid);
         try {
             Properties properties = vm.getSystemProperties();
@@ -70,7 +70,7 @@ public final class AttachMain {
             do {
                 properties = vm.getSystemProperties();
                 String status = properties.getProperty("vanillamaster.status", "");
-                if (status.equals("ready") && properties.getProperty("vanillamaster.version", "").equals("0.2.0")
+                if (status.equals("ready") && properties.getProperty("vanillamaster.version", "").equals("0.3.0")
                         && properties.getProperty("vanillamaster.mods", "").equals(voice ? "galvoice" : "")) {
                     System.out.println("OK\t" + version);
                     return;
