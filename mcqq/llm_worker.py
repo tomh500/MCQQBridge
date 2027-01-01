@@ -222,7 +222,13 @@ def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
                     from .codex_executor import verify_login
                     if not cycle.valid(before):
                         raise LLMUnavailable("quota_unavailable")
-                    await verify_login(chatgpt.get("codex") or {}, initial.get("quota") or {}, before)
+                    choices = await verify_login(chatgpt.get("codex") or {}, initial.get("quota") or {},
+                                                 before, catalog=private_codex)
+                    if private_codex:
+                        model = context.get("work_model", model)
+                        effort = context.get("work_effort", effort)
+                        if effort not in choices.get(model, []):
+                            raise LLMUnavailable("model_selection_required")
                 reservation = budget.preflight(context, messages, limit, before)
                 try:
                     ticket = cycle.begin(before, model, task, reservation, effort=effort)
@@ -311,6 +317,16 @@ def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
         return web.json_response({**{k: v for k, v in result.items() if k != "email"},
                                   "budget": cycle.report(result)})
 
+    async def work_models(request):
+        from .codex_executor import verify_login
+        cfg = read_mapping(config_path)
+        chat = cfg.get("chatgpt") or {}
+        if not cfg.get("enabled") or cfg.get("mode") != "chatgpt" or not chat.get("codex"):
+            raise LLMUnavailable("sign_in_required")
+        before = await quota.read()
+        choices = await verify_login(chat["codex"], initial.get("quota") or {}, before, catalog=True)
+        return web.json_response(choices)
+
     async def cleanup(app):
         await bridge.close()
         await quota.close()
@@ -320,6 +336,7 @@ def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
     app.router.add_post("/complete", complete)
     app.router.add_get("/health", health)
     app.router.add_get("/usage", usage)
+    app.router.add_get("/work-models", work_models)
     app.router.add_post("/chatgpt/{operation}", control)
     app.router.add_post("/astrbot/turns", register_turn)
     app.router.add_post("/astrbot/turns/{ticket}/close", close_turn)

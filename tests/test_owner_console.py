@@ -63,3 +63,18 @@ class ConsoleTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("只读", await self.cmd("Codex hello"))
             self.assertEqual(call.await_args.args[2]["context"]["task"], "owner_codex")
             self.assertFalse(getattr(self.bot, "owner_pending", None))
+
+    async def test_work_models(self):
+        self.bot.group_ai = SimpleNamespace(config={})
+        with patch("mcqq.owner_work.call", new_callable=AsyncMock) as call:
+            call.return_value = {"gpt-test": ["low", "medium"]}
+            self.assertIn("无总代", await oc.handle(self.bot, "other", "模型"))
+            call.assert_not_called()
+            self.assertIn("刷新", await self.cmd("模型 1 2"))
+            self.assertIn("gpt-test", await self.cmd(""))
+            self.assertIn("超出", await self.cmd("模型 1 3"))
+            self.assertIn("medium", await self.cmd("模型 1 2"))
+            call.return_value = {"data": {"text": "ok"}}
+            await self.cmd("Codex hello")
+            ctx = call.await_args.args[2]["context"]
+            self.assertEqual((ctx["work_model"],ctx["work_effort"]), ("gpt-test","medium"))

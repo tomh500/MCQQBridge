@@ -17,7 +17,7 @@ def execution_env(home, root):
     return dict(proxy, CODEX_HOME=str(home), HOME=root, PATH="/usr/bin:/bin")
 
 
-async def verify_login(cfg, quota_cfg, before):
+async def verify_login(cfg, quota_cfg, before, *, catalog=False):
     if not before:
         raise LLMUnavailable("quota_unavailable")
     home = Path(cfg.get("home") or "")
@@ -36,6 +36,21 @@ async def verify_login(cfg, quota_cfg, before):
         if (reader.account or {}).get("type") != "chatgpt" or any(
                 not before.get(k) or current.get(k) != before[k] for k in ("email", "plan", "resets_at")):
             raise LLMUnavailable("quota_account_mismatch")
+        if catalog:
+            choices = {}
+            params = {}
+            while True:
+                page = await reader.rpc("model/list", params)
+                for item in page["data"]:
+                    name = item["model"]
+                    if name.startswith("gpt-") and not item.get("hidden"):
+                        levels = [x["reasoningEffort"] for x in item["supportedReasoningEfforts"]
+                                  if x["reasoningEffort"] in ("low", "medium", "high")]
+                        if levels:
+                            choices[name] = levels
+                if not page.get("nextCursor"):
+                    return choices
+                params = {"cursor": page["nextCursor"]}
     finally:
         await reader.close()
 

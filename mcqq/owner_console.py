@@ -47,6 +47,7 @@ def maintenance(cfg):
 
 
 def init(db):
+    db.execute("CREATE TABLE IF NOT EXISTS owner_work_model(owner TEXT PRIMARY KEY, model TEXT, effort TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS master_maintenance(id INTEGER PRIMARY KEY, until REAL)")
     db.execute("CREATE TABLE IF NOT EXISTS master_audit(created REAL, action TEXT, result TEXT)")
 
@@ -189,9 +190,14 @@ async def dispatch(bot, uid, text):
     cfg = bot.settings
     with connection(cfg) as db:
         init(db)
+    with connection(cfg) as db:
+        selection = db.execute("SELECT model,effort FROM owner_work_model WHERE owner=?", (uid,)).fetchone()
+    if text in ("", "模型", "Codex", "codex") or text.startswith("模型 ") or re.fullmatch(r"\d+ +\d+", text):
+        from .owner_work import menu
+        return await menu(bot, uid, text, selection, connection, HELP)
     if text.startswith(("Codex ", "codex ")):
         from .owner_work import consult
-        return await consult(bot, text[6:].strip())
+        return await consult(bot, text[6:].strip(), selection)
     if text == "预算":
         from .llm_worker_client import call
         info = (await call(bot.group_ai.config, "/usage", timeout=40))["budget"]
