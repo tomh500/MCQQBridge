@@ -83,7 +83,8 @@ async function handle(request) {
       const model = chooseModel(modelCatalog, request.model, { instantUnmetered: request.instant_unmetered });
       const prepared = prepareInput(request.messages, request.max_tokens);
       const instant = /instant/i.test(`${model} ${modelCatalog.find(item => item.slug === model)?.displayName}`);
-      return client.streamResponse({ ...prepared, model, ...(instant ? {} : { reasoningEffort: request.effort ?? 'low' }) });
+      const result = await client.streamResponse({ ...prepared, model, ...(instant ? {} : { reasoningEffort: request.effort ?? 'low' }) });
+      return { ...result, model };
     }
     default: throw new Error('invalid_request');
   }

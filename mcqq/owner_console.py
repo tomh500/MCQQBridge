@@ -182,6 +182,19 @@ async def dispatch(bot, uid, text):
     cfg = bot.settings
     with connection(cfg) as db:
         init(db)
+    if text == "预算":
+        from .llm_worker_client import call
+        info = (await call(bot.group_ai.config, "/usage", timeout=40))["budget"]
+        reset = info["reset"]
+        reset = datetime.fromtimestamp(reset, BEIJING).strftime("%Y-%m-%d %H:%M") if reset else "未知"
+        lines = ["预算不可验证" if info["unverified"] else "账号差值估算，非机器人精确账单",
+                 f"观测 {info['observed']:.3f}% / 8%  {info['level']}",
+                 f"账号剩余 {info['account_remaining']}%  北京时间重置 {reset}" if info["account_remaining"] is not None
+                 else f"账号余量未知  北京时间重置 {reset}"]
+        for model, row in info["models"].items():
+            stats = "/".join(str(row[k]) if row[k] is not None else "未知" for k in ("inputs", "cached", "outputs"))
+            lines.append(f"{model} {row['calls']}次 输入/缓存/输出 {stats}")
+        return "\n".join(lines)
     if text == "取消":
         bot.owner_pending = None
         return "已取消"

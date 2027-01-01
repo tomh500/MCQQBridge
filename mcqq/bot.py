@@ -110,6 +110,7 @@ class QQBot(botpy.Client):
         self.cross_group_modes = {}
         self.cross_group_mode_updates = {}
         self.cross_group_receipts = OrderedDict()
+        self.agent_task = None
         self.chat_task = None
         self.expanded_store = reply_controls.ExpandedStore(settings["database"],
             settings.get("daily_waifu", {}).get("redis_url"))
@@ -164,6 +165,11 @@ class QQBot(botpy.Client):
         status = Path(self.settings["database"]).parent / "bot-status.json"
         status.parent.mkdir(parents=True, exist_ok=True)
         status.write_text(json.dumps({"ready_at": time.time(), "allowed_group_count": len(self.settings.get("allowed_groups", []))}))
+        agent = getattr(getattr(self, "group_ai", None), "agent", None)
+        if agent and (getattr(self, "agent_task", None) is None or self.agent_task.done()):
+            groups = set(self.settings.get("allowed_groups", []))
+            groups.intersection_update(self.settings.get("chat_bridge", {}).get("command_groups", groups))
+            self.agent_task = asyncio.create_task(agent.schedule(groups, self.send_group_text))
         if self.chat_task is None or self.chat_task.done():
             self.chat_task = asyncio.create_task(self.chat_delivery())
         if self.report_task is None or self.report_task.done():
@@ -180,7 +186,7 @@ class QQBot(botpy.Client):
             self.github_task = asyncio.create_task(monitor.run())
 
     async def close(self):
-        tasks = [task for task in (self.chat_task, self.report_task, self.countdown_task, self.github_task) if task]
+        tasks = [task for task in (getattr(self, "agent_task", None), self.chat_task, self.report_task, self.countdown_task, self.github_task) if task]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -1095,14 +1101,16 @@ class QQBot(botpy.Client):
 
     async def on_group_message_create(self, message, explicit_at=False):
         received = datetime.now(BEIJING)
-        already_seen = self.duplicate("group", message.id)
+        from .group_agent import mentions
+        from .llm_context import request_scope, quoted_message_ids
+        event = (getattr(message, "group_openid", ""), message.id)
+        already_seen = self.duplicate("group", event)
         if getattr(message.author, "bot", False):
             return
         raw_text = message.content or ""
         mention_openid = str(self.settings.get("group_ai_mention_openid", "")).casefold()
         # Full group events use the bot's group mention OpenID instead of its AppID.
-        explicit_at = explicit_at or any(target.casefold() == mention_openid
-                                         for target in GROUP_MENTION.findall(raw_text))
+        explicit_at = explicit_at or mentions(message, self.settings)
         if already_seen and not explicit_at:
             return
         text = re.sub(r"^<@!?[^>]+>\s*", "", raw_text.lstrip()).strip()
@@ -1121,7 +1129,15 @@ class QQBot(botpy.Client):
         authorized = self.settings.get("allowed_groups", [])
         if await vpn_grant.handle(self, message, group, member, text):
             return
-        llm_mention = explicit_at and text and not text.startswith("/")
+        agent = getattr(group_ai, "agent", None)
+        if agent and group not in authorized:
+            agent = group_ai = None
+        if agent and (member == mention_openid and member or (raw.get("author") or {}).get("bot")
+                      or raw.get("is_system") or raw.get("post_type", "message") != "message"):
+            return
+        llm_mention = explicit_at and (text or (agent and has_content)) and not text.startswith(("/", "#"))
+        if llm_mention and not text:
+            text = "请看这张图片。"
         if not already_seen and member and group in authorized:
             if getattr(self, "chat_alerts", None):
                 profile = raw.get("author")
@@ -1133,7 +1149,7 @@ class QQBot(botpy.Client):
                     min(event_time(message, received), received).timestamp(), nickname))
             if cache := getattr(self, "recent_group_messages", None):
                 cache.remember(group, message.id, raw)
-        if llm_mention and group in allowed and member and self.duplicate("group_llm", message.id):
+        if llm_mention and group in allowed and member and self.duplicate("group_llm", event):
             return
         if not already_seen and group_ai and member and group in authorized:
             stamp = event_time(message, received)
@@ -1225,8 +1241,15 @@ class QQBot(botpy.Client):
             if not already_seen and member and group in authorized and reports:
                 await self.manual_group_report(message, group, member, received)
             return
+        if agent and member and group in allowed and not already_seen and text.startswith("/群助手 "):
+            if await self.role_for(group, member) not in ("owner", "admin"):
+                return
+            response = await agent.admin(group, text[5:].strip(), str(message.id))
+            if response:
+                await self.reply_group_text(message, response, translate=False)
+            return
         if group in allowed and member:
-            if (llm_mention or (not already_seen and text == '/历史讯息向量化')) and not (
+            if not already_seen and text == "/历史讯息向量化" and not (
                     group_ai and getattr(group_ai, "config", {}).get("limits", {}).get("enabled")):
                 verdict = await self.feature_check(group, 'llm', consume=False)
                 if not verdict['allowed']:
@@ -1239,15 +1262,20 @@ class QQBot(botpy.Client):
                     if verdict.get('reason') == 'closed':
                         await self.reply_group_text(message, self.feature_closed_text(verdict))
                     return
-        if already_seen:
-            if group_ai and llm_mention and group in allowed and member:
-                checked = group_ai.check(text)
-                if checked is not None:
-                    from .llm_context import request_scope, quoted_message_ids
-                    with request_scope(quoted_ids=quoted_message_ids(message)):
+        if group_ai and llm_mention and group in allowed and member:
+            checked = group_ai.check(text)
+            if checked is not None:
+                quoted = quoted_message_ids(message)
+                if agent:
+                    answer = await agent.handle(group, member, message.id, checked, "mention", quoted, received)
+                else:
+                    with request_scope(trigger="mention", quoted_ids=quoted):
                         answer = await group_ai.reply(group, checked, member)
+                if answer:
                     receipt = await self.reply_group_text(message, answer, translate=False)
                     self.log_llm_receipt(message, receipt)
+            return
+        if already_seen:
             return
         if group_ai and group in allowed and member:
             checked = text if text.startswith("/") else group_ai.check(text)
@@ -1264,13 +1292,6 @@ class QQBot(botpy.Client):
                     log.exception("Group history compression failed")
                     response = "历史讯息整理或保存失败，请稍后再试。"
                 await self.reply_group_text(message, response)
-                return
-            if llm_mention:
-                from .llm_context import request_scope, quoted_message_ids
-                with request_scope(quoted_ids=quoted_message_ids(message)):
-                    answer = await group_ai.reply(group, checked, member)
-                receipt = await self.reply_group_text(message, answer, translate=False)
-                self.log_llm_receipt(message, receipt)
                 return
         if re.fullmatch(r"/今日老婆\s+重置", text):
             await self.daily_waifu_reset(message)
@@ -1337,6 +1358,13 @@ class QQBot(botpy.Client):
                 await self.reply_group_text(message, answer, translate=not bool(preserve_output))
         else:
             await self.relay_group(message)
+            if (agent and member and group in allowed and text and not explicit_at and not shared_targets
+                    and not text.startswith(("/", "#", "!", "！")) and group_ai.configured()
+                    and "<@" not in raw_text and not raw.get("mentions")):
+                answer = await agent.handle(group, member, message.id, checked, "proactive",
+                                            quoted_message_ids(message), received)
+                if answer:
+                    await self.reply_group_text(message, answer, translate=False)
 
     async def on_c2c_message_create(self, message):
         if self.duplicate("private", message.id):

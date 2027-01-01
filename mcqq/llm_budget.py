@@ -12,7 +12,7 @@ from .llm_worker_client import LLMUnavailable
 BEIJING = timezone(timedelta(hours=8))
 
 
-def estimate_tokens(messages):
+def estimate_tokens(messages, image_tokens=None):
     count = 0
     for message in messages:
         content = message["content"]
@@ -20,7 +20,9 @@ def estimate_tokens(messages):
             for part in content:
                 if part.get("type") == "input_image":
                     # Model-specific image accounting cannot be established from text length.
-                    raise LLMUnavailable("image_budget_unknown")
+                    if not image_tokens:
+                        raise LLMUnavailable("image_budget_unknown")
+                    count += image_tokens
             content = "".join(part.get("text", "") for part in content)
         wide = sum(1 for char in content if ord(char) > 0x2FFF)
         count += wide * 2 + math.ceil((len(content) - wide) / 4) + 8
@@ -76,9 +78,9 @@ class Budget:
         if category not in ("chat", "batch", "moderation"):
             raise LLMUnavailable("invalid_request")
         hour = datetime.fromtimestamp(now, BEIJING).hour
-        if not moderation and not 4 <= hour < 12:
+        if not moderation and not self.config.get("all_day") and context.get("trigger", context.get("task")) not in ("mention", "proactive") and not 4 <= hour < 12:
             raise LLMUnavailable("chat_hours_closed")
-        tokens = estimate_tokens(messages) + output_limit
+        tokens = estimate_tokens(messages, self.config.get("image_tokens")) + output_limit
         minute_tokens = 16000 if moderation else self.config.get("tokens_per_minute", 2000)
         if tokens > (9000 if moderation else minute_tokens):
             raise LLMUnavailable("minute_token_limit")
@@ -88,6 +90,7 @@ class Budget:
         cap = 5.0 if plan == "plus" else 1.0 if plan.startswith("pro") else None
         if cap is None:
             raise LLMUnavailable("quota_plan_unknown")
+        cap = self.config.get("hourly_points", cap)
         if moderation:
             cap = 0.5
         if snapshot["used_percent"] >= 100:

@@ -14,6 +14,7 @@ import time
 from PIL import Image
 
 from .llm_context import request_scope
+from .group_agent import quality
 
 
 class ContextCache:
@@ -76,7 +77,7 @@ async def phase_memory(ai, group):
             result = await ai.analyze_json(instructions, json.dumps({"previous": summary, "messages": records},
                                            ensure_ascii=False), max_tokens=500)
         compact = ai.check(str(result["summary"]))
-        if not compact:
+        if not compact or not quality(compact):
             return summary
         compact = compact[:cfg.get("summary_chars", 160)]
         value = {"summary": compact, "cursor": fingerprint(older[-1]), "updated": time.time()}
@@ -85,7 +86,7 @@ async def phase_memory(ai, group):
         entries = [("", compact)]
         for member, label in labels.items():
             text = personal.get(label)
-            if isinstance(text, str) and (text := ai.check(text.strip())):
+            if isinstance(text, str) and (text := ai.check(text.strip())) and quality(text):
                 entries.append((member, text[:80]))
         await asyncio.to_thread(ai.history.save_summaries, group, entries)
         return compact
@@ -151,7 +152,7 @@ async def save_visual_answer(ai, group, text, owners):
     entries = []
     for index, (member, image) in enumerate(owners):
         caption = memories[index] if index < len(memories) else None
-        if isinstance(caption, str) and (caption := ai.check(caption.strip()[:160])):
+        if isinstance(caption, str) and (caption := ai.check(caption.strip()[:160])) and quality(caption):
             await asyncio.to_thread(ai.context_cache.put, group, "image:"+image, {"caption": caption})
             entries.append((member, "图片记录："+caption))
     if entries:

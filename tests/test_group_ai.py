@@ -101,6 +101,7 @@ class GroupAITests(unittest.IsolatedAsyncioTestCase):
                             "group_ai_mention_openid": bot_id.upper(),
                             "allowed_groups": ["group"], "chat_bridge": {"command_groups": ["group"]}}
             bot.group_ai = GroupAI(bot.settings)
+            bot.group_ai.config["agent"] = {"proactive": False}
             bot.group_ai.reply = AsyncMock(return_value="回应")
             bot.group_ai.capture = AsyncMock()
             bot.seen = {}

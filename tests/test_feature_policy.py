@@ -110,7 +110,7 @@ class BotPolicyTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(bot.daily_waifu_reply.await_count, 3)
             bot.reply_group_text.assert_not_awaited()
 
-    async def test_closed_command_and_llm_do_not_call_services(self):
+    async def test_closed_entertainment_does_not_block_explicit_mention(self):
         with tempfile.TemporaryDirectory() as temp:
             bot = QQBot.__new__(QQBot)
             bot.settings = {'app_id':'app', 'database':str(Path(temp)/'db'), 'allowed_groups':['one'],
@@ -127,9 +127,9 @@ class BotPolicyTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('不可用', bot.reply_group_text.await_args.args[1])
             msg.id, msg.content = 'two', '你好'
             await bot.on_group_message_create(msg, explicit_at=True)
-            bot.group_ai.reply.assert_not_awaited()
+            bot.group_ai.reply.assert_awaited_once_with('one', '你好', 'user')
             self.assertEqual(bot.group_ai.capture.await_count, 2)
-            self.assertEqual(bot.reply_group_text.await_args.args[1], '维护中暂不可用。')
+            self.assertEqual(bot.reply_group_text.await_args.args[1], bot.group_ai.reply.return_value)
 
     async def test_closed_button_does_not_exchange(self):
         bot = QQBot.__new__(QQBot)

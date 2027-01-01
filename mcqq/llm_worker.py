@@ -14,6 +14,7 @@ from aiohttp import web
 from .config import read_mapping
 from . import llm_transport
 from .llm_worker_client import LLMUnavailable, socket_path
+from .cycle_budget import CycleBudget
 from .llm_budget import Budget
 from .llm_quota import OfficialQuota
 from .llm_astrbot_gateway import AstrBotGateway
@@ -122,6 +123,21 @@ def valid_content(content):
     return True
 
 
+def route(cfg, context):
+    category = context.get("category", "batch")
+    if category == "moderation":
+        return "auto-sol", "low"
+    if category != "chat":
+        return cfg.get("summary_model", "auto-luna"), "medium"
+    if context.get("task") == "tool_result" and cfg.get("tool_model"):
+        return cfg["tool_model"], cfg.get("tool_effort", "medium")
+    if context.get("trigger") == "proactive" and context.get("night"):
+        return cfg.get("night_model", "gpt-6-luna"), cfg.get("night_effort", "low")
+    if not context.get("trigger"):
+        return cfg.get("chat_model", cfg.get("model", "auto-chat")), cfg.get("chat_effort", "low")
+    return cfg.get("chat_model", "gpt-6-luna"), cfg.get("chat_effort", "medium")
+
+
 def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
     config_path = Path(config_path)
     initial = read_mapping(config_path)
@@ -132,6 +148,7 @@ def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
     limits = initial.get("limits") or {}
     database = limits.get("database") or str(config_path.with_name("llm-usage.db"))
     budget = Budget(database, limits)
+    cycle = CycleBudget(database, limits, budget.clock)
     quota = quota or OfficialQuota(initial.get("quota") or {})
 
     @web.middleware
@@ -178,24 +195,39 @@ def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
             elif mode != "api":
                 raise ValueError("invalid_mode")
             before = None
-            if (moderation or limits.get("enabled")) and not budget.exempt(context):
-                if mode != "chatgpt":
-                    raise LLMUnavailable("api_quota_unavailable")
-                before = await quota.read()
-                if not before.get("email") or before["email"] != (state.get("identity") or {}).get("email"):
+            reservation = ticket = None
+            data = {}
+            if mode == "chatgpt":
+                try:
+                    before = await quota.read()
+                except (ValueError, TimeoutError, OSError):
+                    if moderation or limits.get("enabled") and not budget.exempt(context):
+                        raise LLMUnavailable("quota_unavailable") from None
+                if before and (not before.get("email") or before["email"] != (state.get("identity") or {}).get("email")):
                     raise LLMUnavailable("quota_account_mismatch")
-            if moderation and time.time() >= expires:
-                raise LLMUnavailable("moderation_expired")
-            reservation = budget.preflight(context, messages, limit, before)
+                if moderation and time.time() >= expires:
+                    raise LLMUnavailable("moderation_expired")
+                chatgpt = cfg.get("chatgpt") or {}
+                category = context.get("category", "batch")
+                task = context.get("task", category)
+                model, effort = route(chatgpt, context)
+                reservation = budget.preflight(context, messages, limit, before)
+                try:
+                    ticket = cycle.begin(before, model, task, reservation)
+                except Exception:
+                    budget.cancel(reservation)
+                    raise
+            elif limits.get("enabled") and not budget.exempt(context):
+                raise LLMUnavailable("api_quota_unavailable")
             try:
                 if mode == "chatgpt":
-                    chatgpt = cfg.get("chatgpt") or {}
-                    category = context.get("category", "batch")
-                    data = await bridge.call("complete", messages=messages, max_tokens=limit,
-                        model="auto-sol" if moderation else chatgpt.get("chat_model", chatgpt.get("model", "auto-chat")) if category == "chat"
-                              else chatgpt.get("summary_model", "auto-luna"),
-                        effort="low" if category in ("chat", "moderation") else "medium", category=category,
-                        instant_unmetered=False if moderation else chatgpt.get("instant_unmetered", False))
+                    if category == "chat" and chatgpt.get("executor") == "codex":
+                        from .codex_executor import execute_turn
+                        data = await execute_turn(chatgpt["codex"], messages, model, effort, limit)
+                    else:
+                        data = await bridge.call("complete", messages=messages, max_tokens=limit,
+                            model=model, effort=effort, category=category,
+                            instant_unmetered=False if moderation else chatgpt.get("instant_unmetered", False))
                     return {"protocol": "chatgpt", "data": data}
                 protocol, url, headers, body = llm_transport.request(cfg, messages, limit)
                 target = urlsplit(url)
@@ -210,11 +242,14 @@ def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
                             data = await response.json()
                 return {"protocol": protocol, "data": data}
             finally:
-                if reservation:
+                if ticket:
                     try:
-                        after = await quota.read()
+                        after = await quota.read() if before else None
+                        if after and after.get("email") != before.get("email"):
+                            after = None
                     except (ValueError, OSError, TimeoutError):
                         after = None
+                    cycle.finish(ticket, after, data)
                     budget.finish(reservation, after)
 
     async def complete(request):
@@ -257,8 +292,12 @@ def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
         return web.json_response(data)
 
     async def usage(request):
-        result = await quota.read()
-        return web.json_response({key: value for key, value in result.items() if key != "email"})
+        try:
+            result = await quota.read()
+        except (ValueError, TimeoutError, OSError):
+            result = {}
+        return web.json_response({**{k: v for k, v in result.items() if k != "email"},
+                                  "budget": cycle.report(result)})
 
     async def cleanup(app):
         await bridge.close()

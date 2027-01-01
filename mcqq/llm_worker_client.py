@@ -7,6 +7,8 @@ import aiohttp
 
 
 MESSAGES = {
+    "cycle_stop": "本期机器人预算已用尽。",
+    "cycle_restricted": "本期机器人预算已限制非必要任务。",
     "sign_in_required": "ChatGPT 尚未授权登录，请服主完成登录后再试。",
     "reauth_required": "ChatGPT 授权已失效，请服主重新登录。",
     "sharing_not_enabled": "ChatGPT 尚未开启套餐额度共享，请服主检查授权设置。",
@@ -64,7 +66,7 @@ async def call(config, path, payload=None, *, timeout=200):
 
 async def complete(config, messages, max_tokens):
     from .llm_context import REQUEST_SCOPE
-    context = REQUEST_SCOPE.get()
+    context = {k: v for k, v in REQUEST_SCOPE.get().items() if k != "successful"}
     moderation = context.get("category") == "moderation"
     return await call(config, "/complete", {"mode": config.get("mode", "api"),
                                             "messages": messages, "max_tokens": max_tokens,
