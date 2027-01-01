@@ -1061,6 +1061,9 @@ class QQBot(botpy.Client):
             text = GROUP_MENTION.sub("", text).strip()
             if not text or text.startswith("/"):
                 return
+            owner = self.settings["bot_roles"]["owners"][0]
+            if member.casefold() == owner.casefold():
+                return
             created = time.time() if created is None else created
             previous = alerts.reviewer.remember(group, member, text, event_id, created)
             if await asyncio.to_thread(alerts.matches, text):
@@ -1068,12 +1071,13 @@ class QQBot(botpy.Client):
                 verdict = await alerts.reviewer.review(getattr(ai, "config", {}), group, member, text, previous,
                     history=getattr(ai, "history", None), event_id=event_id, created=created)
                 if verdict == "normal":
+                    log.info("Owner notice suppressed decision=normal")
                     return
-                owner = self.settings["bot_roles"]["owners"][0]
                 from .chat_alert_review import ABUSE_NOTICE
                 warning = ABUSE_NOTICE + "\n" if verdict == "abuse" else ""
                 await self.api.post_group_message(group_openid=group, msg_type=2, markdown={
                     "content": warning + f'<qqbot-at-user id="{owner}" /> {chat_alerts.NOTICE}'})
+                log.info("Owner notice accepted decision=%s", verdict)
         except Exception as exc:
             self.notice_errors = getattr(self, "notice_errors", 0) + 1
             log.warning("Owner notification failed (%s)", type(exc).__name__)

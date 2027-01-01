@@ -39,6 +39,27 @@ class AlertReviewTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(bot.api.post_group_message.await_count, calls)
             complete.assert_awaited_once()
 
+    async def test_owner_mention_is_never_echoed_to_owner(self):
+        bot = self.bot()
+        with patch("mcqq.llm_worker_client.complete", new=AsyncMock()) as complete:
+            await QQBot.notify_owner(bot, "g", "⏰ 还会提醒我吗", "A"*32, "test")
+            complete.assert_not_awaited()
+            bot.api.post_group_message.assert_not_awaited()
+
+    async def test_spaced_alarms_survive_busy_chat_without_sending_old_text(self):
+        reviewer = Reviewer(enabled=True)
+        now = time.time()
+        rows = [(now-s, "m", "⏰", str(s)) for s in [2700, 1920, 1500]]
+        rows += [(now-2100, "m", "older private text", "old"), (now-3800, "m", "⏰", "expired"),
+                 (now-600, "other", "⏰", "other"), (now-300, "m", "设个⏰", "normal")]
+        rows.extend((now-i, "m", "hello", str(i)) for i in range(1, 12))
+        with patch("mcqq.llm_worker_client.complete", new=AsyncMock(return_value=reply("review"))) as complete:
+            await reviewer.review(CONFIG, "g", "m", "⏰ 聊聊新技术", rows, created=now)
+        evidence = json.loads(complete.await_args.args[1][1]["content"])
+        self.assertEqual(evidence["prior_alarm_only_seconds_ago"], [2700, 1920, 1500])
+        self.assertEqual(len(evidence["same_sender"]), 8)
+        self.assertNotIn("older private text", str(evidence))
+
     async def test_abuse_warning_keeps_owner_mention_without_exposing_text(self):
         bot = self.bot()
         with patch("mcqq.llm_worker_client.complete", new=AsyncMock(return_value=reply("abuse", evidence="repeated_trigger"))):
@@ -111,9 +132,10 @@ class AlertReviewTests(unittest.IsolatedAsyncioTestCase):
             history = History(str(Path(directory) / "db"), Path(directory) / "images")
             now = time.time()
             for event, group, member, created in (("one", "g", "m", now-1), ("current", "g", "m", now),
-                    ("future", "g", "m", now+1), ("old", "g", "m", now-1801), ("other", "h", "m", now-1)):
+                    ("future", "g", "m", now+1), ("old", "g", "m", now-3601), ("other", "h", "m", now-1),
+                    ("prior", "g", "m", now-2700), ("expired_other", "g", "other", now-1801)):
                 history.add(event, group, member, "⏰", created=created)
-            self.assertEqual([row[3] for row in history.alert_context("g", "m", now, "current")], ["one"])
+            self.assertEqual([row[3] for row in history.alert_context("g", "m", now, "current")], ["prior", "one"])
 
     def test_ascii_substrings_no_longer_trigger(self):
         rules = Alerts(ROOT / "chat-alerts.yml")

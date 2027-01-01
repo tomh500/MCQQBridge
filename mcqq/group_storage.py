@@ -225,9 +225,10 @@ class ExternalHistory:
             return self.raw_sql.alert_context(group, member, before, event_id)
         if self.raw is None:
             return self.local.alert_context(group, member, before, event_id)
-        query = {"group": group, "created": {"$gte": before-1800, "$lte": before}, "_id": {"$ne": event_id}}
+        query = {"group": group, "_id": {"$ne": event_id}}
         rows = []
-        for sender, limit in ((member, 8), ({"$nin": [member, "__bot__"]}, 4)):
+        for sender, limit, window in ((member, 64, 3600), ({"$nin": [member, "__bot__"]}, 4, 1800)):
+            query["created"] = {"$gte": before-window, "$lte": before}
             rows.extend(self.raw.find({**query, "member": sender}, {"created": 1, "member": 1, "text": 1})
                         .sort([("created", -1), ("order", -1)]).limit(limit))
         return sorted((r["created"], r["member"], r["text"], r["_id"]) for r in rows)

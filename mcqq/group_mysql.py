@@ -147,7 +147,8 @@ class MySQLGroupData:
         query = """SELECT created,member_id,message_text,event_id FROM mcqq_group_ai_history
                    WHERE group_id=%s AND created>=%s AND created<=%s AND event_id<>%s"""
         args = (group, before-1800, before, event_id, member)
-        own = self.rows(query + " AND member_id=%s ORDER BY created DESC,id DESC LIMIT 8", args)
+        own = self.rows(query + " AND member_id=%s ORDER BY created DESC,id DESC LIMIT 64",
+                        (group, before-3600, before, event_id, member))
         others = self.rows(query + " AND member_id<>%s AND member_id<>'__bot__' ORDER BY created DESC,id DESC LIMIT 4", args)
         return sorted(own + others)
 
