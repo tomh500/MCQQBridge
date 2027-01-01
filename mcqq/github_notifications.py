@@ -32,6 +32,10 @@ def configured(settings):
     if not isinstance(owner, str) or not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?", owner):
         raise ValueError("github_notifications.owner must be a GitHub account name")
     selected = cfg.get("events", DEFAULT_EVENTS)
+    watch = cfg.get("watch_main", [])
+    if not isinstance(watch, list) or any(not isinstance(name, str) or
+            not re.fullmatch(r"[A-Za-z0-9_.-]+", name) for name in watch):
+        raise ValueError("github_notifications.watch_main must list repository names")
     if not isinstance(selected, list) or not selected or set(selected) - set(DEFAULT_EVENTS):
         raise ValueError("Invalid github_notifications.events")
     interval = cfg.get("poll_seconds", 60)
@@ -134,12 +138,16 @@ class GitHubNotifications:
         self.poll_interval = config["poll_seconds"]
         self.etags = {}
         self.repos = []
+        self.watch = {name.casefold() for name in config.get("watch_main", [])} if "push" in config["events"] else set()
         self.refresh_at = 0
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.database() as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS repositories (name TEXT PRIMARY KEY);
                 CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, seen REAL NOT NULL);
+                CREATE TABLE IF NOT EXISTS main_heads (repo TEXT PRIMARY KEY, sha TEXT, baseline REAL);
+                CREATE TABLE IF NOT EXISTS receipts (
+                    event TEXT, recipient TEXT, message_id TEXT, sent REAL, PRIMARY KEY(event, recipient));
                 CREATE TABLE IF NOT EXISTS deliveries (
                     event TEXT NOT NULL, recipient TEXT NOT NULL, markdown TEXT NOT NULL,
                     PRIMARY KEY (event, recipient));
@@ -192,7 +200,7 @@ class GitHubNotifications:
             page += 1
         self.repos = result
         # Public unauthenticated requests share 60/hour; leave headroom for discovery/pagination.
-        self.poll_interval = max(self.poll_interval, (len(result) + 1) * 90 if not self.token else 60)
+        self.poll_interval = max(self.poll_interval, (len(result) + len(self.watch) + 1) * 90 if not self.token else 60)
         self.refresh_at = time.time() + 1800
 
     async def enrich(self, session, event, repo):
@@ -210,6 +218,43 @@ class GitHubNotifications:
                 item, _ = await self.request(session, f"/repos/{repo}/pulls/{number}", expected=dict)
                 payload = {**payload, "pull_request": item}
         return {**event, "payload": payload}
+
+    def enqueue(self, db, repo, event, content):
+        key = str(event["id"])
+        payload = event.get("payload") or {}
+        sha = payload.get("head") or payload.get("after") or ""
+        if (event.get("type") == "PushEvent" and payload.get("ref") == "refs/heads/main"
+                and re.fullmatch("[0-9a-f]{40,64}", sha) and sha.strip("0")):
+            key = f"main:{repo.casefold()}:{sha}"
+            if not db.execute("INSERT OR IGNORE INTO events VALUES (?, ?)", (key, time.time())).rowcount:
+                return
+        db.executemany("INSERT OR IGNORE INTO deliveries VALUES (?, ?, ?)",
+                       [(key, group, content) for group in self.config["groups"]])
+
+    async def check_main(self, session, repo):
+        if repo.split("/")[-1].casefold() not in self.watch or repo not in self.repos:
+            return
+        key = ("main", repo)
+        row, etag = await self.request(session, f"/repos/{repo}/commits/main",
+                                       etag=self.etags.get(key), expected=dict)
+        if row is None:
+            return
+        sha = row["sha"]
+        if not re.fullmatch("[0-9a-f]{40,64}", sha):
+            raise ValueError("Invalid main commit")
+        with self.database() as db:
+            current = db.execute("SELECT initialized_at FROM repositories WHERE name=?", (repo,)).fetchone()
+            if not current:
+                return
+            last = db.execute("SELECT sha, baseline FROM main_heads WHERE repo=?", (repo,)).fetchone()
+            # A changed cutoff means the operator resumed without backfill.
+            if last and last[1] == current[0] and last[0] != sha:
+                event = {"id": sha, "type": "PushEvent", "actor": row.get("author") or {},
+                         "payload": {"ref": "refs/heads/main", "head": sha, "before": last[0],
+                                     "size": None, "commits": [{"message": row["commit"]["message"]}]}}
+                self.enqueue(db, repo, event, render(event, repo))
+            db.execute("INSERT OR REPLACE INTO main_heads VALUES (?, ?, ?)", (repo, sha, current[0]))
+        self.etags[key] = etag
 
     async def collect(self, session, repo):
         with self.database() as db:
@@ -260,8 +305,7 @@ class GitHubNotifications:
                 fresh = db.execute("INSERT OR IGNORE INTO events VALUES (?, ?)", (event_id, time.time())).rowcount
                 if fresh and initialized and EVENTS.get(event.get("type")) in self.config["events"]:
                     if content:
-                        db.executemany("INSERT OR IGNORE INTO deliveries VALUES (?, ?, ?)",
-                                       [(event_id, group, content) for group in self.config["groups"]])
+                        self.enqueue(db, repo, event, content)
             db.execute("INSERT OR IGNORE INTO repositories (name, initialized_at) VALUES (?, ?)", (repo, baseline))
         # Only cache a response after the event/outbox transaction has committed.
         self.etags[repo] = new_etag
@@ -286,6 +330,8 @@ class GitHubNotifications:
                 blocked.add(group)
                 continue
             with self.database() as db:
+                db.execute("INSERT OR REPLACE INTO receipts VALUES (?, ?, ?, ?)",
+                           (event, group, str(result["id"]), time.time()))
                 db.execute("DELETE FROM deliveries WHERE event=? AND recipient=?", (event, group))
 
     async def run(self):
@@ -299,6 +345,15 @@ class GitHubNotifications:
                         if time.time() >= self.refresh_at:
                             await self.repositories(session)
                         next_poll = time.time() + self.poll_interval
+                        for repo in self.repos:
+                            if repo.split("/")[-1].casefold() in self.watch:
+                                try:
+                                    await self.check_main(session, repo)
+                                except RateLimited:
+                                    raise
+                                except Exception:
+                                    log.exception("GitHub main check failed for %s", repo)
+                        await self.deliver()
                         for repo in self.repos:
                             try:
                                 await self.collect(session, repo)

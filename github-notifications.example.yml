@@ -6,6 +6,8 @@
 enabled: false
 owner: tomh500
 poll_seconds: 60
+# 仅对已发现的公开仓库额外检查 main。首次建立基线，后续按提交去重。
+watch_main: [MCQQBridge]
 # 可选：令牌只从环境变量读取，不写进公开配置。无令牌时自动放慢轮询。
 token_env: GITHUB_TOKEN
 events: [issues, push, pull_request, comments, reviews]

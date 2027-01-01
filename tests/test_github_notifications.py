@@ -130,6 +130,53 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.monitor.request.return_value = (events, etag)
         await self.monitor.collect(None, "tomh500/project")
 
+    async def main(self, char):
+        self.monitor.repos = ["tomh500/project"]
+        self.monitor.request = AsyncMock(return_value=(
+            {"sha": char * 40, "commit": {"message": "更新"}, "author": None}, char))
+        await self.monitor.check_main(None, "tomh500/project")
+
+    async def test_main_before_delayed_event_and_receipt(self):
+        self.cfg["watch_main"] = ["project"]
+        self.monitor = self.make_monitor()
+        self.monitor.request = AsyncMock()
+        await self.collect([issue(1)])
+        await self.main("a")
+        await self.monitor.deliver()
+        self.send.assert_not_called()
+        await self.main("b")
+        await self.monitor.deliver()
+        self.monitor = self.make_monitor()
+        self.monitor.request = AsyncMock()
+        push = {**issue(2, "PushEvent"), "payload": {"ref": "refs/heads/main", "head": "b"*40,
+                                                     "commits": [{"message": "更新"}]}}
+        await self.collect([push, issue(1)])
+        await self.main("b")
+        await self.monitor.deliver()
+        self.send.assert_awaited_once()
+        with self.monitor.database() as db:
+            self.assertEqual(db.execute("SELECT recipient,message_id FROM receipts").fetchall(), [(GROUP,"sent")])
+
+    async def test_event_first_and_resume(self):
+        self.cfg["watch_main"] = ["project"]
+        self.monitor = self.make_monitor()
+        self.monitor.request = AsyncMock()
+        await self.collect([issue(1)])
+        await self.main("a")
+        push = {**issue(2, "PushEvent"), "payload": {"ref": "refs/heads/main", "head": "b"*40,
+                                                     "commits": [{"message": "更新"}]}}
+        await self.collect([push])
+        await self.main("b")
+        await self.monitor.deliver()
+        advance(self.path, self.path.with_suffix(".bak"))
+        await self.main("c")
+        await self.monitor.deliver()
+        self.send.assert_awaited_once()
+
+    async def test_no_extra_requests_without_opt_in(self):
+        await self.main("a")
+        self.monitor.request.assert_not_called()
+
     async def test_resume_skips_delayed_events_and_keeps_backup(self):
         await self.collect([issue(1)])
         delayed = issue(2)
