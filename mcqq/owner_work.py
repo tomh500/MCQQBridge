@@ -158,6 +158,17 @@ async def consult(bot, prompt, selection=None):
     return "Codex（只读）\n" + result["data"]["text"]
 
 
+class Investigation(str):
+    def reconcile(self, reply):
+        body = reply[0] if isinstance(reply, tuple) else reply
+        if not body or body.startswith("Afterglow "):
+            return str(self)
+        numbers = r"\d+(?:\.\d+)?%?"
+        if set(re.findall(numbers, self)) - set(re.findall(numbers, body)):
+            return body + "\n\n" + str(self)
+        return reply
+
+
 async def run_task(bot, uid, text):
     """Codex selects bounded observations. Only Luo handles operations."""
 
@@ -177,8 +188,8 @@ async def run_task(bot, uid, text):
         count = result.get("queries", 0)
         console.audit(bot.settings, "Codex 调查", f"查询 {count} 次")
         if count and result.get("text"):
-            return result["text"]
+            return Investigation(result["text"])
     except LLMUnavailable as exc:
         console.audit(bot.settings, "Codex 调查", exc.code)
-        return "调查未完成。" + exc.public_message
-    return "本次任务未获得可验证的工具结果。"
+        return Investigation("调查未完成。" + exc.public_message)
+    return Investigation("本次任务未获得可验证的工具结果。")

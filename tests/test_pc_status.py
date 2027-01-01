@@ -7,6 +7,12 @@ from mcqq import private_route, owner_work, owner_console, deputy
 
 
 class PcStatus(unittest.IsolatedAsyncioTestCase):
+    def test_investigation_numbers(self):
+        result = owner_work.Investigation("有存档占 75%，未绑定存档 2 份")
+        self.assertIn("2 份", result.reconcile("占 75%"))
+        self.assertEqual(result.reconcile("75%，还有 2 份"), "75%，还有 2 份")
+        self.assertEqual(result.reconcile(None), result)
+
     @patch.object(private_route,"call",new_callable=AsyncMock,return_value={"data":{"text":"无"}})
     async def test_owner_only(self, classify):
         bot = SimpleNamespace(group_ai=SimpleNamespace(config={}),settings={"bot_roles":{"owners":["primary"]},
