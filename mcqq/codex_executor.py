@@ -5,6 +5,30 @@ from pathlib import Path
 import tempfile
 
 from .llm_worker_client import LLMUnavailable
+from .llm_quota import OfficialQuota
+
+
+async def verify_login(cfg, quota_cfg, before):
+    if not before:
+        raise LLMUnavailable("quota_unavailable")
+    home = Path(cfg.get("home") or "")
+    binary = Path(cfg.get("binary") or "")
+    auth = home / "auth.json"
+    if not home.is_absolute() or not binary.is_absolute() or not auth.is_file():
+        raise LLMUnavailable("sign_in_required")
+    if (home.is_symlink() or auth.is_symlink() or auth.stat().st_nlink != 1
+            or home.resolve() == Path(quota_cfg.get("home") or "").resolve()
+            or home.resolve() == (Path.home() / ".codex").resolve()):
+        raise LLMUnavailable("quota_account_mismatch")
+    # Only the independent login may be consulted. Never inherit token-file fallback.
+    reader = OfficialQuota({"binary": str(binary), "home": str(home)})
+    try:
+        current = await reader.read()
+        if (reader.account or {}).get("type") != "chatgpt" or any(
+                not before.get(k) or current.get(k) != before[k] for k in ("email", "plan", "resets_at")):
+            raise LLMUnavailable("quota_account_mismatch")
+    finally:
+        await reader.close()
 
 
 async def execute_turn(cfg, messages, model, effort, limit):

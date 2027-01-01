@@ -57,6 +57,8 @@ class OfficialQuota:
         await self.process.stdin.drain()
         account = await self.rpc("account/read", {"refreshToken": False})
         if not (account.get("account") or {}).get("planType"):
+            if not self.config.get("access_token_file"):
+                raise LLMUnavailable("sign_in_required")
             path = Path(self.config["access_token_file"])
             token = json.loads(path.read_text())
             if token.get("expires_at", 0) <= time.time()+60:

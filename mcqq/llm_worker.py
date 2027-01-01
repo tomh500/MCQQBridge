@@ -217,6 +217,12 @@ def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
                 category = context.get("category", "batch")
                 task = context.get("task", category)
                 model, effort = route(chatgpt, context)
+                use_codex = private_codex or (category == "chat" and chatgpt.get("executor") == "codex")
+                if use_codex:
+                    from .codex_executor import verify_login
+                    if not cycle.valid(before):
+                        raise LLMUnavailable("quota_unavailable")
+                    await verify_login(chatgpt.get("codex") or {}, initial.get("quota") or {}, before)
                 reservation = budget.preflight(context, messages, limit, before)
                 try:
                     ticket = cycle.begin(before, model, task, reservation, effort=effort)
@@ -227,7 +233,7 @@ def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
                 raise LLMUnavailable("api_quota_unavailable")
             try:
                 if mode == "chatgpt":
-                    if private_codex or (category == "chat" and chatgpt.get("executor") == "codex"):
+                    if use_codex:
                         from .codex_executor import execute_turn
                         data = await execute_turn(chatgpt["codex"], messages, model, effort, limit)
                     else:

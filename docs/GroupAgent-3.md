@@ -131,3 +131,9 @@ Python 共 285 项，270 项通过，15 项跳过。新表 agent_routes 按调�
 用 journalctl --user -u mcqq-bot.service -o cat 配合 grep 'QQ reply route=' 查看回执。mention、proactive、afterglow 和 owner_console 分别表示明确提及、随机参与、私聊适配器和主人控制台。accepted 要求每段都有消息 ID，pending 表示仍需审核，unconfirmed 表示存在缺失回执。平台接收与客户端实际可见需分别确认。私聊状态回复只能验证适配器，应另发普通私聊核对模型回复。
 
 2027-01-01 分段回执版本本地 287 项，272 通过、15 跳过。SDK 对象与模拟发送测试覆盖分段、去重和部分回执。线上仅重启 Bot，确认 QQ 重连及三单元健康，尚无本轮实际群聊和私聊回执。回滚时停止 Bot，从 backups/receipts-20270101-113411 恢复 bot.py 到 mcqq 后再启动。
+
+### 独立 Codex 登录预检
+
+服务用户在独立的 0700 目录完成官方 ChatGPT 登录。chatgpt.codex.home 指向该目录，binary 指向官方 CLI，均使用绝对路径。禁止复用默认个人目录或 quota.home，禁止链接登录文件。只开主人私信时保留原群聊 executor。Worker 通过独立 app-server 核对登录类型、邮箱、套餐及重置时间，无法核对时拒绝推理。此检查不读取登录文件内容，不提供额度查询令牌作为回退。验证通过后仍只允许现有只读文本执行。
+
+2027-01-01 Python 289 项，274 通过、15 跳过。生产只重启 Worker，未登录路径返回独立授权未就绪，未验证已登录推理。回退先停用 Codex，停止 Worker，从 backups/login-20270101-113639 恢复 codex_executor.py、llm_quota.py 和 llm_worker.py 到 mcqq 后启动 Worker。
