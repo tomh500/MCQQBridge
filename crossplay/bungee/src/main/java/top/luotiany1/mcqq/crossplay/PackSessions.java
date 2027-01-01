@@ -7,13 +7,6 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
-import net.md_5.bungee.api.chat.ClickEvent;
-import net.md_5.bungee.api.dialog.ConfirmationDialog;
-import net.md_5.bungee.api.dialog.DialogBase;
-import net.md_5.bungee.api.dialog.action.ActionButton;
-import net.md_5.bungee.api.dialog.action.RunCommandAction;
-import net.md_5.bungee.api.dialog.body.PlainMessageBody;
-import net.md_5.bungee.protocol.ProtocolConstants;
 import net.md_5.bungee.api.chat.TextComponent;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.connection.Server;
@@ -53,20 +46,6 @@ final class PackSessions {
         return address.getAddress()[0]==26 ? index.getProperty("origin.radmin",ipv4) : ipv4;
     }
     void remove(ProxiedPlayer p){sessions.remove(p);}
-    private static TextComponent choice(String label,String command){
-        TextComponent button=new TextComponent(label);
-        button.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,command));
-        return button;
-    }
-    void local(ProxiedPlayer p){
-        sessions.computeIfPresent(p,(player,req)->{
-            if("ASK".equals(req.result)){
-                req.result="LOCAL";
-                p.sendMessage(new TextComponent("请在游戏选项里自行启用资源包。需要服务器下载时输入 /galpack。"));
-            }
-            return req;
-        });
-    }
     void handle(PluginMessageEvent e) {
         if(!(e.getSender() instanceof Server) || !(e.getReceiver() instanceof ProxiedPlayer) || e.getData().length>100)return;
         ProxiedPlayer p=(ProxiedPlayer)e.getReceiver();
@@ -91,24 +70,6 @@ final class PackSessions {
             }
             if(!retry){
                 if(old!=null)return old;
-                Request prompt=new Request(null);
-                prompt.result="ASK";
-                if(p.getPendingConnection().getVersion()>=ProtocolConstants.MINECRAFT_1_21_6){
-                    DialogBase base=new DialogBase(new TextComponent("选择资源包加载方式"),null,
-                        Collections.emptyList(),Collections.singletonList(new PlainMessageBody(
-                            new TextComponent("已安装资源包？选择「自己加载」即可跳过下载。"),300)),
-                        true,false,DialogBase.AfterAction.CLOSE);
-                    p.showDialog(new ConfirmationDialog(base,
-                        new ActionButton(new TextComponent("从服务器下载"),new RunCommandAction("/galpack")),
-                        new ActionButton(new TextComponent("自己加载"),new RunCommandAction("/galpacklocal"))));
-                    return prompt;
-                }
-                TextComponent line=new TextComponent("资源包怎么加载？ ");
-                line.addExtra(choice("§a[从服务器下载]","/galpack"));
-                line.addExtra(choice("  §b[自己加载]","/galpacklocal"));
-                line.addExtra("  不选则不下载。");
-                p.sendMessage(line);
-                return prompt;
             }
             if(old!=null && old.source!=null) {
                 long age=TimeUnit.NANOSECONDS.toSeconds(System.nanoTime()-old.sent);
