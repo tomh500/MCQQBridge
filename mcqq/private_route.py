@@ -88,13 +88,13 @@ async def intent(bot, uid, text):
     pc_query = re.fullmatch(r"(?:请|帮我|麻烦)?(?:查一下|看看|看一下|查查)?(?:我[的家]?)?(?:电脑|PC|主机)"
                     r"(?:现在|还|现在还)?(?:开着|开机|开了|开着机|在线|关机|关了|有没有开机|是否在线|状态)"
                     r"(?:了|着)?(?:吗|没|没有|么|呢|嘛)?", question, re.I)
-    allowed = {"状态","在线","唤醒电脑","电脑状态","工作","预算"}
+    allowed = {"状态","在线","唤醒电脑","电脑状态","工作","预算","历史玩家","白名单","玩家概况"}
     allowed.update(f"{op} {target}" for op in ("启动","停止","重启","备份") for target in TARGETS)
     try:
         result = await call(bot.group_ai.config, "/complete", {
             "mode":"chatgpt", "max_tokens":512,
             "messages":[{"role":"system","content":"分类当前主人直接要求的电脑、服务器、在线人数和预算查询或操作，闲聊、否定、转述和不明确返回无。"
-                         "询问个人电脑是否在线或开机输出电脑状态。多步骤任务或要求用 Codex 或 Harness 工作输出工作。只输出一个选项："+"、".join(sorted(allowed))},
+                         "进过服的人数选历史玩家，绑定名单选白名单，两者都问选玩家概况。询问个人电脑是否在线或开机输出电脑状态。多步骤任务或要求用 Codex 或 Harness 工作输出工作。只输出一个选项："+"、".join(sorted(allowed))},
                         {"role":"user","content":text}],
             "context":{"category":"chat","task":"private_intent","trigger":"private","role":"owner"}}, timeout=40)
         action = result["data"]["text"].strip().strip("。.")
@@ -110,6 +110,8 @@ async def intent(bot, uid, text):
         action = "唤醒电脑"
     if re.search("不要|别查|别帮|别看|别执行|不想|不用|假如|如果|引用|转发",text):
         return None
+    from .owner_work import player_query
+    action = player_query(text) or action
     if action not in allowed:
         return None
     if action == "唤醒电脑" and text not in ("wake-up","wake-pc") and not re.fullmatch(r"(?:请|帮我|请帮我)?(?:唤醒|叫醒|打开)(?:我的|我)?(?:电脑|PC)[！。!]?", text,re.I):

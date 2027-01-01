@@ -30,6 +30,7 @@ HELP = (
     "/cmd 私聊 模型  查看回复模型\n/cmd 私聊 模型 1 2  选择回复模型与档位\n"
     "/cmd 私聊 默认  恢复默认订阅\n/续温状态  检查私聊配置\n"
     "\n【查询】\n/cmd 状态  服务与维护概况\n/cmd 在线  各服人数与玩家\n"
+    "/cmd 历史玩家  生存服存档人数\n/cmd 白名单  主账号、关联账号和绑定标识尾号\n"
     "/cmd 诊断 生存  指定服务指标\n/cmd 用量  今日用量与缓存命中率\n"
     "/cmd 预算  套餐余量、重置时间与模型分布\n/cmd 审计 10  最近 10 条操作，最多 20 条\n"
     "\n【群务与提醒】\n/cmd 日报 一群 昨天  支持一群、二群及今天、昨天\n"
@@ -214,6 +215,12 @@ async def audited_execute(bot, uid, op, value, label):
 
 
 async def dispatch(bot, uid, text):
+    if text in ("历史玩家", "白名单", "玩家概况"):
+        from .owner_work import player_report
+        with connection(bot.settings) as db:
+            init(db)
+        audit(bot.settings, text, "查询")
+        return await asyncio.to_thread(player_report, bot.settings, text)
     if text.startswith(("Agent ", "agent ")):
         from .owner_work import run_task
         return await run_task(bot, uid, text[6:].strip())
