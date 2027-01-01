@@ -24,7 +24,7 @@ flowchart TD
   QQ --> Agent[GroupAgent / OpenAI Agents SDK]
   QQ --> Direct[日报 / 成员分析 / 提醒复核]
   QQ --> Services[GitHub / 娱乐 / 其他插件]
-  QQ --> Private[Afterglow 私聊]
+  QQ --> Private[Afterglow 私聊] --> Adapter[mcqq-afterglow] --> W
   QQ --> API --> MC[BungeeCord / Spigot / Crossplay]
   Agent <--> History[短期历史 / 资料 / 长期记忆]
   Agent --> G[LLM Gateway]
@@ -137,3 +137,11 @@ Python 共 285 项，270 项通过，15 项跳过。新表 agent_routes 按调�
 服务用户在独立的 0700 目录完成官方 ChatGPT 登录。chatgpt.codex.home 指向该目录，binary 指向官方 CLI，均使用绝对路径。禁止复用默认个人目录或 quota.home，禁止链接登录文件。只开主人私信时保留原群聊 executor。Worker 通过独立 app-server 核对登录类型、邮箱、套餐及重置时间，无法核对时拒绝推理。此检查不读取登录文件内容，不提供额度查询令牌作为回退。验证通过后仍只允许现有只读文本执行。
 
 2027-01-01 Python 289 项，274 通过、15 跳过。生产只重启 Worker，未登录路径返回独立授权未就绪，未验证已登录推理。回退先停用 Codex，停止 Worker，从 backups/login-20270101-113639 恢复 codex_executor.py、llm_quota.py 和 llm_worker.py 到 mcqq 后启动 Worker。
+
+### Afterglow 0.4.2 私聊推理
+
+安装 deploy/mcqq-afterglow.service 到用户单元目录。服务从 ~/.config/mcqq-afterglow.env 读取 MCQQ_BIND（Docker 网桥地址）、MCQQ_PEER（唯一授权容器地址）和 MCQQ_LOCAL_KEY（独立随机值，至少 32 字符）。启动前核对容器地址。重建网络后地址改变时需同步配置并重启用户服务，否则拒绝访问。仅允许该容器调用固定文本接口，客户端不能指定权限、任务或工具。流式协议在 Worker 返回完整应答后分帧。
+
+在 Afterglow 的 compose.override.yaml 给 backend 增加 env_file，引用 ~/.config/mcqq-afterglow-container.env 的绝对路径。设置 OPENAI_BASE_URL 为 http://网桥地址:18788/v1，CHAT_MODEL 为 mcqq-afterglow，OPENAI_API_KEY 仅使用上述内部随机值。两份环境文件权限 0600。不得将任何订阅凭据写入容器。使用 docker compose up -d --no-deps backend，显式指定 -f 时必须同时加载覆盖文件。原 .env 保留历史配置，禁止单独加载旧后端进行推理。回退时停用私聊推理和适配器，保留私聊数据及旧版配置备份 .backups/agent-gateway-20270101，恢复前核对官方路由。
+
+2027-01-01 Python 291 项中 276 通过、15 跳过。生产容器原生 LLMClient 在适配器重启前后分别返回指定数字 732 和 736。无鉴权请求返回 403。账本按 afterglow 任务记录 gpt-6-luna medium。未用真实 QQ 私聊触发，未验证私聊人格对话。

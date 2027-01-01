@@ -1,0 +1,15 @@
+[Unit]
+Description=Afterglow private chat adapter
+After=mcqq-llm-worker.service
+
+[Service]
+WorkingDirectory=%h/qqbot-mc
+EnvironmentFile=%h/.config/mcqq-afterglow.env
+ExecStart=%h/qqbot-mc/.venv/bin/python -m mcqq.afterglow_gateway
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=default.target
