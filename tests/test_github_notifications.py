@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from mcqq.github_notifications import GitHubAPIError, GitHubNotifications, RateLimited, configured, render
+from mcqq.github_resume import advance
 
 
 GROUP = "A" * 32
@@ -128,6 +129,23 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
     async def collect(self, events, etag="etag"):
         self.monitor.request.return_value = (events, etag)
         await self.monitor.collect(None, "tomh500/project")
+
+    async def test_resume_skips_delayed_events_and_keeps_backup(self):
+        await self.collect([issue(1)])
+        delayed = issue(2)
+        backup = self.path.with_suffix(".bak")
+        self.assertEqual(advance(self.path, backup), 1)
+        with closing(sqlite3.connect(backup)) as db:
+            self.assertEqual(db.execute("SELECT id FROM events").fetchall(), [("1",)])
+        with self.assertRaises(FileExistsError):
+            advance(self.path, backup)
+        await self.collect([issue(3), delayed, issue(1)], "fresh")
+        with self.assertRaises(ValueError):
+            advance(self.path, self.path.with_suffix(".other"))
+        with self.monitor.database() as db:
+            self.assertEqual(db.execute("SELECT event FROM deliveries").fetchall(), [("3",)])
+        await self.monitor.deliver()
+        self.send.assert_awaited_once()
 
     async def test_first_run_records_baseline_without_historical_spam(self):
         await self.collect([issue(1)])
