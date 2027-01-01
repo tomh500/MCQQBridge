@@ -218,14 +218,26 @@ class QQBot(botpy.Client):
         return await self.post_full(message.group_openid, content, msg_id=message.id)
 
     @staticmethod
-    def log_llm_receipt(message, receipt):
+    def log_llm_receipt(message, receipt, route="mention"):
         turn = hashlib.sha256(str(message.id).encode()).hexdigest()[:10]
-        if isinstance(receipt, dict) and receipt.get("id"):
-            log.info("Group LLM QQ reply accepted turn=%s", turn)
-        elif isinstance(receipt, dict) and receipt.get("message_audit"):
-            log.info("Group LLM QQ reply awaiting audit turn=%s", turn)
-        else:
-            log.warning("Group LLM QQ reply has no confirmed receipt turn=%s", turn)
+        parts = receipt if isinstance(receipt, list) else [receipt]
+        pending = sum(bool(isinstance(p, dict) and p.get("message_audit")) for p in parts)
+        accepted = sum(bool(isinstance(p, dict) and p.get("id") and not p.get("message_audit")) for p in parts)
+        status = "unconfirmed"
+        if parts and accepted == len(parts):
+            status = "accepted"
+        elif pending and pending + accepted == len(parts):
+            status = "pending"
+        log.log(logging.INFO if status != "unconfirmed" else logging.WARNING,
+                "QQ reply route=%s turn=%s status=%s accepted=%d pending=%d parts=%d",
+                route, turn, status, accepted, pending, len(parts))
+
+    @staticmethod
+    async def reply_private_text(message, text, route):
+        receipts = []
+        for sequence, chunk in enumerate(reply_controls.chunks(text), 1):
+            receipts.append(await message.reply(content=chunk, msg_seq=sequence))
+        QQBot.log_llm_receipt(message, receipts, route)
 
     async def send_group_report_image(self, group, image, *, msg_id=None, sequence=1):
         # Generated charts are one-off files, not permanent Markdown assets.
@@ -1364,7 +1376,8 @@ class QQBot(botpy.Client):
                 answer = await agent.handle(group, member, message.id, checked, "proactive",
                                             quoted_message_ids(message), received)
                 if answer:
-                    await self.reply_group_text(message, answer, translate=False)
+                    receipt = await self.reply_group_text(message, answer, translate=False)
+                    self.log_llm_receipt(message, receipt, "proactive")
 
     async def on_c2c_message_create(self, message):
         if self.duplicate("private", message.id):
@@ -1377,12 +1390,12 @@ class QQBot(botpy.Client):
         if text.lower().startswith("/cmd"):
             command = text[4:].strip()
             reply = await owner_console.handle(self, getattr(author, "user_openid", "") or "", command)
-            await message.reply(content=reply)
+            await QQBot.reply_private_text(message, reply, "owner_console")
             return
         if self.afterglow is None: return
         reply = await self.afterglow.respond(user, text, memory_source=self.group_ai.history)
         if reply:
-            await message.reply(content=plain_game_output(reply))
+            await QQBot.reply_private_text(message, plain_game_output(reply), "afterglow")
 
 
 def main():

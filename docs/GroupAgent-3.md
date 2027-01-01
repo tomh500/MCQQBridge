@@ -125,3 +125,9 @@ Python 共 285 项，270 项通过，15 项跳过。新表 agent_routes 按调�
 在生产 Worker 使用合成改约题，各调用一次 gpt-6-luna。Low 用时 5.0 秒，Medium 用时 3.1 秒，均正确回答周五下午三点。每档输入 61、缓存 0、输出 11。账号余量均为 94%，无法区分单次套餐费用，也不能推断聊天能力相同。保留北京时间 07–18 点 Medium，其余主动 Low。
 
 回退时停止 Bot 和 Worker，从 backups/routes-20270101-113036 还原 cycle_budget.py、llm_worker.py 和 owner_console.py 后依次启动 Worker 和 Bot。旧版本忽略新增表，保留线上用量数据。备份中的 usage.db 已检查完整性，仅供故障恢复。
+
+### QQ 收发验收
+
+用 journalctl --user -u mcqq-bot.service -o cat 配合 grep 'QQ reply route=' 查看回执。mention、proactive、afterglow 和 owner_console 分别表示明确提及、随机参与、私聊适配器和主人控制台。accepted 要求每段都有消息 ID，pending 表示仍需审核，unconfirmed 表示存在缺失回执。平台接收与客户端实际可见需分别确认。私聊状态回复只能验证适配器，应另发普通私聊核对模型回复。
+
+2027-01-01 分段回执版本本地 287 项，272 通过、15 跳过。SDK 对象与模拟发送测试覆盖分段、去重和部分回执。线上仅重启 Bot，确认 QQ 重连及三单元健康，尚无本轮实际群聊和私聊回执。回滚时停止 Bot，从 backups/receipts-20270101-113411 恢复 bot.py 到 mcqq 后再启动。
