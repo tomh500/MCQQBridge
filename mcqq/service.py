@@ -66,7 +66,7 @@ def create_app(cfg, resolver=resolve, *, status_clock=None, status_monotonic=Non
         text = data["text"]
         if not isinstance(text, str) or len(text) > 2000:
             raise ValueError("text")
-        if not text.strip() or text.lstrip().startswith("/"):
+        if not text.strip() or text.lstrip().startswith("/") or chat_alerts.alarm_feedback(text):
             return web.json_response({})
         member = str(uuid.UUID(data["uuid"])) if data.get("uuid") else ""
         group = "game:" + str(data.get("server") or "network")
@@ -75,17 +75,24 @@ def create_app(cfg, resolver=resolve, *, status_clock=None, status_monotonic=Non
         created = time.time()
         previous = alerts.reviewer.remember(group, member, text, "", created) if alerts else []
         if alerts and await asyncio.to_thread(alerts.matches, text):
-            verdict = await alerts.reviewer.review(alert_llm, group, member, text, previous, created=created)
-            if verdict == "normal":
-                return web.json_response({})
             with store.connect() as db:
                 rows = db.execute("SELECT DISTINCT game_uuid FROM bindings WHERE upper(member_openid)=upper(?)",
                                   (cfg["bot_roles"]["owners"][0],)).fetchall()
+                sender = db.execute("""SELECT game_name,member_openid FROM bindings WHERE game_uuid=?
+                    UNION ALL SELECT l.bedrock_name,b.member_openid FROM links l JOIN bindings b
+                    ON l.subject=b.subject WHERE l.bedrock_uuid=?""", (member, member)).fetchone()
+            if sender and sender[1].casefold() == cfg["bot_roles"]["owners"][0].casefold():
+                return web.json_response({})
+            verdict = await alerts.reviewer.review(alert_llm, group, member, text, previous, created=created)
+            if verdict == "normal":
+                return web.json_response({})
             if len(rows) == 1:
                 from .chat_alert_review import ABUSE_NOTICE
-                result = {"owner": str(uuid.UUID(rows[0][0])), "notice": chat_alerts.NOTICE}
+                name = sender[0] if sender else member
+                identity = f"发言人 {name}\n" if name else ""
+                result = {"owner": str(uuid.UUID(rows[0][0])), "notice": identity + chat_alerts.NOTICE}
                 if verdict == "abuse":
-                    result.update(notice=ABUSE_NOTICE + "\n" + chat_alerts.NOTICE, warning=ABUSE_NOTICE)
+                    result.update(notice=identity + ABUSE_NOTICE + "\n" + chat_alerts.NOTICE, warning=ABUSE_NOTICE)
                 return web.json_response(result)
         return web.json_response({})
 

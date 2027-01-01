@@ -1053,7 +1053,7 @@ class QQBot(botpy.Client):
                 except Exception:
                     pass
 
-    async def notify_owner(self, group, text, member="", event_id="", created=None):
+    async def notify_owner(self, group, text, member="", event_id="", created=None, nickname=""):
         alerts = getattr(self, "chat_alerts", None)
         if not alerts or self.settings["chat_bridge"]["group_aliases"].get(group) not in alerts.groups:
             return
@@ -1062,7 +1062,7 @@ class QQBot(botpy.Client):
             if not text or text.startswith("/"):
                 return
             owner = self.settings["bot_roles"]["owners"][0]
-            if member.casefold() == owner.casefold():
+            if member.casefold() == owner.casefold() or chat_alerts.alarm_feedback(text):
                 return
             created = time.time() if created is None else created
             previous = alerts.reviewer.remember(group, member, text, event_id, created)
@@ -1075,8 +1075,19 @@ class QQBot(botpy.Client):
                     return
                 from .chat_alert_review import ABUSE_NOTICE
                 warning = ABUSE_NOTICE + "\n" if verdict == "abuse" else ""
+                identity = ""
+                if member and chat_mentions.OPENID.fullmatch(member):
+                    name = chat_mentions.label(nickname) if isinstance(nickname, str) else ""
+                    speaker = chat_mentions.markdown_text(name) if name else f'<qqbot-at-user id="{member}" />'
+                    role = ""
+                    try:
+                        resolved = await asyncio.wait_for(self.role_for(group, member), timeout=1)
+                        role = {"admin": "（机器人管理员）", "member": "（群成员）"}.get(resolved, "")
+                    except Exception as error:
+                        log.warning("Alert role lookup failed (%s)", type(error).__name__)
+                    identity = f"发言人 {speaker}{role}\n"
                 await self.api.post_group_message(group_openid=group, msg_type=2, markdown={
-                    "content": warning + f'<qqbot-at-user id="{owner}" /> {chat_alerts.NOTICE}'})
+                    "content": identity + warning + f'<qqbot-at-user id="{owner}" /> {chat_alerts.NOTICE}'})
                 log.info("Owner notice accepted decision=%s", verdict)
         except Exception as exc:
             self.notice_errors = getattr(self, "notice_errors", 0) + 1
@@ -1113,8 +1124,13 @@ class QQBot(botpy.Client):
         llm_mention = explicit_at and text and not text.startswith("/")
         if not already_seen and member and group in authorized:
             if getattr(self, "chat_alerts", None):
+                profile = raw.get("author")
+                profile = profile if isinstance(profile, dict) else {}
+                nickname = (profile.get("member_nickname") or profile.get("card")
+                            or getattr(message.author, "member_nickname", "") or getattr(message.author, "nickname", "")
+                            or getattr(message.author, "username", ""))
                 asyncio.create_task(self.notify_owner(group, raw_text, member, str(message.id),
-                    min(event_time(message, received), received).timestamp()))
+                    min(event_time(message, received), received).timestamp(), nickname))
             if cache := getattr(self, "recent_group_messages", None):
                 cache.remember(group, message.id, raw)
         if llm_mention and group in allowed and member and self.duplicate("group_llm", message.id):

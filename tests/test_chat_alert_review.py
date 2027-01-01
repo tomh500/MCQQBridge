@@ -46,6 +46,40 @@ class AlertReviewTests(unittest.IsolatedAsyncioTestCase):
             complete.assert_not_awaited()
             bot.api.post_group_message.assert_not_awaited()
 
+    async def test_feedback_from_members_is_silent_even_when_review_is_busy(self):
+        bot = self.bot()
+        bot.chat_alerts.reviewer.busy = True
+        bot.role_for = AsyncMock(return_value="member")
+        for text in ("现在⏰不会乱@我了应该", "发⏰还会不会提醒服主？", "闹钟还会触发提醒吗"):
+            await QQBot.notify_owner(bot, "g", text, "b"*32, "e", nickname="小明")
+        bot.api.post_group_message.assert_not_awaited()
+        await QQBot.notify_owner(bot, "g", "发⏰还会不会提醒服主？有人在骗钱，请处理", "b"*32, "f", nickname="小明")
+        content = bot.api.post_group_message.await_args.kwargs["markdown"]["content"]
+        self.assertIn("发言人 小明（群成员）", content)
+        self.assertIn("可能有待处理事项", content)
+        self.assertNotIn(ABUSE_NOTICE, content)
+
+    async def test_sender_identity_escapes_tags_and_preserves_warning(self):
+        bot = self.bot()
+        bot.role_for = AsyncMock(return_value="admin")
+        with patch("mcqq.llm_worker_client.complete", new=AsyncMock(return_value=reply("abuse", evidence="explicit_bait"))):
+            await QQBot.notify_owner(bot, "g", "故意刷⏰", "b"*32, "e", nickname='名字\n<qqbot-at-user id="fake" />')
+        content = bot.api.post_group_message.await_args.kwargs["markdown"]["content"]
+        self.assertIn("发言人 名字", content)
+        self.assertIn("（机器人管理员）", content)
+        self.assertIn(ABUSE_NOTICE, content)
+        self.assertEqual(content.count("<qqbot-at-user"), 1)
+        self.assertIn("a"*32, content)
+
+    async def test_no_name_and_role_lookup_failure_keep_verified_mentions(self):
+        bot = self.bot()
+        bot.role_for = AsyncMock(side_effect=TimeoutError)
+        bot.chat_alerts.reviewer.enabled = False
+        await QQBot.notify_owner(bot, "g", "⏰", "b"*32, "e")
+        content = bot.api.post_group_message.await_args.kwargs["markdown"]["content"]
+        self.assertIn('发言人 <qqbot-at-user id="' + "b"*32 + '" />', content)
+        self.assertIn("a"*32, content)
+
     async def test_spaced_alarms_survive_busy_chat_without_sending_old_text(self):
         reviewer = Reviewer(enabled=True)
         now = time.time()
@@ -161,10 +195,15 @@ class GameAlertTests(unittest.IsolatedAsyncioTestCase):
             store = Store(cfg["database"])
             store.bind(dict(app_id="app", group_openid="g", member_openid="a"*32, event_id="bind",
                 action="bind", platform="java", name="Owner"), dict(uuid=owner, name="Owner", platform="java"))
+            player = "12345678-1234-4234-8234-123456789abd"
+            store.bind(dict(app_id="app", group_openid="g", member_openid="b"*32, event_id="bind2",
+                action="bind", platform="java", name="Steve"), dict(uuid=player, name="Steve", platform="java"))
             async with TestClient(TestServer(create_app(cfg))) as client:
+                response = await client.post("/v1/chat/check", json={"text": "⏰", "uuid": owner}, headers={"Authorization": "Bearer p"})
+                self.assertEqual(await response.json(), {})
                 for verdict in ("normal", "abuse", "review"):
                     with patch("mcqq.chat_alert_review.Reviewer.review", new=AsyncMock(return_value=verdict)):
-                        response = await client.post("/v1/chat/check", json={"text": "⏰", "uuid": owner, "server": "lobby"},
+                        response = await client.post("/v1/chat/check", json={"text": "⏰", "uuid": player, "server": "lobby"},
                                                      headers={"Authorization": "Bearer p"})
                         data = await response.json()
                         self.assertEqual(response.status, 200)
@@ -172,6 +211,7 @@ class GameAlertTests(unittest.IsolatedAsyncioTestCase):
                             self.assertEqual(data, {})
                         else:
                             self.assertEqual(data["owner"], owner)
+                            self.assertIn("发言人 Steve", data["notice"])
                             self.assertIn("可能有待处理事项", data["notice"])
                             self.assertEqual(data.get("warning"), ABUSE_NOTICE if verdict == "abuse" else None)
                 response = await client.post("/v1/chat/check", json={"text": "⏰"}, headers={"Authorization": "Bearer p"})

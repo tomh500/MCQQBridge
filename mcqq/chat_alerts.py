@@ -1,4 +1,4 @@
-"""Owner-only notices. Never return a match, chat text or sender identity."""
+"""Chat alert candidates. Never echo a match or the original message."""
 import logging
 import re
 import unicodedata
@@ -12,6 +12,19 @@ from .chat_alert_review import Reviewer
 
 NOTICE = "可能有待处理事项"
 log = logging.getLogger(__name__)
+
+# Only complete statements about the notification mechanism qualify. A report
+# or an unrelated trigger appended to one must still go through review.
+ALARM_FEEDBACK = re.compile(
+    r"(?:现在|以后|这下|那|这个|发|发送|用|再发|这个表情|是不是|应该)*"
+    r"(?:⏰|闹钟|鬧鐘)(?:现在|以后|应该|是不是|这个表情|也)*"
+    r"(?:不会再?|不再|还会不会|会不会|还会|还要|不应该|不该|怎么还会|怎么又|又)"
+    r"(?:再|乱|自动|一直|误|重复)*(?:@|艾特|提醒|通知|触发提醒|触发通知|触发)"
+    r"(?:我|服主|群主|管理员|管理)?(?:了|吗|吧|啊|呢|才对|应该|对吧)*")
+
+
+def alarm_feedback(text):
+    return ALARM_FEEDBACK.fullmatch(re.sub(r"[\s\ufe0f，。！？,.!?]", "", text[:128])) is not None and len(text) <= 128
 
 
 def compact(text):
