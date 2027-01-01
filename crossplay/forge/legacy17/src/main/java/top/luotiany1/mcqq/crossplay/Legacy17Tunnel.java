@@ -81,12 +81,18 @@ public final class Legacy17Tunnel {
     }
 
     public static void serve(SSLSocket connection, InetSocketAddress backend) throws IOException {
+        serve(connection, backend, null);
+    }
+
+    private static void serve(SSLSocket connection, InetSocketAddress backend, Legacy17Admission admission) throws IOException {
+        int slot = 0;
         try (SSLSocket socket = connection; Socket target = new Socket()) {
             socket.setSoTimeout(TIMEOUT);
             socket.startHandshake();
             DataInputStream in = new DataInputStream(socket.getInputStream());
             if (in.readInt() != MAGIC || in.readUnsignedByte() != VERSION || in.readUnsignedShort() != 5)
                 throw new IOException("Unsupported ForgeMaster ingress");
+            if (admission != null) slot = admission.acquire(socket);
             target.connect(backend, TIMEOUT);
             DataOutputStream out = new DataOutputStream(socket.getOutputStream());
             out.writeInt(MAGIC);
@@ -95,7 +101,7 @@ public final class Legacy17Tunnel {
             out.flush();
             socket.setSoTimeout(0);
             relay(socket, target);
-        }
+        } finally { if (admission != null && slot != 0) admission.release(slot); }
     }
 
     public static void relay(Socket a, Socket b) throws IOException {
@@ -123,7 +129,7 @@ public final class Legacy17Tunnel {
 
     /** Standalone listener. LuoMaster can supervise this process as a Forge ingress node. */
     public static void main(String[] args) throws Exception {
-        if (args.length != 4) throw new IllegalArgumentException("Usage: <PKCS12> <password-file> <listen-port> <backend-port>");
+        if (args.length < 4 || args.length > 5) throw new IllegalArgumentException("Usage: <PKCS12> <password-file> <listen-port> <backend-port> [LuoMaster-admission-executable]");
         char[] password = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(args[1])),
                 java.nio.charset.StandardCharsets.UTF_8).trim().toCharArray();
         SSLContext context;
@@ -133,12 +139,15 @@ public final class Legacy17Tunnel {
         InetSocketAddress backend = new InetSocketAddress("127.0.0.1", Integer.parseInt(args[3]));
         ExecutorService workers = Executors.newFixedThreadPool(64);
         Semaphore capacity = new Semaphore(64);
-        try (SSLServerSocket server = listen(context, new InetSocketAddress(Integer.parseInt(args[2])))) {
+        try (Legacy17Admission admission = args.length == 5 ? new Legacy17Admission(args[4]) : null;
+                SSLServerSocket server = listen(context, new InetSocketAddress(Integer.parseInt(args[2])))) {
+            System.out.println("ForgeMaster 1.7.10 gateway listening on " + server.getLocalPort() +
+                    (admission == null ? " standalone" : " LuoMaster admission enabled"));
             while (!server.isClosed()) {
                 SSLSocket connection = (SSLSocket) server.accept();
                 if (!capacity.tryAcquire()) { close(connection); continue; }
                 workers.execute(() -> {
-                    try { serve(connection, backend); }
+                    try { serve(connection, backend, admission); }
                     catch (IOException | RuntimeException failure) { close(connection); }
                     finally { capacity.release(); }
                 });

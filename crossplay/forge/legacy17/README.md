@@ -12,9 +12,9 @@ TLS 1.2 固定 ECDHE_RSA_WITH_AES_256_GCM_SHA384。客户端只接受打包时�
 
 ## 接入进程
 
-`java -cp ForgeMaster-1.7.10-0.3.22.jar top.luotiany1.mcqq.crossplay.Legacy17Tunnel /private/cluster.p12 /private/password.txt 25566 25567`
+`java -cp ForgeMaster-1.7.10-0.3.22.jar top.luotiany1.mcqq.crossplay.Legacy17Tunnel /private/cluster.p12 /private/password.txt 25566 25567 [LuoMaster-admission-executable]`
 
-Forge 原生子服监听 127.0.0.1:25567。独立部署和群组服部署使用相同监听进程，也可由 LuoMaster 的生命周期适配器管理此进程。LuoMaster 当前是 HTTP 控制平面，接入进程应作为单独的受管网络节点配置。旧版 BungeeCord 代理的数据路径独立于此接入端。
+Forge 原生子服监听 127.0.0.1:25567。独立部署和群组服部署使用相同监听进程，也可由 LuoMaster 的生命周期适配器管理此进程。提供第五个参数时，接入进程会调用 LuoMaster 的准入辅助程序，共享群服玩家名额；省略时保持独立接入。LuoMaster 当前是 HTTP 控制平面，接入进程应作为单独的受管网络节点配置。旧版 BungeeCord 代理的数据路径独立于此接入端。
 
 ## 验收
 
