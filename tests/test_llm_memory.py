@@ -35,6 +35,24 @@ class MemoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("message 69", self.ai.analyze_json.await_args.args[1])
         self.assertIsNone(self.ai.context_cache.get("other-group", "phase"))
 
+    def test_relationship_is_scoped_to_one_group(self):
+        from mcqq.group_agent import GroupAgent
+        agent = object.__new__(GroupAgent)
+        agent.ai = SimpleNamespace(config={"agent": {"groups": {"g": {"relationship_note": "群内关系"}}}})
+        self.assertIn("群内关系", agent.persona("g", "角色"))
+        self.assertNotIn("群内关系", agent.persona("other", "角色"))
+
+    def test_context_separates_speaker_mentions_and_other_groups(self):
+        self.history.add("a", "g", "a", "你好", display_name="阿甲")
+        self.history.add("b", "g", "b", "你好", display_name="阿乙")
+        self.history.save_summaries("g", [("a", "喜欢红石"), ("b", "喜欢建筑"), ("c", "喜欢钓鱼")])
+        self.history.save_summaries("other", [("a", "喜欢种田")])
+        self.assertEqual(self.history.recall("g", "阿乙喜欢什么", "a", contextual=True),
+                         ["当前提问者本人：喜欢红石", '另一个成员"阿乙"：喜欢建筑'])
+        self.history.add("c", "g", "c", "你好", display_name="阿乙")
+        self.assertEqual(self.history.recall("g", "阿乙喜欢什么", "a", contextual=True),
+                         ["当前提问者本人：喜欢红石"])
+
     async def test_visual_description_is_persisted_and_image_not_reuploaded(self):
         image = io.BytesIO()
         Image.new("RGB", (2, 2), "red").save(image, format="PNG")

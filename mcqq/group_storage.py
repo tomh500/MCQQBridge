@@ -10,7 +10,7 @@ import pymysql
 import redis
 
 from . import media
-from .group_ai import MAX_IMAGE_BYTES, similarity, vector
+from .group_ai import MAX_IMAGE_BYTES, contextual_memories, similarity, vector
 from .group_mysql import MySQLGroupData, mysql_settings
 
 log = logging.getLogger(__name__)
@@ -301,11 +301,11 @@ class ExternalHistory:
                                VALUES (%s,%s,%s,%s,%s,%s) ON DUPLICATE KEY UPDATE digest=mcqq_group_ai_memory.digest""", params)
             db.commit()
 
-    def recall(self, group, query, speaker=None, limit=3, *, include_mentions=True):
+    def recall(self, group, query, speaker=None, limit=3, *, include_mentions=True, contextual=False):
         profiles = self.profile_names(group) if include_mentions else ()
         if self.mysql is None:
             return self.local.recall(group, query, speaker, limit, names=profiles,
-                                     include_mentions=include_mentions)
+                                     include_mentions=include_mentions, contextual=contextual)
         names = {}
         for member, name in profiles:
             if len(name) >= 2 and name in query:
@@ -319,6 +319,8 @@ class ExternalHistory:
         with pymysql.connect(**self.mysql) as db, db.cursor() as cur:
             cur.execute(f"""SELECT member_id,summary,embedding FROM mcqq_group_ai_memory
                             WHERE group_id=%s AND member_id IN ({placeholders}) ORDER BY created DESC""", (group, *targets))
+            if contextual:
+                return contextual_memories(cur, q, speaker, mentioned, profiles)
             ranked = sorted(((similarity(q, json.loads(embedding)) + (2 if member in mentioned else 1 if member == speaker else 0), summary)
                              for member, summary, embedding in cur), reverse=True)
         return [summary for score, summary in ranked[:limit] if score > 0]

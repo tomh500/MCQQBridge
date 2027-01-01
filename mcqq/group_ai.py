@@ -46,6 +46,30 @@ def similarity(left, right):
     return sum(value * right.get(key, 0) for key, value in left.items())
 
 
+def contextual_memories(rows, q, speaker, mentioned, names):
+    # Rows arrive newest first. Keep that order for equal relevance.
+    best = {}
+    for member, summary, embedding in rows:
+        score = similarity(q, json.loads(embedding))
+        if not member and not score:
+            continue
+        if member and member != speaker and member not in mentioned:
+            continue
+        if member not in best or score > best[member][0]:
+            best[member] = (score, summary)
+    labels = dict(names)
+    result = []
+    if speaker and speaker in best:
+        result.append("当前提问者本人：" + best[speaker][1][:60])
+    for member in sorted(mentioned - {speaker}, key=lambda m: best.get(m, (0,))[0], reverse=True)[:2]:
+        if member in best:
+            name = json.dumps(labels.get(member, "")[:24], ensure_ascii=False)
+            result.append("另一个成员" + name + "：" + best[member][1][:50])
+    if "" in best:
+        result.append("群记忆：" + best[""][1][:80])
+    return result
+
+
 class History:
     def __init__(self, database, image_dir, *, initialize=True):
         self.database = database
@@ -300,7 +324,7 @@ class History:
                       )""",
                    (group, summary, member, json.dumps(embedding), time.time(), group, member, summary))
 
-    def recall(self, group, query, speaker=None, limit=3, *, names=None, include_mentions=True):
+    def recall(self, group, query, speaker=None, limit=3, *, names=None, include_mentions=True, contextual=False):
         q = vector(query)
         names = (self.profile_names(group) if names is None else names) if include_mentions else ()
         by_name = {}
@@ -317,6 +341,8 @@ class History:
             placeholders = ",".join("?" for _ in targets)
             memories = db.execute(f"""SELECT member_id,summary,embedding FROM group_ai_memory
                          WHERE group_id=? AND member_id IN ({placeholders}) ORDER BY id DESC""", (group, *targets)).fetchall()
+        if contextual:
+            return contextual_memories(memories, q, speaker, mentioned, names)
         ranked = sorted(((similarity(q, json.loads(embedding)) + (2 if member in mentioned else 1 if member == speaker else 0), summary)
                          for member, summary, embedding in memories if not member or member in targets), reverse=True)
         return [summary for score, summary in ranked[:limit] if score > 0]
@@ -604,11 +630,7 @@ class GroupAI:
     def context_memories(self, group, prompt, speaker):
         if self.context_cache is None:
             return self.history.recall(group, prompt, speaker)
-        group_memories = self.history.recall(group, prompt, None, 2, include_mentions=False)
-        related = self.history.recall(group, prompt, speaker, 6, include_mentions=True)
-        personal = [value for value in related if value not in group_memories]
-        return (["群记忆：" + "\n".join(group_memories)[:120]] if group_memories else []) + (
-                ["相关成员记忆：" + "\n".join(personal)[:120]] if personal else [])
+        return self.history.recall(group, prompt, speaker, contextual=True)
 
     async def summarize(self, group):
         if not self.configured():
