@@ -55,7 +55,9 @@ class GroupAITests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(len({request["username"] for request in requests}), 3)
                 self.assertEqual(len({request["session_id"] for request in requests}), 4)
                 self.assertEqual(requests[0]["config_id"], "nina")
-                self.assertEqual(requests[0]["message"], [{"type": "plain", "text": "你好"}])
+                first = json.loads(requests[0]["message"][0]["text"].split("\n", 1)[1])
+                self.assertEqual(first["当前消息"], "你好")
+                self.assertEqual(first["当前提问者"], ai.speaker_identity("group", "member", []))
                 self.assertEqual(ai.history.recent("group")[-1][1], "嗯，知道了。")
                 ai.history.add("old-member", "group", "other-member", "我喜欢跑步", display_name="小樱")
                 ai.history.save_summaries("group", [("member", "喜欢种花"),
@@ -99,6 +101,7 @@ class GroupAITests(unittest.IsolatedAsyncioTestCase):
                             "group_ai_mention_openid": bot_id.upper(),
                             "allowed_groups": ["group"], "chat_bridge": {"command_groups": ["group"]}}
             bot.group_ai = GroupAI(bot.settings)
+            bot.group_ai.config["agent"] = {"proactive": False}
             bot.group_ai.reply = AsyncMock(return_value="回应")
             bot.group_ai.capture = AsyncMock()
             bot.seen = {}

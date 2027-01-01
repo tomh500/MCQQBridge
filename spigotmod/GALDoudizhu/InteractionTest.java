@@ -10,7 +10,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.block.*;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.EquipmentSlot;
-import top.luotiany1.mcqq.crossplay.SpigotMasterGAL;
+import top.luotiany1.mcqq.crossplay.SpigotMaster;
 
 // Exercise the actual event handlers without a world, network or a server process.
 public class InteractionTest {
@@ -31,7 +31,7 @@ public class InteractionTest {
     field(Ddz.class, plugin, "tables", new HashMap<>());
     field(Ddz.class, plugin, "users", new HashMap<>());
     field(Ddz.class, plugin, "loaded", new HashSet<>());
-    plugin.master = mock(SpigotMasterGAL.class);
+    plugin.master = mock(SpigotMaster.class);
     Block block = mock(Block.class);
     Location loc = mock(Location.class);
     when(loc.getBlock()).thenReturn(block);

@@ -19,11 +19,28 @@ from .group_reports import BEIJING, midnight
 TARGETS = {"代理": "proxy", "大厅": "lobby", "生存": "survival", "起床": "bw",
            "小游戏": "minigames", "接口": "qq-api", "机器人": "qq-bot"}
 ACTIONS = {"启动": "start", "停止": "stop", "重启": "restart", "备份": "backup"}
-HELP = ("总代超级管理员\n/cmd 状态 | 在线 | 诊断 生存 | 用量 | 审计 10\n"
-        "/cmd 提醒 状态 | 提醒 测试 文本 | 提醒 重载\n"
-        "/cmd 日报 一群 昨天 | 公告 全服 内容 | 维护 开 15分钟 | 维护 关\n"
-        "/cmd 启动/停止/重启/备份 目标\n目标 " + "、".join(TARGETS) +
-        "\n/cmd 确认 验证码 | 取消")
+HELP = (
+    "总代 · 超管私信命令\n/cmd 身份  查看角色与指纹\n/cmd 帮助  只看命令，不拉取模型\n"
+    "\n【电脑与 Agent】\n/cmd 电脑状态  检查当前在线情况，也可以问“我电脑开着吗”\n"
+    "/cmd wake-up  立即发送唤醒包，稍后再查状态\n"
+    "/cmd Agent 查电脑和服务器状态  多步查询，也可直接自然聊天\n"
+    "/cmd Codex 任务描述  只读咨询，不执行终端命令\n"
+    "/cmd 模型  查看工作模型与档位\n/cmd 模型 1 2  五分钟内选择第 1 个模型第 2 档\n"
+    "\n【Afterglow 私聊】\n/cmd 私聊  查看当前设置与独立 API 用法\n"
+    "/cmd 私聊 模型  查看回复模型\n/cmd 私聊 模型 1 2  选择回复模型与档位\n"
+    "/cmd 私聊 默认  恢复默认订阅\n/续温状态  检查私聊配置\n"
+    "\n【查询】\n/cmd 状态  服务与维护概况\n/cmd 在线  各服人数与玩家\n"
+    "/cmd 历史玩家  生存服存档人数\n/cmd 白名单  主账号、关联账号和绑定标识尾号\n"
+    "/cmd 诊断 生存  指定服务指标\n/cmd 用量  今日用量与缓存命中率\n"
+    "/cmd 预算  套餐余量、重置时间与模型分布\n/cmd 审计 10  最近 10 条操作，最多 20 条\n"
+    "\n【群务与提醒】\n/cmd 日报 一群 昨天  支持一群、二群及今天、昨天\n"
+    "/cmd 公告 全服 内容  发布游戏公告\n/cmd 提醒 状态  检查词表\n"
+    "/cmd 提醒 测试 文本  检查命中\n/cmd 提醒 重载  重新读取词表\n"
+    "\n【服务】\n/cmd 重启 生存  也支持启动、停止、备份\n"
+    f"目标可选{'、'.join(TARGETS)}，接口和机器人不支持备份\n"
+    "/cmd 维护 开 15分钟  暂停普通玩家登录，支持 1–1440 分钟\n"
+    "/cmd 维护 关  恢复登录\n收到验证码后，60 秒内发 /cmd 确认 验证码 或 /cmd 取消"
+)
 log = logging.getLogger(__name__)
 
 
@@ -46,6 +63,7 @@ def maintenance(cfg):
 
 
 def init(db):
+    db.execute("CREATE TABLE IF NOT EXISTS owner_work_model(owner TEXT PRIMARY KEY, model TEXT, effort TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS master_maintenance(id INTEGER PRIMARY KEY, until REAL)")
     db.execute("CREATE TABLE IF NOT EXISTS master_audit(created REAL, action TEXT, result TEXT)")
 
@@ -120,6 +138,8 @@ def group_for(bot, alias):
 
 
 def parse_change(text):
+    if text in ("唤醒电脑", "wake-up", "wake-pc"):
+        return "wake", None
     args = text.split()
     if len(args) == 2 and args[0] in ACTIONS:
         target = TARGETS.get(args[1], args[1])
@@ -139,6 +159,10 @@ def parse_change(text):
 
 async def execute(bot, uid, op, value):
     cfg = bot.settings
+    if op == "wake":
+        from .owner_work import wake
+        await wake()
+        return "已发送唤醒包，尚未确认电脑上线。"
     if op in ACTIONS.values():
         result = await native(uid, op, value, "--confirm")
         if value == "qq-bot":
@@ -178,10 +202,62 @@ async def handle(bot, uid, text):
         return "操作未完成，请检查服务状态和审计记录。"
 
 
+async def audited_execute(bot, uid, op, value, label):
+    cfg = bot.settings
+    audit(cfg, label, "开始")
+    try:
+        result = await execute(bot, uid, op, value)
+    except Exception:
+        audit(cfg, label, "失败")
+        raise
+    audit(cfg, label, "完成")
+    return result
+
+
 async def dispatch(bot, uid, text):
+    if text in ("历史玩家", "白名单", "玩家概况"):
+        from .owner_work import player_report
+        with connection(bot.settings) as db:
+            init(db)
+        audit(bot.settings, text, "查询")
+        return await asyncio.to_thread(player_report, bot.settings, text)
+    if text.startswith(("Agent ", "agent ")):
+        from .owner_work import run_task
+        return await run_task(bot, uid, text[6:].strip())
+    if text in ("电脑状态", "电脑", "pc", "PC"):
+        from .owner_work import pc_status
+        return await pc_status()
+    if text in ("帮助", "命令"):
+        return HELP
+    if text == "私聊" or text.startswith("私聊 "):
+        from .private_route import manage
+        return await manage(bot, uid, text[2:].strip())
     cfg = bot.settings
     with connection(cfg) as db:
         init(db)
+    with connection(cfg) as db:
+        selection = db.execute("SELECT model,effort FROM owner_work_model WHERE owner=?", (uid,)).fetchone()
+    if text in ("", "模型", "Codex", "codex") or text.startswith("模型 ") or re.fullmatch(r"\d+ +\d+", text):
+        from .owner_work import menu
+        return await menu(bot, uid, text, selection, connection, HELP)
+    if text.startswith(("Codex ", "codex ")):
+        from .owner_work import consult
+        return await consult(bot, text[6:].strip(), selection)
+    if text == "预算":
+        from .llm_worker_client import call
+        info = (await call(bot.group_ai.config, "/usage", timeout=40))["budget"]
+        reset = info["reset"]
+        reset = datetime.fromtimestamp(reset, BEIJING).strftime("%Y-%m-%d %H:%M") if reset else "未知"
+        lines = ["预算不可验证，账号读数不足以精确归因" if info["unverified"] else "账号差值估算，非机器人精确账单",
+                 f"观测 {info['observed']:.3f}% / 8%  {info['level']}",
+                 f"账号剩余 {info['account_remaining']}%  北京时间重置 {reset}" if info["account_remaining"] is not None
+                 else f"账号余量未知  北京时间重置 {reset}"]
+        for model, row in info["models"].items():
+            stats = "/".join(str(row[k]) if row[k] is not None else "未知" for k in ("inputs", "cached", "outputs"))
+            lines.append(f"{model} {row['calls']}次 输入/缓存/输出 {stats}")
+        for route in info.get("routes", []):
+            lines.append(f"{route['model']} 请求强度 {route['effort']} {route['calls']}次")
+        return "\n".join(lines)
     if text == "取消":
         bot.owner_pending = None
         return "已取消"
@@ -191,17 +267,12 @@ async def dispatch(bot, uid, text):
         if not pending or pending[0] != uid or pending[1] < time.monotonic() or pending[2] != text[3:]:
             return "验证码无效或过期，请重新发起"
         op, value, label = pending[3:]
-        audit(cfg, label, "开始")
-        try:
-            result = await execute(bot, uid, op, value)
-        except Exception:
-            audit(cfg, label, "失败")
-            raise
-        audit(cfg, label, "完成")
-        return result
+        return await audited_execute(bot, uid, op, value, label)
     change = parse_change(text)
     if change:
         op, value = change
+        if op == "wake":
+            return await audited_execute(bot, uid, op, value, text)
         note = ""
         if op == "report":
             group = group_for(bot, value[0])

@@ -16,7 +16,19 @@ import javax.imageio.stream.ImageInputStream;
 /** Bounded decoding with GIF disposal/compositing; never runs on Minecraft's render thread. */
 public final class ImageFrames {
     public record Frame(BufferedImage image, int milliseconds, int originalWidth, int originalHeight) { }
+    public record EncodedFrame(byte[] png, int milliseconds, int width, int height,
+                               int originalWidth, int originalHeight) { }
     private ImageFrames() { }
+    public static List<EncodedFrame> prepare(byte[] data) throws IOException {
+        List<EncodedFrame> result = new ArrayList<>();
+        for (Frame frame : decode(data)) {
+            var output = new java.io.ByteArrayOutputStream();
+            if (!ImageIO.write(frame.image(), "PNG", output)) throw new IOException("PNG encoder unavailable");
+            result.add(new EncodedFrame(output.toByteArray(), frame.milliseconds(),
+                frame.image().getWidth(), frame.image().getHeight(), frame.originalWidth(), frame.originalHeight()));
+        }
+        return List.copyOf(result);
+    }
     public static List<Frame> decode(byte[] data) throws IOException {
         try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(data))) {
             var readers = ImageIO.getImageReaders(input);

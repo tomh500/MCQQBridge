@@ -25,6 +25,7 @@ final class LunarEquipment implements Listener {
     }
 
     void open(Player player) {
+        if (!DimensionPlugin.canPlay(player)) return;
         var inventory = player.getInventory();
         String description = "头部：" + worn(inventory.getHelmet()) + " · 胸部：" + worn(inventory.getChestplate())
                 + " · 副手：" + worn(inventory.getItemInOffHand());
@@ -44,6 +45,8 @@ final class LunarEquipment implements Listener {
     }
 
     private String worn(ItemStack item) {
+        var tank = EarthOxygen.Tank.find(plugin.earthId(item));
+        if (tank != null) return "氧气罐 " + Math.ceilDiv(tank.ticks(plugin, item), 20) + " 秒";
         Part part = materials.partOf(item);
         return part != null ? part.name : item == null || item.getType().isAir() ? "空" : "被占用";
     }
@@ -53,11 +56,13 @@ final class LunarEquipment implements Listener {
         Action action = event.getAction();
         if ((action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK)
                 || event.getHand() != EquipmentSlot.HAND
-                || !event.getPlayer().hasPermission(DimensionPlugin.ACCESS)
+                || !DimensionPlugin.canPlay(event.getPlayer())
                 || event.useItemInHand() == Event.Result.DENY
                 || (event.getClickedBlock() != null && event.useInteractedBlock() == Event.Result.DENY)) return;
         Part part = materials.partOf(event.getItem());
         if (part == null) return;
+        if (event.getClickedBlock() != null && EarthOxygen.COMPRESSOR.equals(
+                plugin.earthBlocks().idAt(event.getClickedBlock()))) return;
         EquipmentSlot target = switch (part) {
             case MASK -> EquipmentSlot.HEAD;
             case GEAR -> EquipmentSlot.CHEST;
@@ -71,13 +76,15 @@ final class LunarEquipment implements Listener {
     }
 
     private void toggle(Player player, EquipmentSlot target, List<Part> choices) {
+        if (!DimensionPlugin.canPlay(player)) return;
         var inventory = player.getInventory();
         ItemStack worn = inventory.getItem(target);
         Part part = materials.partOf(worn);
-        if (part != null && choices.contains(part)) {
+        if ((part != null && choices.contains(part)) || (target == EquipmentSlot.OFF_HAND
+                && EarthOxygen.Tank.find(plugin.earthId(worn)) != null)) {
             inventory.setItem(target, null);
             plugin.giveItem(player, worn);
-            player.sendMessage("已取下" + part.name + "。");
+            player.sendMessage("已取下" + (part == null ? "空氧气罐" : part.name) + "。");
             return;
         }
         for (Part choice : choices) {

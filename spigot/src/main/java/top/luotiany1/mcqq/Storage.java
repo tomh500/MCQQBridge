@@ -2,6 +2,7 @@ package top.luotiany1.mcqq;
 
 import java.io.File;
 import java.sql.*;
+import java.util.UUID;
 import java.util.concurrent.*;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -21,17 +22,19 @@ public final class Storage implements AutoCloseable {
     private String sqlUrl;
     private final java.util.Properties sqlCredentials = new java.util.Properties();
     public Storage(JavaPlugin plugin) throws Exception { this(plugin.getDataFolder(), plugin.getConfig()); }
-    public Storage(File directory, org.bukkit.configuration.file.FileConfiguration config) throws Exception {
+    public Storage(File directory, org.bukkit.configuration.file.FileConfiguration config) throws Exception { this(directory, config, false); }
+    static Storage mailQuota(JavaPlugin plugin) throws Exception { return new Storage(plugin.getDataFolder(), plugin.getConfig(), true); }
+    private Storage(File directory, org.bukkit.configuration.file.FileConfiguration config, boolean quotaOnly) throws Exception {
         directory.mkdirs();
-        String type = config.getString("storage.type", "yaml");
+        String type = quotaOnly ? "sql" : config.getString("storage.type", "yaml");
         if (type.equals("yaml")) {
             file = new File(directory, "data.yml"); yaml = YamlConfiguration.loadConfiguration(file);
         } else if (type.equals("mongodb")) {
             mongo = MongoClients.create(config.getString("storage.mongodb.uri"));
             collection = mongo.getDatabase(config.getString("storage.mongodb.database", "mcqq")) .getCollection("settings");
         } else if (type.equals("sql")) {
-            table = config.getString("storage.sql.table", "mcqq_settings");
-            if (!table.matches("[A-Za-z_][A-Za-z0-9_]{0,62}")) throw new IllegalArgumentException("Invalid storage.sql.table");
+            table = quotaOnly ? null : config.getString("storage.sql.table", "mcqq_settings");
+            if (table != null && !table.matches("[A-Za-z_][A-Za-z0-9_]{0,62}")) throw new IllegalArgumentException("Invalid storage.sql.table");
             sqlUrl = config.getString("storage.sql.url", "");
             if (sqlUrl.isEmpty()) sqlUrl = "jdbc:sqlite:" + new File(directory, "data.db").getAbsolutePath();
             sqlCredentials.setProperty("user", config.getString("storage.sql.username", ""));
@@ -46,11 +49,13 @@ public final class Storage implements AutoCloseable {
                 : DriverManager.getConnection(sqlUrl, sqlCredentials);
         if (fresh == null) throw new SQLException("SQL driver did not accept storage URL");
         try {
-            try (Statement statement = fresh.createStatement()) {
-                statement.executeUpdate("CREATE TABLE IF NOT EXISTS " + table + " (setting_key VARCHAR(190) PRIMARY KEY, setting_value TEXT NOT NULL)");
+            if (table != null) {
+                try (Statement statement = fresh.createStatement()) {
+                    statement.executeUpdate("CREATE TABLE IF NOT EXISTS " + table + " (setting_key VARCHAR(190) PRIMARY KEY, setting_value TEXT NOT NULL)");
+                }
+                try (Statement statement = fresh.createStatement(); ResultSet ignored = statement.executeQuery(
+                        "SELECT setting_key,setting_value FROM " + table + " WHERE 1=0")) { }
             }
-            try (Statement statement = fresh.createStatement(); ResultSet ignored = statement.executeQuery(
-                    "SELECT setting_key,setting_value FROM " + table + " WHERE 1=0")) { }
         } catch (SQLException failure) {
             try { fresh.close(); } catch (SQLException close) { failure.addSuppressed(close); }
             throw failure;
@@ -131,6 +136,68 @@ public final class Storage implements AutoCloseable {
                 });
             } catch(Exception e) { throw new CompletionException(e); }
         },worker);
+    }
+
+    CompletableFuture<Void> initializeMailQuota(String prefix) {
+        if (sqlUrl == null || !sqlUrl.startsWith("jdbc:mysql:"))
+            throw new IllegalStateException("Network mail quota requires MySQL storage");
+        if (!prefix.matches("[A-Za-z_][A-Za-z0-9_]{0,39}"))
+            throw new IllegalArgumentException("Invalid mail quota table prefix");
+        return CompletableFuture.runAsync(() -> {
+            try {
+                // Only the fixed, validated quota transaction uses a SQL batch. Other storage
+                // operations retain their prepared statements and never execute supplied SQL.
+                sqlCredentials.setProperty("allowMultiQueries", "true");
+                discard();
+                sql(connection -> {
+                    try (Statement statement = connection.createStatement()) {
+                        statement.executeUpdate("CREATE TABLE IF NOT EXISTS " + prefix + "guard (id INT PRIMARY KEY) ENGINE=InnoDB");
+                        statement.executeUpdate("INSERT IGNORE INTO " + prefix + "guard (id) VALUES (1)");
+                        statement.executeUpdate("CREATE TABLE IF NOT EXISTS " + prefix + "entries (request_id CHAR(36) PRIMARY KEY, sent_ms BIGINT NOT NULL, INDEX (sent_ms)) ENGINE=InnoDB");
+                    }
+                    return null;
+                });
+            } catch (SQLException failure) { throw new CompletionException(failure); }
+        }, worker);
+    }
+
+    CompletableFuture<Boolean> reserveMail(String prefix, UUID request, int limit) {
+        if (!prefix.matches("[A-Za-z_][A-Za-z0-9_]{0,39}") || limit < 1)
+            throw new IllegalArgumentException("Invalid mail quota configuration");
+        // UUID is generated internally and has a fixed canonical representation. Sending the
+        // transaction as one batch avoids holding a game tick through many network round trips.
+        String transaction = "START TRANSACTION;\n"
+            + "SELECT id FROM " + prefix + "guard WHERE id=1 FOR UPDATE;\n"
+            + "SET @mcqq_mail_now=CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3))*1000 AS UNSIGNED);\n"
+            + "DELETE FROM " + prefix + "entries WHERE sent_ms<=@mcqq_mail_now-60000;\n"
+            + "INSERT IGNORE INTO " + prefix + "entries(request_id,sent_ms) "
+            + "SELECT '" + request + "',@mcqq_mail_now FROM " + prefix + "guard "
+            + "WHERE id=1 AND (SELECT COUNT(*) FROM " + prefix + "entries)<" + limit + ";\n"
+            + "SELECT EXISTS(SELECT 1 FROM " + prefix + "entries WHERE request_id='" + request + "') AS mail_allowed;\n"
+            + "COMMIT;";
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return sql(connection -> {
+                    try (Statement statement = connection.createStatement()) {
+                        boolean result = statement.execute(transaction);
+                        Boolean allowed = null;
+                        while (result || statement.getUpdateCount() != -1) {
+                            if (result) try (ResultSet rows = statement.getResultSet()) {
+                                if (rows.getMetaData().getColumnLabel(1).equals("mail_allowed") && rows.next())
+                                    allowed = rows.getBoolean(1);
+                            }
+                            result = statement.getMoreResults();
+                        }
+                        if (allowed == null) throw new SQLException("Mail quota result is missing");
+                        return allowed;
+                    } catch (SQLException failure) {
+                        try (Statement rollback = connection.createStatement()) { rollback.execute("ROLLBACK"); }
+                        catch (SQLException rollback) { failure.addSuppressed(rollback); }
+                        throw failure;
+                    }
+                });
+            } catch (SQLException failure) { throw new CompletionException(failure); }
+        }, worker);
     }
     public void close() throws Exception {
         worker.shutdown(); if(!worker.awaitTermination(10,TimeUnit.SECONDS)) worker.shutdownNow();

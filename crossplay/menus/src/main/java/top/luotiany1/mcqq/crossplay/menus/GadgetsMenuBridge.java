@@ -21,17 +21,17 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.Plugin;
 import top.luotiany1.mcqq.crossplay.BedrockForm;
-import top.luotiany1.mcqq.crossplay.SpigotMasterGAL;
+import top.luotiany1.mcqq.crossplay.SpigotMaster;
 
 final class GadgetsMenuBridge implements Listener {
     private static final String MAIN_MENU = "com.yapzhenyie.GadgetsMenu.menu.menus.MainMenu";
     private static final int PAGE_SIZE = 13;
     private final Plugin gadgets;
-    private final SpigotMasterGAL masterGal;
+    private final SpigotMaster masterGal;
     private final Object menuListener;
     private final Method click;
 
-    GadgetsMenuBridge(Plugin gadgets, SpigotMasterGAL masterGal) throws ReflectiveOperationException {
+    GadgetsMenuBridge(Plugin gadgets, SpigotMaster masterGal) throws ReflectiveOperationException {
         this.gadgets = gadgets;
         this.masterGal = masterGal;
         Class<?> main = Class.forName(MAIN_MENU, true, gadgets.getClass().getClassLoader());

@@ -81,7 +81,7 @@ public final class KillFeed extends JavaPlugin implements Listener {
     }
 
     private boolean hasPreferences() {
-        var master = Bukkit.getPluginManager().getPlugin("SpigotMasterGAL");
+        var master = Bukkit.getPluginManager().getPlugin("SpigotMaster");
         if (master == null || !master.isEnabled()) return false;
         try { master.getClass().getMethod("preferences"); return true; }
         catch (NoSuchMethodException oldVersion) { return false; }
@@ -89,7 +89,7 @@ public final class KillFeed extends JavaPlugin implements Listener {
 
     private static class Sync {
         private static GalPreferences store() {
-            return ((SpigotMasterGAL)Bukkit.getPluginManager().getPlugin("SpigotMasterGAL")).preferences();
+            return ((SpigotMaster)Bukkit.getPluginManager().getPlugin("SpigotMaster")).preferences();
         }
         static void save(KillFeed feed,Player p,NamespacedKey key) {
             store().put(p.getUniqueId(),"killfeed:" + key.getKey(),OPTIONS.get(feed.setting(p,key)))
@@ -135,7 +135,7 @@ public final class KillFeed extends JavaPlugin implements Listener {
         Runnable help = () -> p.sendMessage("§6击杀广播 §f" + status(p)
             + "\n§7/kf important 仅玩家、命名生物和有主宠物  /kf all 全部  /kf off 关闭"
             + "\n§7/kf actionbar 物品栏上方  /kf chat 聊天栏  /kf top 屏幕顶部");
-        if (args.length == 0 && Bukkit.getPluginManager().isPluginEnabled("SpigotMasterGAL")) {
+        if (args.length == 0 && Bukkit.getPluginManager().isPluginEnabled("SpigotMaster")) {
             Menu.open(p,this,help);
         } else if (args.length == 1 && OPTIONS.contains(args[0].toLowerCase(Locale.ROOT))) {
             select(p,OPTIONS.indexOf(args[0].toLowerCase(Locale.ROOT)));
@@ -145,10 +145,19 @@ public final class KillFeed extends JavaPlugin implements Listener {
 
     private static class Menu {
         static void open(Player p, KillFeed feed, Runnable help) {
-            var master = (SpigotMasterGAL) Bukkit.getPluginManager().getPlugin("SpigotMasterGAL");
+            var master = (SpigotMaster) Bukkit.getPluginManager().getPlugin("SpigotMaster");
             var menu = new GalMenu("击杀广播",feed.status(p) + "\n重要击杀包括玩家、命名生物和有主宠物。前三项设置范围，后三项设置位置。",
                 LABELS.stream().map(GalMenu.Button::new).toList());
-            master.showMenu(p,menu,i -> feed.select(p,i),help);
+            master.showMenu(p,menu,i -> {
+                if(i == GalMenu.UNAVAILABLE) { help.run(); return; }
+                if(i < 0 || i >= OPTIONS.size()) return;
+                feed.select(p,i);
+                var hub=Bukkit.getPluginManager().getPlugin("GALHub");
+                if(hub!=null && hub.isEnabled()) try {
+                    hub.getClass().getMethod("resumeMenu",Player.class,Runnable.class)
+                        .invoke(hub,p,(Runnable)()->open(p,feed,help));
+                } catch(ReflectiveOperationException unavailable) { help.run(); }
+            },help);
         }
     }
 

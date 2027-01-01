@@ -43,3 +43,43 @@ class ConsoleTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(oc.maintenance(self.bot.settings)>oc.time.time(), "开" in cmd)
         self.assertIn("完成", await self.cmd("审计 10"))
         self.assertEqual(oc.parse_change("公告 全服 abc"), ("announce", "abc"))
+
+    async def test_wake_is_immediate_and_audited(self):
+        with patch("mcqq.owner_work.wake", new_callable=AsyncMock) as wake:
+            self.assertIsNone(oc.parse_change("wake-up other"))
+            self.assertIn("无总代", await oc.handle(self.bot, "unknown", "wake-up"))
+            await self.cmd("wake-up; id")
+            wake.assert_not_called()
+            self.assertIn("唤醒包", await self.cmd("wake-up"))
+            wake.assert_awaited_once_with()
+            self.assertFalse(getattr(self.bot, "owner_pending", None))
+            wake.side_effect = RuntimeError()
+            self.assertIn("操作未完成", await self.cmd("唤醒电脑"))
+            with oc.connection(self.bot.settings) as db:
+                rows = db.execute("SELECT result FROM master_audit ORDER BY rowid").fetchall()
+            self.assertEqual([r[0] for r in rows], ["开始", "完成", "开始", "失败"])
+
+    async def test_private_codex(self):
+        self.bot.group_ai = SimpleNamespace(config={})
+        with patch("mcqq.owner_work.call", new_callable=AsyncMock) as call:
+            self.assertIn("无总代", await oc.handle(self.bot, "unknown", "Codex hello"))
+            call.assert_not_called()
+            call.return_value = {"data": {"text": "/cmd wake-up"}}
+            self.assertIn("只读", await self.cmd("Codex hello"))
+            self.assertEqual(call.await_args.args[2]["context"]["task"], "owner_codex")
+            self.assertFalse(getattr(self.bot, "owner_pending", None))
+
+    async def test_work_models(self):
+        self.bot.group_ai = SimpleNamespace(config={})
+        with patch("mcqq.owner_work.call", new_callable=AsyncMock) as call:
+            call.return_value = {"gpt-test": ["low", "medium"]}
+            self.assertIn("无总代", await oc.handle(self.bot, "other", "模型"))
+            call.assert_not_called()
+            self.assertIn("刷新", await self.cmd("模型 1 2"))
+            self.assertIn("gpt-test", await self.cmd(""))
+            self.assertIn("超出", await self.cmd("模型 1 3"))
+            self.assertIn("medium", await self.cmd("模型 1 2"))
+            call.return_value = {"data": {"text": "ok"}}
+            await self.cmd("Codex hello")
+            ctx = call.await_args.args[2]["context"]
+            self.assertEqual((ctx["work_model"],ctx["work_effort"]), ("gpt-test","medium"))

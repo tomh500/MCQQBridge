@@ -8,16 +8,19 @@ final class ForgeMasterMenu extends GuiScreen {
     private static final int GAP = 4;
     private final int id;
     private final GalMenu menu;
+    private final GalCanvas.View view;
     private boolean replied;
     private final java.util.Map<net.minecraft.util.ResourceLocation, Boolean> available = new java.util.HashMap<>();
 
     ForgeMasterMenu(int id, GalMenu menu) {
         this.id = id;
         this.menu = menu;
+        this.view = menu.canvas == null ? null : new GalCanvas.View(menu.canvas);
     }
 
     @Override
     public void initGui() {
+        if (view != null) return;
         int buttonWidth = Math.min(140, (width - 16 - (COLUMNS - 1) * GAP) / COLUMNS);
         int left = (width - COLUMNS * buttonWidth - (COLUMNS - 1) * GAP) / 2;
         int top = Math.max(58, (height - 4 * 24) / 2);
@@ -31,6 +34,25 @@ final class ForgeMasterMenu extends GuiScreen {
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         drawDefaultBackground();
+        if (view != null) {
+            view.render(width, height, mouseX, mouseY, new ForgeCanvas(menu, width) {
+                public void fill(int x, int y, int w, int h, int color) {
+                    drawRect(x, y, x + w, y + h, color);
+                }
+                boolean image(int index, int x, int y, int size) {
+                    String path = menu.buttons.get(index).texture;
+                    if (path.isEmpty()) return false;
+                    if (!path.endsWith(".png")) path += ".png";
+                    if (!has(path)) return false;
+                    drawArt(path, x, y, size, size);
+                    return true;
+                }
+                void text(String value, int x, int y, int limit, int color) {
+                    drawCenteredString(fontRenderer, fontRenderer.trimStringToWidth(value, limit), x, y, color);
+                }
+            });
+            return;
+        }
         String first = menu.buttons.get(0).texture;
         String folder = first.substring(0,first.lastIndexOf('/')+1);
         boolean skin = !folder.isEmpty() && has(folder+"card.png") && has(folder+"banner.png");
@@ -72,6 +94,41 @@ final class ForgeMasterMenu extends GuiScreen {
             mc.getTextureManager().bindTexture(icon);
             drawModalRectWithCustomSizedTexture(b.x + (b.width - w) / 2, b.y + 2,
                     0, 0, w, 16, w, 16);
+        }
+    }
+
+    @Override
+    public void handleMouseInput() throws java.io.IOException {
+        super.handleMouseInput();
+        int wheel = org.lwjgl.input.Mouse.getEventDWheel();
+        if (view != null && wheel != 0) {
+            int x = org.lwjgl.input.Mouse.getEventX() * width / mc.displayWidth;
+            int y = height - org.lwjgl.input.Mouse.getEventY() * height / mc.displayHeight - 1;
+            view.scroll(x, y, Integer.signum(wheel));
+        }
+    }
+
+    @Override
+    protected void mouseClicked(int x, int y, int button) throws java.io.IOException {
+        if (view == null) super.mouseClicked(x, y, button);
+        else if (button == 0) view.press(x, y);
+    }
+
+    @Override
+    protected void mouseClickMove(int x, int y, int button, long elapsed) {
+        if (view == null) super.mouseClickMove(x, y, button, elapsed);
+        else if (button == 0) view.drag(x, y);
+    }
+
+    @Override
+    protected void mouseReleased(int x, int y, int button) {
+        if (view == null) super.mouseReleased(x, y, button);
+        else if (button == 0) {
+            int index = view.release(x, y);
+            if (index >= 0 && index < menu.buttons.size()) {
+                reply(index);
+                mc.displayGuiScreen(null);
+            }
         }
     }
 

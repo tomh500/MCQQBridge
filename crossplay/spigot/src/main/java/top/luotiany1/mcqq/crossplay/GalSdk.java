@@ -11,7 +11,7 @@ import org.bukkit.entity.Player;
 public final class GalSdk {
     public static final String PROFILE = "mastergal:sdk_profile_v1";
     public enum Capability {
-        MENU, STATUS_ROW, CATALOG, LARGE_CATALOG, CREATIVE_TAB, JEI, REI, BROWSER, BEDROCK_FORM
+        MENU, STATUS_ROW, CATALOG, LARGE_CATALOG, CREATIVE_TAB, JEI, REI, BROWSER, BEDROCK_FORM, CANVAS
     }
 
     public static final class Client {
@@ -29,7 +29,8 @@ public final class GalSdk {
 
     static boolean extensionAction(String action) {
         return PROFILE.equals(action) || GalContent.CATALOG.equals(action)
-                || GalContent.COMPRESSED.equals(action) || GalContent.STATUS.equals(action);
+                || GalContent.OFFER.equals(action) || GalContent.CHUNK.equals(action)
+                || GalContent.COMPRESSED.equals(action) || GalContent.PAGES.equals(action) || GalContent.STATUS.equals(action);
     }
 
     private boolean enabled;
@@ -47,6 +48,7 @@ public final class GalSdk {
         EnumSet<Capability> enabled = EnumSet.noneOf(Capability.class);
         GalApi<Player> api = master.api();
         if (master.supportsBedrockForms(p)) enabled.add(Capability.BEDROCK_FORM);
+        if (api.canSendEvent(p, "mastergal:canvas_open")) enabled.add(Capability.CANVAS);
         if (api.canSendEvent(p, "mastergal:menu_open") && api.canRequest(p, "mastergal:menu_render_version"))
             enabled.add(Capability.MENU);
         if (api.canSendEvent(p, GalContent.STATUS)) enabled.add(Capability.STATUS_ROW);
@@ -75,7 +77,7 @@ public final class GalSdk {
     static Client parse(byte[] bytes, EnumSet<Capability> negotiated) {
         if (bytes == null || bytes.length > 256) throw new IllegalArgumentException("Bad SDK profile");
         String[] parts = new String(bytes, StandardCharsets.US_ASCII).split("\\|", -1);
-        if (parts.length != 4 || !parts[0].matches("fabric|forge|neoforge")
+        if (parts.length != 4 || !parts[0].matches("fabric|forge|neoforge|vanilla")
                 || !parts[1].matches("[A-Za-z0-9_.+-]{1,48}") || !parts[2].matches("[A-Za-z0-9_.+-]{1,96}"))
             throw new IllegalArgumentException("Bad SDK profile");
         EnumSet<Capability> enabled = negotiated.clone();
@@ -118,7 +120,8 @@ public final class GalSdk {
     /** All branches use the same server-side callback. No client state grants permission. */
     public void menu(Player p, GalMenu menu, IntConsumer result, Runnable vanilla) {
         Client view = client(p);
-        if (view.supports(Capability.MENU) || view.supports(Capability.BEDROCK_FORM))
+        if (view.supports(Capability.MENU) || view.supports(Capability.BEDROCK_FORM)
+                || menu.canvas != null && view.supports(Capability.CANVAS))
             master.showMenu(p, menu, result, vanilla);
         else vanilla.run();
     }

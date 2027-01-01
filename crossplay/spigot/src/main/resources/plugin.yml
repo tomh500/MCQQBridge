@@ -1,8 +1,13 @@
-name: SpigotMasterGAL
-main: top.luotiany1.mcqq.crossplay.SpigotMasterGAL
-version: 0.4.8
-description: SpigotMaster-GAL backend for Minecraft cross-edition menus and messaging.
+name: SpigotMaster
+main: top.luotiany1.mcqq.crossplay.SpigotMaster
+provides: [SpigotMasterGAL]
+version: 0.4.18
+description: SpigotMaster cross-edition registration, menus and messaging.
 commands:
+  masterregistry:
+    description: Inspect registry and proxy capabilities
+    usage: /masterregistry [proxy|control|digest|scope|export|client <player>]
+    permission: mastergal.status
   galpack:
     description: 重新请求当前客户端的资源包
     permission: mastergal.pack

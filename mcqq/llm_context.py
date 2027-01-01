@@ -1,6 +1,26 @@
 """Chunk structured chat evidence without truncating the input history."""
 import json
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
+
+REQUEST_SCOPE = ContextVar("mcqq_llm_scope", default={"category": "batch", "role": "member"})
+
+
+@contextmanager
+def request_scope(**values):
+    token = REQUEST_SCOPE.set({**REQUEST_SCOPE.get(), **values})
+    try:
+        yield
+    finally:
+        REQUEST_SCOPE.reset(token)
+
+
+def quoted_message_ids(message):
+    raw = getattr(message, "raw_data", None) or {}
+    reference = raw.get("message_reference") or raw.get("reference") or {}
+    value = reference.get("message_id") or reference.get("msg_id") or (raw.get("referenced_message") or {}).get("id")
+    return [value] if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9._:-]{1,200}", value) else []
 
 
 def chat_text(raw, check):

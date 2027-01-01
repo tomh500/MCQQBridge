@@ -1,12 +1,16 @@
-# GALThirst 0.1.9
+# GALThirst 0.1.14
 
-面向 Spigot 26.2 和 Java 25 的饮水玩法插件。后端依赖 SpigotMasterGAL 0.4.5。Java 资源包声明兼容 Minecraft 26.2 至 26.3（格式 88.0 至 97.1）。
+面向 Spigot 26.2、26.3 和 Java 25 的饮水玩法插件。后端需要 SpigotMaster，兼容旧版 SpigotMasterGAL 0.4.8。Java 资源包声明兼容 Minecraft 26.2 至 26.3（格式 88.0 至 97.1）。
+
+`tests/verify.ps1` 默认使用 26.3 核心自带的地狱疣和火药酿造配方。使用 `-SpigotVersion 26.2` 可验证原有酿造流程。两种测试都核对各自核心的依赖清单。
 
 ## 玩法
 
 - 生存和冒险模式下有 20 点口渴值。活动增加消耗，先扣解渴储备，再扣口渴值。下界消耗更快。重连保留状态，死亡重生后恢复初始值。
+- 在 `/cd` 饮水菜单切换玩法，或使用 `/thirst off` 和 `/thirst on`。关闭后口渴和储备保持满格，隐藏水条并停止口渴惩罚。个人选择随玩家数据保存。
 - 口渴值低时限制冲刺与饱食回血，耗尽后受到脱水伤害。和平难度会自动补水。
 - 双手均可用玻璃瓶、木杯、空陶碗或空水壶取水。天然水质受高度和流动状态影响。熔炉和营火可以净化瓶装水。主手拿装水容器、副手拿滤网时，潜行右键可提高水质。
+- 水瓶（含原版水瓶）、陶碗、木杯和水壶最多堆叠 64 个，包括空容器和所有水质、剩余份数。不同水质或剩余份数分别堆叠。旧物品在背包、打开的容器或拾取时自动更新；每次取水、饮用或过滤只转换一件，背包放不下时掉落转换后的物品。
 - 普通滤网提高一级，木炭滤网提高两级，最高三级。四次有效过滤后变成脏滤网。线与脏滤网可合成普通滤网。全新滤网也可在工作台一次净化未达到净化级的水瓶或木杯，滤网作为原料消耗。低水质可能引发恶心、饥饿或中毒，牛奶和西瓜片也可补水。
 - 发布通用状态栏能力的客户端收到水滴状态。其他客户端通过原版动作栏显示口渴。输入 `/thirst` 查看储备，`/thirst items` 查看取水和制作方法。管理员可用 `/thirst give <物品 ID>` 领取测试物品。
 
@@ -33,7 +37,7 @@
 
 `galthirst:hud` 保留给先前的隔离实验。服务端通过 `mastergal:content_catalog_v1` 和 `mastergal:status_row_v1` 主动将目录和水滴状态发给声明了通用能力的客户端。Java 资源包包含从原 MOD 图集裁切的水滴图标和储备标记。
 
-`galthirst:catalog` 接受空正文请求，返回 UTF-8 JSON。顶层包含 `version: 1`、`items` 和 `recipes`。每条配方包含 `id`、`type`、`ticks`、各槽候选 `inputs` 和 `output`。目录包含 23 件物品和 5 条配方。四条有序配方和两条含多种精确水质变体的工作台过滤配方由 Bukkit 注册，可在工作台使用。
+支持压缩目录的客户端收到 23 件物品和全部 11 条配方。有序合成固定九格，空格以空数组保留，普通滤网的制作和修复分别列出。旧版 `galthirst:catalog` 空正文请求与不支持压缩的客户端保留 23 件物品和 5 条配方。
 
 物品记录的 `item` 是原版注册 ID，`id` 是自定义物品模型 ID，`tag` 对应 Bukkit PDC 的 `galthirst:item_id`。`name`、`name_color` 是显示字段。`potion`、`purity`、`servings`、`max_stack` 和 `count` 按需出现。水质整数从 0 到 3，分别代表污水、微浊水、可饮用水和净化水。容器剩余份数变化时保留模型 ID，配方查看器可按模型 ID 匹配同一水质条目。实际堆叠的 PDC 字段为 `galthirst:purity` 和 `galthirst:servings`。普通水瓶只含原版物品和药水 ID。
 
@@ -46,7 +50,13 @@
 python build-pack.py
 ~~~
 
-输出 build/GALThirst-0.1.9.jar、GALThirst-reference-local-resource-pack.zip、GALThirst-reference-local.json 和 GALThirst-reference-local.mcpack。后两项分别放入 Geyser 的 custom_mappings 和 packs。见[跨端指南](../../crossplay/docs/ClientContent.md)。
+输出 build/GALThirst-0.1.14.jar、GALThirst-reference-local-resource-pack.zip、GALThirst-reference-local.json 和 GALThirst-reference-local.mcpack。后两项分别放入 Geyser 的 custom_mappings 和 packs。见[跨端指南](../../crossplay/docs/ClientContent.md)。
+
+### 堆叠回归
+
+先运行 `tests/verify.ps1` 检查水分和原版酿造。在现有生存开发服通过 `start.bat` 启动并加载新 JAR 后，运行 `tests/verify-stack.ps1 -ServerPid <开发服 Java PID>`。探针在该服主线程检查各水质、空杯壶及水壶 1 至 5 份容量的 64 个上限、旧物品迁移、原版水瓶、烹饪配方、主副手单件转换和满背包掉落，不创建服务器、玩家或修改世界。
+
+0.1.13 已通过上述回归，并在开发服 SpigotMaster 0.4.10、正式服 SpigotMasterGAL 0.4.8 上完成启动检查。尚未用真实玩家逐项操作验收。
 
 ### 原 MOD 素材的本地构建
 

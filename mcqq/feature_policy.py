@@ -115,6 +115,10 @@ class FeaturePolicy:
         return None
 
     def check(self, group, category, *, consume=True, schedule=None):
+        if category == "llm":
+            from .llm_context import REQUEST_SCOPE
+            if REQUEST_SCOPE.get().get("role") in ("owner", "admin") or REQUEST_SCOPE.get().get("task") == "automatic_starmap":
+                return {"allowed": True}
         rule = self.rule(group, category)
         if rule is None:
             return {'allowed': True}
@@ -122,6 +126,11 @@ class FeaturePolicy:
             rule = {**rule, 'schedule': schedule}
         now = self.clock()
         allowed, limit = state(rule, now, self.holidays)
+        if category == "llm" and REQUEST_SCOPE.get().get("trigger") in ("mention", "proactive"):
+            allowed = True
+            limit = rule.get("limit_per_minute", limit)
+            if rule.get("schedule") == "china_school_hours":
+                limit = rule.get("limit_in_windows", 10) if in_windows(now.astimezone(ZONE), rule) else rule.get("limit_outside_windows", 3)
         if not allowed:
             resume = next_open(rule, now, self.holidays)
             return {'allowed': False, 'reason': 'closed', 'next': resume}

@@ -12,6 +12,8 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screen.Screen;
+import com.mojang.blaze3d.matrix.MatrixStack;
 import net.minecraft.client.network.play.ClientPlayNetHandler;
 import net.minecraft.network.NetworkManager;
 import net.minecraft.network.PacketBuffer;
@@ -75,6 +77,10 @@ final class Forge116Client implements ForgeClient {
         }
         transport = NetworkRegistry.newEventChannel(CHANNEL, () -> "1", remote -> true, remote -> true);
         transport.addListener(this::receive);
+        gal.onEvent("mastergal:canvas_open", (client, payload) -> {
+            GalMenu.Frame frame = GalMenu.decode(payload);
+            if (frame != null && frame.menu != null && frame.menu.canvas != null) client.setScreen(new CanvasScreen(frame));
+        });
         observeVanillaRegistrations();
         gal.onRequest("mastergal:client_info", (client, bytes) ->
                 MCPVersion.getMCVersion().getBytes(StandardCharsets.UTF_8));
@@ -213,10 +219,79 @@ final class Forge116Client implements ForgeClient {
         gal.expire();
     }
 
+    private final class CanvasScreen extends Screen {
+        private final GalMenu.Frame frame;
+        private final GalCanvas.View view;
+        private final List<ResourceLocation> icons = new ArrayList<>();
+        private int result = GalMenu.CLOSED;
+
+        CanvasScreen(GalMenu.Frame frame) {
+            super(new StringTextComponent(frame.menu.title));
+            this.frame = frame;
+            this.view = new GalCanvas.View(frame.menu.canvas);
+        }
+
+        @Override protected void init() {
+            icons.clear();
+            for (GalMenu.Button option : frame.menu.buttons) {
+                String path = option.texture;
+                ResourceLocation id = path.isEmpty() ? null : new ResourceLocation(path.endsWith(".png") ? path : path + ".png");
+                icons.add(id != null && minecraft.getResourceManager().hasResource(id) ? id : null);
+            }
+        }
+
+        @Override public void render(MatrixStack stack, int mouseX, int mouseY, float delta) {
+            renderBackground(stack);
+            view.render(width, height, mouseX, mouseY, new ForgeCanvas(frame.menu, width) {
+                public void fill(int x, int y, int w, int h, int color) {
+                    Screen.fill(stack, x, y, x + w, y + h, color);
+                }
+                boolean image(int index, int x, int y, int size) {
+                    ResourceLocation icon = icons.get(index);
+                    if (icon == null) return false;
+                    minecraft.getTextureManager().bind(icon);
+                    blit(stack, x, y, 0F, 0F, size, size, size, size);
+                    return true;
+                }
+                void text(String value, int x, int y, int limit, int color) {
+                    drawCenteredString(stack, font, font.plainSubstrByWidth(value, limit), x, y, color);
+                }
+            });
+        }
+
+        @Override public boolean mouseClicked(double x, double y, int button) {
+            if (button == 0) view.press(x, y);
+            return button == 0;
+        }
+        @Override public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+            if (button == 0) view.drag(x, y);
+            return button == 0;
+        }
+        @Override public boolean mouseReleased(double x, double y, int button) {
+            if (button != 0) return false;
+            int index = view.release(x, y);
+            if (index >= 0 && index < frame.menu.buttons.size()) {
+                result = index;
+                onClose();
+            }
+            return true;
+        }
+        @Override public boolean mouseScrolled(double x, double y, double dy) {
+            view.scroll(x, y, dy);
+            return true;
+        }
+        @Override public boolean isPauseScreen() { return false; }
+        @Override public void removed() {
+            if (gal.isReady(minecraft)) gal.sendEvent(minecraft, "mastergal:menu_result", GalMenu.encodeResult(frame.id, result));
+            super.removed();
+        }
+    }
+
     private void closeSession(Minecraft client) {
         boolean ready = gal.isReady(client);
         lastHello = 0;
         gal.close(client);
+        if (client.screen instanceof CanvasScreen) client.setScreen(null);
         if (ready) {
             for (Consumer<Minecraft> listener : new ArrayList<>(sessionClosed)) {
                 try {

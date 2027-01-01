@@ -1,15 +1,37 @@
 name: GALHub
 main: top.luotiany1.galhub.Hub
-version: 0.1.5
+version: 0.1.23
 api-version: '1.13'
-softdepend: [SpigotMasterGAL, GALInput, GALDevice, GALTouchCombat, Essentials, EssentialsSpawn, LuoTP, GALKillFeed, NeteasePets, GALThirst, ShengGalaDimensions, BedWars1058, Minigames]
+softdepend: [SpigotMaster, SpigotMasterGAL, GALInput, GALDevice, GALTouchCombat, Essentials, EssentialsSpawn, LuoTP, GALKillFeed, NeteasePets, GALThirst, ShengGalaDimensions, BedWars1058, Minigames, Citizens, ChestCommands, DeluxeMenus]
 commands:
   cd:
     description: 打开跨服菜单、邮件与传送请求
-    aliases: [galhub]
+    aliases: [galhub, menu, lobbymenu, game, bwplay-solo, bwplay-doubles, bwplay-3v3v3v3, bwplay-4v4v4v4, bwplay-4v4, bwscp, bwscp1, bwsign, bwquests]
     permission: galhub.open
 permissions:
   galhub.open:
-    default: true
+    default: op
   galhub.switch:
-    default: true
+    default: op
+  galhub.common:
+    description: Ordinary navigation, homes and communication; explicit denials still take priority.
+    default: op
+    children:
+      essentials.spawn: true
+      essentials.home: true
+      essentials.sethome: true
+      essentials.delhome: true
+      essentials.back: true
+      essentials.tpa: true
+      essentials.tpahere: true
+      essentials.tpaccept: true
+      essentials.tpdeny: true
+      essentials.tpacancel: true
+      essentials.warp: true
+      essentials.warp.list: true
+      essentials.mail: true
+      essentials.mail.send: true
+      essentials.msg: true
+      essentials.reply: true
+      essentials.afk: true
+      essentials.hat: true

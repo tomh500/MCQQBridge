@@ -1,13 +1,16 @@
 name: GALExpeditionDemo
 main: top.luotiany1.galdemo.ExpeditionDemo
-version: '1.1.0'
-depend: [SpigotMasterGAL]
-description: SpigotMasterGAL expedition guide and API demo
+version: '1.1.2'
+depend: [SpigotMaster]
+description: SpigotMaster expedition guide and API demo
 commands:
   galdemo:
     description: Open the expedition guide or inspect the active transport
-    usage: /galdemo [inspect]
+    usage: /galdemo [inspect|overlay]
 permissions:
+  galdemo.overlay:
+    description: Test class display declarations and C++ overlay button events
+    default: op
   galdemo.use:
     description: Use the demonstration guide and events
     default: true

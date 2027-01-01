@@ -3,6 +3,12 @@ package top.luotiany1.mcqq.clientsdk;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import mezz.jei.api.gui.builder.IClickableIngredientFactory;
+import mezz.jei.api.gui.handlers.IGuiContainerHandler;
+import mezz.jei.api.registration.IGuiHandlerRegistration;
+import mezz.jei.api.runtime.IClickableIngredient;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.gui.builder.IIngredientAcceptor;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
@@ -33,6 +39,35 @@ public final class ContentJeiPlugin implements IModPlugin {
     private static final IRecipeType<ClientContent.Recipe> RECIPES =
             IRecipeType.create(ClientContent.id("server_recipes"), ClientContent.Recipe.class);
     private final Map<String, ClientContent.Catalog> indexed = new LinkedHashMap<>();
+    private final Map<Identifier, ServerItem> byModel = new LinkedHashMap<>();
+    private IJeiRuntime current;
+
+    @Override
+    public void registerGuiHandlers(IGuiHandlerRegistration registration) {
+        registration.addGenericGuiContainerHandler(AbstractContainerScreen.class,
+                new IGuiContainerHandler<AbstractContainerScreen<?>>() {
+            @Override
+            public Optional<? extends IClickableIngredient<?>> getClickableIngredientUnderMouse(
+                    IClickableIngredientFactory factory, AbstractContainerScreen<?> screen, double x, double y) {
+                if (current == null || byModel.isEmpty()) return Optional.empty();
+                var gui = current.getScreenHelper().getGuiProperties(screen).orElse(null);
+                if (gui == null) return Optional.empty();
+                for (var slot : screen.getMenu().slots) {
+                    int left = gui.guiLeft() + slot.x, top = gui.guiTop() + slot.y;
+                    if (x < left - 1 || x >= left + 17 || y < top - 1 || y >= top + 17
+                            || !slot.isActive() || !slot.hasItem()) continue;
+                    var stack = slot.getItem();
+                    var item = byModel.get(stack.get(DataComponents.ITEM_MODEL));
+                    if (item != null && (stack.is(item.stack().getItem()) ||
+                            net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem())
+                                    .equals(item.stack().get(DataComponents.ITEM_MODEL)))) {
+                        return factory.createBuilder(ITEMS, item).buildWithArea(left, top, 16, 16);
+                    }
+                }
+                return Optional.empty();
+            }
+        });
+    }
 
     @Override public Identifier getPluginUid() { return ClientContent.id("content_jei"); }
 
@@ -50,6 +85,7 @@ public final class ContentJeiPlugin implements IModPlugin {
 
     @Override
     public void onRuntimeAvailable(IJeiRuntime runtime) {
+        current = runtime;
         ClientContent.jeiActive = true;
         ClientContent.catalogsChanged = catalogs -> refresh(runtime, catalogs);
         refresh(runtime, ClientContent.catalogs());
@@ -57,12 +93,18 @@ public final class ContentJeiPlugin implements IModPlugin {
 
     @Override
     public void onRuntimeUnavailable() {
+        current = null;
+        byModel.clear();
         ClientContent.jeiActive = false;
         indexed.clear();
         ClientContent.catalogsChanged = ignored -> {};
     }
 
     void refresh(IJeiRuntime runtime, List<ClientContent.Catalog> catalogs) {
+        byModel.clear();
+        for (var catalog : catalogs) for (var stack : catalog.items()) {
+            byModel.put(stack.get(DataComponents.ITEM_MODEL), new ServerItem(stack));
+        }
         var ingredients = runtime.getIngredientManager();
         var recipes = runtime.getRecipeManager();
         indexed.values().removeIf(old -> {
@@ -72,10 +114,11 @@ public final class ContentJeiPlugin implements IModPlugin {
             return true;
         });
         for (var catalog : catalogs) {
-            if (indexed.putIfAbsent(catalog.namespace(), catalog) != null) continue;
+            if (indexed.containsKey(catalog.namespace())) continue;
             ingredients.addIngredientsAtRuntime(ITEMS, catalog.items().stream().map(ServerItem::new).toList());
             recipes.addRecipes(RECIPES, catalog.recipes());
             recipes.unhideRecipes(RECIPES, catalog.recipes());
+            indexed.put(catalog.namespace(), catalog);
         }
     }
 
@@ -98,7 +141,11 @@ public final class ContentJeiPlugin implements IModPlugin {
     private static final class ItemRenderer implements IIngredientRenderer {
         @Override public void render(GuiGraphicsExtractor graphics, Object item) { graphics.item(((ServerItem) item).stack(), 0, 0); }
         @SuppressWarnings("removal")
-        public List<Component> getTooltip(Object item, TooltipFlag flag) { return List.of(((ServerItem) item).stack().getHoverName()); }
+        public List<Component> getTooltip(Object item, TooltipFlag flag) {
+            var stack = ((ServerItem) item).stack();
+            return List.of(stack.getHoverName(), Component.literal(String.valueOf(stack.get(DataComponents.ITEM_MODEL)))
+                    .withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
+        }
         public List<Component> getTooltip(Object item, net.minecraft.world.item.Item.TooltipContext context,
                 net.minecraft.world.entity.player.Player player, TooltipFlag flag) { return getTooltip(item, flag); }
     }

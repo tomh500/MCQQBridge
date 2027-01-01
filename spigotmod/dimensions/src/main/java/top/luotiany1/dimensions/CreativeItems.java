@@ -1,0 +1,31 @@
+package top.luotiany1.dimensions;
+
+import java.util.List;
+
+/** Creative stacks in Core, Asteroids and Mars registration order, nine slots per row. */
+final class CreativeItems {
+    // Only the default flag appears in the tab. The oil extractor has no creative tab.
+    static final List<String> IDS = List.of("""
+        core_bucket_oil core_bucket_fuel legacy_rocket_tier1 legacy_rocket_tier1_18cargo legacy_rocket_tier1_36cargo legacy_rocket_tier1_54cargo legacy_rocket_tier1_prefueled legacy_oxygen_mask legacy_oxygen_gear
+        legacy_oxygen_tank_light_full legacy_oxygen_tank_light_empty legacy_oxygen_tank_medium_full legacy_oxygen_tank_medium_empty legacy_oxygen_tank_heavy_full legacy_oxygen_tank_heavy_empty legacy_sensor_lens core_sensor_glasses legacy_heavy_duty_pickaxe
+        legacy_heavy_duty_axe legacy_heavy_duty_hoe legacy_heavy_duty_shovel legacy_heavy_duty_sword legacy_heavy_duty_helmet legacy_heavy_duty_chestplate legacy_heavy_duty_leggings legacy_heavy_duty_boots legacy_tin_canister
+        legacy_copper_canister legacy_oxygen_vent legacy_oxygen_fan legacy_oxygen_concentrator legacy_rocket_engine_tier1 legacy_rocket_booster_tier1 legacy_heavy_plating_tier1 legacy_rocket_nose_cone legacy_rocket_fins
+        legacy_steel_pole legacy_canvas legacy_oil_canister_full legacy_liquid_canister_empty legacy_fuel_canister_full legacy_schematic_moon_buggy legacy_schematic_rocket_tier2 legacy_tier1_key legacy_buggy_material_wheel
+        legacy_buggy_material_seat legacy_buggy_material_storage legacy_moon_buggy legacy_moon_buggy_18cargo legacy_moon_buggy_36cargo legacy_moon_buggy_54cargo legacy_solar_module_single legacy_solar_module_full legacy_raw_silicon
+        legacy_ingot_copper legacy_ingot_tin legacy_ingot_aluminum legacy_compressed_copper legacy_compressed_tin legacy_compressed_aluminum legacy_compressed_steel legacy_compressed_bronze legacy_compressed_iron
+        legacy_wafer_solar legacy_wafer_basic legacy_wafer_advanced legacy_dehydrated_apple legacy_dehydrated_carrot legacy_dehydrated_melon legacy_dehydrated_potato legacy_frequency_module legacy_ambient_thermal_controller
+        legacy_battery_empty legacy_battery_full legacy_infinite_battery legacy_infinite_oxygen legacy_meteor_throwable legacy_meteor_throwable_hot legacy_standard_wrench core_cheese_curd core_meteoric_iron_raw
+        legacy_ingot_meteoric_iron legacy_compressed_meteoric_iron legacy_flag_american legacy_parachute_white legacy_parachute_black legacy_parachute_light_blue legacy_parachute_lime legacy_parachute_brown legacy_parachute_blue
+        legacy_parachute_gray legacy_parachute_green legacy_parachute_light_gray legacy_parachute_pink_meta_9 legacy_parachute_orange legacy_parachute_pink_meta_11 legacy_parachute_purple legacy_parachute_red legacy_parachute_cyan
+        legacy_parachute_yellow asteroids_grapple legacy_rocket_tier3 legacy_rocket_tier3_18cargo legacy_rocket_tier3_36cargo legacy_rocket_tier3_54cargo legacy_rocket_tier3_prefueled asteroids_astro_miner legacy_thermal_helm
+        legacy_thermal_chestplate legacy_thermal_leggings legacy_thermal_boots legacy_reinforced_plate_t3 legacy_engine_t2 legacy_rocket_fins_t2 legacy_shard_iron legacy_shard_titanium legacy_ingot_titanium
+        legacy_compressed_titanium legacy_thermal_cloth legacy_beam_core legacy_methane_canister_full legacy_lox_canister_full legacy_ln2_canister_full asteroids_atmospheric_valve asteroids_heavy_nose_cone asteroids_orion_drive
+        asteroids_titanium_helmet asteroids_titanium_chestplate asteroids_titanium_leggings asteroids_titanium_boots asteroids_titanium_axe asteroids_titanium_pickaxe asteroids_titanium_spade asteroids_titanium_hoe asteroids_titanium_sword
+        mars_bucket_sludge mars_carbon_fragments legacy_raw_desh legacy_desh_stick legacy_ingot_desh legacy_reinforced_plate_t2 legacy_slimeling_cargo legacy_compressed_desh legacy_fluid_manip
+        mars_desh_pickaxe mars_desh_pick_slime mars_desh_axe mars_desh_hoe mars_desh_spade mars_desh_sword mars_desh_helmet mars_desh_chestplate mars_desh_leggings
+        mars_desh_boots legacy_rocket_tier2 legacy_rocket_tier2_18cargo legacy_rocket_tier2_36cargo legacy_rocket_tier2_54cargo legacy_rocket_tier2_prefueled legacy_cargo_rocket_18cargo legacy_cargo_rocket_36cargo legacy_cargo_rocket_54cargo
+        legacy_cargo_rocket_prefueled mars_key legacy_schematic_rocket_tier3 legacy_schematic_cargo_rocket legacy_schematic_astro_miner
+        """.strip().split("\\s+"));
+
+    private CreativeItems() {}
+}

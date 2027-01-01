@@ -11,6 +11,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Group;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import top.luotiany1.mcqq.images.ChatImageCore;
 
@@ -31,8 +32,14 @@ public abstract class ChatComponentMixin {
         finally { mcqq$addingPreparedMessage=false; }
         ci.cancel();
     }
-    @Inject(method="extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;IIILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V", at=@At("TAIL"), remap=false)
+    @Group(name="mcqq$chatRender", min=1, max=1)
+    @Inject(method="extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;IIILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V", at=@At("TAIL"), remap=false, require=0)
     private void mcqq$draw(GuiGraphicsExtractor graphics, Font font, int ticks, int mouseX, int mouseY, ChatComponent.DisplayMode mode, boolean cursor, CallbackInfo ci) {
+        ChatImageCore.INSTANCE.render(graphics);
+    }
+    @Group(name="mcqq$chatRender", min=1, max=1)
+    @Inject(method="extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;ILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V", at=@At("TAIL"), remap=false, require=0)
+    private void mcqq$draw26_4(GuiGraphicsExtractor graphics, Font font, int ticks, ChatComponent.DisplayMode mode, boolean cursor, CallbackInfo ci) {
         ChatImageCore.INSTANCE.render(graphics);
     }
 }

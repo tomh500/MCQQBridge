@@ -2,7 +2,7 @@ plugins { id 'java'; id 'net.minecraftforge.gradle' version '[7.0.29,8.0)' }
 group = 'top.luotiany1'
 def mcVersion = project.findProperty('minecraft_version') ?: '26.4'
 def forgeVersion = project.findProperty('forge_version') ?: '67.0.6'
-version = "1.2.1+${mcVersion}"
+version = "1.2.4+${mcVersion}"
 base { archivesName = 'mcqq-images-forge' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 sourceSets.main.java.srcDir '../src/main/java'
@@ -18,4 +18,5 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
     options.compilerArgs += ['-proc:none']
 }
-tasks.named('jar', Jar) { manifest { attributes 'MixinConfigs': 'mcqq-images.mixins.json' } }
+tasks.named('jar', Jar) { manifest { attributes 'MixinConfigs': 'mcqq-images.mixins.json,mcqq-images-forge1214.mixins.json' } }
+apply from: '../verify-hooks.gradle'

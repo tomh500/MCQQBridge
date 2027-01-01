@@ -269,7 +269,7 @@ class RoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertLessEqual(len(panel["items"]), 20)
         self.assertEqual([item["name"] for item in panel["items"]],
                          ["SMP头衔", "群讯息情报统计", "群友情报", "SMP账号", "帮助",
-                          "跨群信息", "发命令", "伺服器情报", "今日老婆"])
+                          "跨群信息", "发命令", "伺服器情报", "今日老婆", "组网授权"])
         self.assertEqual(display_width("本群ID"), 6)
         for item in panel["items"]:
             self.assertLessEqual(display_width(item["name"]), 14)

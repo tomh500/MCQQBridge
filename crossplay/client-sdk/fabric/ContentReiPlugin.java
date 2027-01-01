@@ -11,6 +11,8 @@ import me.shedaniel.rei.api.common.entry.EntryStack;
 import me.shedaniel.rei.api.common.entry.type.VanillaEntryTypes;
 import me.shedaniel.rei.plugin.client.displays.ClientsidedCraftingDisplay;
 import me.shedaniel.rei.plugin.common.displays.DefaultCampfireDisplay;
+import me.shedaniel.rei.plugin.common.displays.DefaultInformationDisplay;
+import net.minecraft.network.chat.Component;
 import me.shedaniel.rei.plugin.common.displays.cooking.DefaultSmeltingDisplay;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.component.DataComponents;
@@ -67,9 +69,25 @@ public final class ContentReiPlugin implements REIClientPlugin {
                 case "campfire" -> result.add(new DefaultCampfireDisplay(in, out, Optional.of(recipe.id()), recipe.ticks()));
                 case "smelting" -> result.add(new DefaultSmeltingDisplay(in, out, Optional.of(recipe.id()), 0, recipe.ticks()));
                 case "crafting_shapeless" -> result.add(new ClientsidedCraftingDisplay.Shapeless(in, out, Optional.empty()));
-                default -> { }
+                case "crafting_shaped" -> result.add(new ClientsidedCraftingDisplay.Shaped(
+                        in, out, Optional.empty(), 3, 3));
+                default -> {
+                    var info = DefaultInformationDisplay.createFromEntry(entry(recipe.output()),
+                            Component.literal(recipe.label()));
+                    for (var slot : recipe.inputs()) {
+                        if (slot.isEmpty()) continue;
+                        info.line(Component.literal(slot.stream().map(ContentReiPlugin::quantity)
+                                .collect(java.util.stream.Collectors.joining(" / "))));
+                    }
+                    info.line(Component.literal("→ " + quantity(recipe.output())));
+                    result.add(info);
+                }
             }
         }
         return result.isEmpty() ? Optional.empty() : Optional.of(result);
+    }
+
+    private static String quantity(ItemStack stack) {
+        return stack.getHoverName().getString() + " × " + stack.getCount();
     }
 }

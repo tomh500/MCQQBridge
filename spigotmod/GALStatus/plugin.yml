@@ -1,0 +1,17 @@
+name: GALStatus
+version: 0.3.0
+main: top.luotiany1.status.Status
+softdepend: [GALHub, EssentialsSpawn, BedWars1058]
+commands:
+  galstats:
+    description: 查看个人游戏统计
+    permission: galstatus.stats
+  galstatus:
+    permission: galstatus.admin
+permissions:
+  galstatus.play:
+    default: op
+  galstatus.stats:
+    default: op
+  galstatus.admin:
+    default: op

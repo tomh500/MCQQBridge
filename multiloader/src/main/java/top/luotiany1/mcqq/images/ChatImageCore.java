@@ -1,10 +1,7 @@
 package top.luotiany1.mcqq.images;
 
-import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -174,39 +171,24 @@ public final class ChatImageCore {
     }
     private void load(URI uri, Preview preview) {
         try {
-            byte[] data = null;
-            for (int redirects=0;redirects<4;redirects++) {
-                if (!allowed(uri)) throw new java.io.IOException("Untrusted media redirect");
-                var request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(10)).GET().build();
-                var response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
-                try (InputStream body = response.body()) {
-                    if (response.statusCode()>=300 && response.statusCode()<400) {
-                        uri=uri.resolve(response.headers().firstValue("location").orElseThrow()); continue;
-                    }
-                    if (response.statusCode()!=200) throw new java.io.IOException("Image unavailable");
-                    data=body.readNBytes(MAX_BYTES+1);
-                    if (data.length>MAX_BYTES) throw new java.io.IOException("Image too large");
-                    break;
-                }
-            }
-            if (data==null) throw new java.io.IOException("Too many redirects");
-            var decoded=ImageFrames.decode(data);
+            byte[] data=ImageDownload.fetch(http,uri,ChatImageCore::allowed,Duration.ofSeconds(10),MAX_BYTES);
+            var prepared=ImageFrames.prepare(data);
             client.execute(() -> {
                 if (!previews.containsValue(preview)) return;
                 try {
                     int index=0;
-                    for (var frame : decoded) {
-                        var image=frame.image();
-                        java.io.ByteArrayOutputStream png=new java.io.ByteArrayOutputStream();
-                        javax.imageio.ImageIO.write(image,"PNG",png);
+                    for (var frame : prepared) {
                         Identifier id=Identifier.fromNamespaceAndPath("mcqq_images", "image/"+java.util.UUID.randomUUID()+"/"+index++);
-                        registerTexture(id,png.toByteArray());
+                        registerTexture(id,frame.png());
                         preview.frames.add(id); preview.delays.add(frame.milliseconds());
-                        preview.width=image.getWidth(); preview.height=image.getHeight();
+                        preview.width=frame.width(); preview.height=frame.height();
                         preview.originalWidth=frame.originalWidth(); preview.originalHeight=frame.originalHeight();
                     }
                 } catch (Exception failure) { preview.failed=true; }
             });
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            client.execute(() -> preview.failed=true);
         } catch (Exception failure) { client.execute(() -> preview.failed=true); }
     }
     @SuppressWarnings("unchecked")
@@ -305,6 +287,20 @@ public final class ChatImageCore {
     public boolean releaseViewer() { if(viewer==null)return false; viewer.release(); return true; }
     public boolean dismissViewer() { if(viewer==null)return false; viewer=null; enlarged=null; return true; }
     public void closeViewer() { enlarged=null; viewer=null; hits.clear(); }
+    private java.lang.reflect.Method graphicsMouseX, graphicsMouseY;
+    public void renderViewer(GuiGraphicsExtractor graphics) {
+        if(enlarged==null)return;
+        try {
+            if(graphicsMouseX==null) {
+                graphicsMouseX=GuiGraphicsExtractor.class.getMethod("mouseX");
+                graphicsMouseY=GuiGraphicsExtractor.class.getMethod("mouseY");
+            }
+            renderViewer(graphics,(int)graphicsMouseX.invoke(graphics),(int)graphicsMouseY.invoke(graphics));
+        } catch(ReflectiveOperationException error) {
+            closeViewer();
+            System.err.println("[MCQQ Images] Cannot read viewer cursor: "+error);
+        }
+    }
     public void renderViewer(GuiGraphicsExtractor graphics,int mouseX,int mouseY) {
         if(enlarged==null)return;
         Preview image=previews.get(enlarged.toString());

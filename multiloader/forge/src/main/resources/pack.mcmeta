@@ -1,0 +1,9 @@
+{
+  "pack": {
+    "description": "MCQQ Images",
+    "pack_format": 46,
+    "supported_formats": [46, 104],
+    "min_format": 46,
+    "max_format": 104
+  }
+}

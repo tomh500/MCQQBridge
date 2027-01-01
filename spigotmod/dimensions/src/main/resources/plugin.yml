@@ -1,16 +1,20 @@
 name: ShengGalaDimensions
 main: top.luotiany1.dimensions.DimensionPlugin
-version: '0.2.14'
+version: '0.2.47'
 api-version: '26.2'
-depend: [Multiverse-Core, SpigotMasterGAL]
+depend: [Multiverse-Core, SpigotMaster]
 commands:
   space:
+    permission: shenggala.dimensions.admin
     description: Open the space travel console
     usage: /space [status|guide|launch|gear|oxygen|enter|return|gal|vanilla|chat|blocks|items|give|prospect|mine]
 permissions:
-  shenggala.dimensions.use:
-    description: Use the space travel console
-    default: op
+  shenggala.dimensions.deny.debug:
+    description: Disable space commands and debug actions even for administrators
+    default: false
+  shenggala.dimensions.deny.play:
+    description: Block access to space gameplay
+    default: false
   shenggala.dimensions.admin:
-    description: Direct lunar travel, test item claims and test-site teleport (also requires use)
+    description: Space test commands, instant travel and debug items
     default: op

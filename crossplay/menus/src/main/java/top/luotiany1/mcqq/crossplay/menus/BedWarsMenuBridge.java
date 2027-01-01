@@ -31,19 +31,19 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.RegisteredListener;
 import top.luotiany1.mcqq.crossplay.GalMenu;
-import top.luotiany1.mcqq.crossplay.SpigotMasterGAL;
+import top.luotiany1.mcqq.crossplay.SpigotMaster;
 
 /** Optional cross-edition front end for BedWars1058's existing, server-owned shop. */
 public final class BedWarsMenuBridge implements Listener {
     private static final int PRODUCTS_PER_PAGE = 13;
     private final Plugin plugin;
     private final Set<UUID> openingNativeShop = new HashSet<>();
-    private final SpigotMasterGAL masterGal;
+    private final SpigotMaster masterGal;
     private final com.andrei1058.bedwars.api.BedWars bedWars;
     private final int formSlot;
     private Purchase activePurchase;
 
-    public BedWarsMenuBridge(Plugin plugin, SpigotMasterGAL masterGal, Plugin bedWarsPlugin)
+    public BedWarsMenuBridge(Plugin plugin, SpigotMaster masterGal, Plugin bedWarsPlugin)
             throws ReflectiveOperationException {
         this.plugin = plugin;
         this.masterGal = masterGal;

@@ -41,7 +41,7 @@ public final class ChatBridge implements Listener {
     private static final Pattern MENTION_REF = Pattern.compile("〔qq:[0-9a-f]{16}〕");
     private final MCQQBridge plugin;
     private final java.util.concurrent.ThreadPoolExecutor checks = new java.util.concurrent.ThreadPoolExecutor(
-        1, 1, 30, TimeUnit.SECONDS, new java.util.concurrent.ArrayBlockingQueue<Runnable>(128),
+        2, 2, 30, TimeUnit.SECONDS, new java.util.concurrent.ArrayBlockingQueue<Runnable>(128),
         new java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy());
     private final Set<Long> delivered = new HashSet<>();
     private final Map<UUID, Long> cooldown = new HashMap<>();
@@ -80,7 +80,7 @@ public final class ChatBridge implements Listener {
     private JsonObject callApi(String path, JsonObject data) throws Exception {
         Configuration config = plugin.chatConfig();
         HttpURLConnection c = (HttpURLConnection) new URL(config.getString("service-url").replaceAll("/+$", "") + path).openConnection();
-        c.setConnectTimeout(2000); c.setReadTimeout(3000); c.setInstanceFollowRedirects(false);
+        c.setConnectTimeout(2000); c.setReadTimeout(path.equals("/v1/chat/check") ? 16000 : 3000); c.setInstanceFollowRedirects(false);
         c.setRequestMethod("POST"); c.setDoOutput(true);
         c.setRequestProperty("Authorization", "Bearer " + config.getString("proxy-token"));
         c.setRequestProperty("Content-Type", "application/json");
@@ -339,19 +339,27 @@ public final class ChatBridge implements Listener {
     @EventHandler(priority = net.md_5.bungee.event.EventPriority.LOWEST)
     public void publicChat(ChatEvent event) {
         if (enabled() && event.getSender() instanceof ProxiedPlayer && !event.isCommand()) {
-            checkChat(event.getMessage());
+            checkChat((ProxiedPlayer) event.getSender(), event.getMessage());
         }
     }
 
-    private void checkChat(String text) {
+    private void checkChat(ProxiedPlayer sender, String text) {
+        final UUID senderId = sender.getUniqueId();
+        final String serverName = sender.getServer() == null ? "network" : sender.getServer().getInfo().getName();
         checks.execute(() -> {
             try {
                 JsonObject body = new JsonObject();
                 body.addProperty("text", MENTION_REF.matcher(text).replaceAll(""));
+                body.addProperty("uuid", senderId.toString());
+                body.addProperty("server", serverName);
                 JsonObject response = call("check", body);
                 if (!response.has("owner")) return;
                 ProxiedPlayer owner = plugin.getProxy().getPlayer(UUID.fromString(response.get("owner").getAsString()));
-                if (owner != null) owner.sendMessage(new TextComponent("可能有待处理事项"));
+                if (owner != null) owner.sendMessage(new TextComponent(response.has("notice")
+                    ? response.get("notice").getAsString() : "可能有待处理事项"));
+                ProxiedPlayer actor = plugin.getProxy().getPlayer(senderId);
+                if (actor != null && actor != owner && response.has("warning"))
+                    actor.sendMessage(new TextComponent(response.get("warning").getAsString()));
             } catch (Exception e) {
                 plugin.getLogger().fine("Chat check unavailable: " + e.getClass().getSimpleName());
             }
@@ -381,7 +389,7 @@ public final class ChatBridge implements Listener {
                 if (cooldown.size() > 4096) cooldown.clear();
                 cooldown.put(player.getUniqueId(), now);
             }
-            checkChat(text);
+            checkChat(player, text);
             final String content = plugin.wordFilter().filter(player, text);
             if (content == null) return;
             queue.execute(() -> {

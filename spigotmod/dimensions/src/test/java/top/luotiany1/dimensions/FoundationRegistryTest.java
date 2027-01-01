@@ -18,17 +18,31 @@ public final class FoundationRegistryTest {
                 throw new AssertionError("Duplicate or inaccessible block identity " + block.id());
             }
             totals.merge(block.source().module(), 1, Integer::sum);
-            Material expected = block.decorativePlacement() ? block.carrier() : Material.SMOOTH_STONE;
+            var source = block.source();
+            if (LunarBlockCatalog.findSource(source.module(), source.symbol(), source.metadata()).orElseThrow() != block) {
+                throw new AssertionError("Broken metadata lookup " + block.id());
+            }
+            Material expected = switch (block.id()) {
+                case "oxygen_independent_torch" -> Material.SOUL_TORCH;
+                case "pressure_torch_cold", "pressure_torch_warm" -> Material.TORCH;
+                default -> block.decorativePlacement() ? block.carrier() : Material.SMOOTH_STONE;
+            };
             if (block.placedCarrier() != expected) throw new AssertionError("Unexpected block carrier " + block.id());
         }
-        if (!totals.equals(Map.of(Module.CORE, 50, Module.MARS, 10, Module.ASTEROIDS, 13))) {
+        if (!totals.equals(Map.of(Module.CORE, 129, Module.MARS, 29, Module.ASTEROIDS, 19))) {
             throw new AssertionError("Unexpected block totals " + totals);
         }
-        if (LunarBlockCatalog.find(RocketPlatform.PAD_ID).orElseThrow().placedCarrier() != Material.POLISHED_DEEPSLATE
+        if (LunarBlockCatalog.find(RocketPlatform.PAD_ID).orElseThrow().placedCarrier() != Material.IRON_TRAPDOOR
                 || LunarBlockCatalog.find("pressurized_air").orElseThrow().placedCarrier() != Material.SMOOTH_STONE
                 || LunarBlockCatalog.find("liquid_propellant").orElseThrow().placedCarrier() != Material.SMOOTH_STONE) {
             throw new AssertionError("Active platform or inert carrier contract changed");
         }
-        System.out.println("PASS 73 unique block IDs, source crosswalk and placement carriers " + totals);
+        if (!LunarBlockCatalog.findSource(Module.CORE, "blockMoon", 14).orElseThrow().id().equals("moon_dungeon_bricks")
+                || LunarBlockCatalog.findSource(Module.CORE, "blockMoon", 6).isPresent()
+                || !LunarBlockCatalog.findSource(Module.CORE, "landingPad", 0).orElseThrow().id().equals(RocketPlatform.PAD_ID)
+                || !LunarBlockCatalog.findSource(Module.MARS, "machineT2", 8).orElseThrow().id().equals("water_electrolyzer")) {
+            throw new AssertionError("Incorrect legacy subtype mapping");
+        }
+        System.out.println("PASS " + ids.size() + " unique block IDs, source crosswalk and placement carriers " + totals);
     }
 }

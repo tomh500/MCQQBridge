@@ -23,7 +23,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 import top.luotiany1.mcqq.crossplay.GalMenu;
-import top.luotiany1.mcqq.crossplay.SpigotMasterGAL;
+import top.luotiany1.mcqq.crossplay.SpigotMaster;
 
 /** Optional reflective hook: ChestCommands stays a soft dependency and owns its click actions. */
 final class ChestCommandsMenuBridge implements Listener {
@@ -35,7 +35,7 @@ final class ChestCommandsMenuBridge implements Listener {
     private final BiPredicate<Player, Object> allowedMenu;
     private final Set<java.util.UUID> openingNativeMenu = new HashSet<>();
 
-    ChestCommandsMenuBridge(JavaPlugin plugin, SpigotMasterGAL masterGal, Plugin chestCommands)
+    ChestCommandsMenuBridge(JavaPlugin plugin, SpigotMaster masterGal, Plugin chestCommands)
             throws ReflectiveOperationException {
         this(plugin, masterGal::showBedrockMenu, masterGal::supportsBedrockForms,
                 menuPolicy(plugin, chestCommands), ChestCommandsMenuBridge::getMenuView);

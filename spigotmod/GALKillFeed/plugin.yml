@@ -1,9 +1,9 @@
 name: GALKillFeed
-version: 0.1.3
+version: 0.1.5
 main: top.luotiany1.killfeed.KillFeed
 api-version: '1.21'
 depend: [LuoProtect]
-softdepend: [SpigotMasterGAL]
+softdepend: [SpigotMaster]
 commands:
   killfeed:
     aliases: [kf, 击杀广播]

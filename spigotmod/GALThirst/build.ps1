@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)][string]$SpigotJar,
-    [Parameter(Mandatory)][string]$MasterJar
+    [string]$MasterJar = "$PSScriptRoot/../../crossplay/build/SpigotMaster-0.4.9.jar"
 )
 $ErrorActionPreference = 'Stop'
 $classpath = @(

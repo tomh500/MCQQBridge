@@ -7,7 +7,7 @@ import uuid
 import aiohttp
 from aiohttp import web
 
-from .config import load
+from .config import load, read_mapping
 from .profiles import resolve
 from .store import BindingError, Store
 from . import launcher
@@ -20,6 +20,9 @@ SESSION = web.AppKey("session", aiohttp.ClientSession)
 
 def create_app(cfg, resolver=resolve, *, status_clock=None, status_monotonic=None):
     store = Store(cfg["database"], cfg.get("rebind_cooldown_seconds", 60))
+    client_api = None
+    if cfg.get("galclient", {}).get("enabled", False):
+        from galclient_service import api as client_api
 
     @web.middleware
     async def auth(request, handler):
@@ -27,7 +30,7 @@ def create_app(cfg, resolver=resolve, *, status_clock=None, status_monotonic=Non
             return await server_status.authorized_request(request, cfg, handler)
         if request.path == "/healthz":
             return await handler(request)
-        if request.path not in launcher.PUBLIC_PATHS:
+        if request.path not in launcher.PUBLIC_PATHS and not (client_api and request.path in client_api.PATHS):
             key = "proxy_token" if request.path in ("/v1/authorize", "/v1/link", "/v1/verify", "/v1/status", "/v1/chat/from-game", "/v1/chat/to-game", "/v1/chat/ack-game", "/v1/chat/check", "/v1/command/poll", "/v1/command/complete") else "bot_token"
             if not hmac.compare_digest(request.headers.get("Authorization", ""), "Bearer " + cfg[key]):
                 raise web.HTTPUnauthorized()
@@ -42,6 +45,7 @@ def create_app(cfg, resolver=resolve, *, status_clock=None, status_monotonic=Non
 
     app = web.Application(middlewares=[auth], client_max_size=65536)
     alerts = chat_alerts.configured(cfg)
+    alert_llm = read_mapping(cfg["group_ai_config"]) if cfg.get("group_ai_config") else {}
     if cfg.get("private_master_sha256"):
         from . import owner_console
         with store.connect() as db:
@@ -58,15 +62,38 @@ def create_app(cfg, resolver=resolve, *, status_clock=None, status_monotonic=Non
     app.router.add_post("/v1/chat/reload", reload_alerts)
 
     async def check_chat(request):
-        text = (await request.json())["text"]
+        data = await request.json()
+        text = data["text"]
         if not isinstance(text, str) or len(text) > 2000:
             raise ValueError("text")
+        if not text.strip() or text.lstrip().startswith("/") or chat_alerts.alarm_feedback(text):
+            return web.json_response({})
+        member = str(uuid.UUID(data["uuid"])) if data.get("uuid") else ""
+        group = "game:" + str(data.get("server") or "network")
+        if len(group) > 128:
+            raise ValueError("server")
+        created = time.time()
+        previous = alerts.reviewer.remember(group, member, text, "", created) if alerts else []
         if alerts and await asyncio.to_thread(alerts.matches, text):
             with store.connect() as db:
                 rows = db.execute("SELECT DISTINCT game_uuid FROM bindings WHERE upper(member_openid)=upper(?)",
                                   (cfg["bot_roles"]["owners"][0],)).fetchall()
+                sender = db.execute("""SELECT game_name,member_openid FROM bindings WHERE game_uuid=?
+                    UNION ALL SELECT l.bedrock_name,b.member_openid FROM links l JOIN bindings b
+                    ON l.subject=b.subject WHERE l.bedrock_uuid=?""", (member, member)).fetchone()
+            if sender and sender[1].casefold() == cfg["bot_roles"]["owners"][0].casefold():
+                return web.json_response({})
+            verdict = await alerts.reviewer.review(alert_llm, group, member, text, previous, created=created)
+            if verdict == "normal":
+                return web.json_response({})
             if len(rows) == 1:
-                return web.json_response({"owner": str(uuid.UUID(rows[0][0]))})
+                from .chat_alert_review import ABUSE_NOTICE
+                name = sender[0] if sender else member
+                identity = f"发言人 {name}\n" if name else ""
+                result = {"owner": str(uuid.UUID(rows[0][0])), "notice": identity + chat_alerts.NOTICE}
+                if verdict == "abuse":
+                    result.update(notice=identity + ABUSE_NOTICE + "\n" + chat_alerts.NOTICE, warning=ABUSE_NOTICE)
+                return web.json_response(result)
         return web.json_response({})
 
     app.router.add_post("/v1/chat/check", check_chat)
@@ -161,6 +188,8 @@ def create_app(cfg, resolver=resolve, *, status_clock=None, status_monotonic=Non
         return web.json_response(await asyncio.to_thread(store.verify_link, data["code"], actor))
 
     app.router.add_get("/healthz", health)
+    from . import game_statistics
+    game_statistics.register(app, cfg)
     app.router.add_get("/v1/status", status)
     app.router.add_post("/v1/bind", bind)
     app.router.add_post("/v1/query", query)
@@ -170,6 +199,8 @@ def create_app(cfg, resolver=resolve, *, status_clock=None, status_monotonic=Non
     app.router.add_get("/v1/link", link)
     app.router.add_post("/v1/verify", verify)
     launcher.register(app, cfg)
+    if client_api:
+        client_api.register(app, cfg)
     from . import chat
     from . import media
     media_resolver, _, _ = media.register(app, cfg, store)

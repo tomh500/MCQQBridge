@@ -1,6 +1,6 @@
 # MasterGAL 界面映射与验收
 
-BungeeMaster-GAL 用 Floodgate 确认当前代理连接能接收基岩表单，SpigotMaster-GAL 在后端维护该连接的表单状态。FabricMaster-GAL 用能力协商接收业务插件显式打开的 Screen。
+BungeeMaster 用 Floodgate 确认当前代理连接能接收基岩表单，SpigotMaster 在后端维护该连接的表单状态。FabricMaster 用能力协商接收业务插件显式打开的 Screen。
 
 | 交互 | Java（含 Fabric） | 基岩 |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ GadgetsMenu 的 `gadgetsmenu-main-form` 默认开启，缺省配置也沿用此�
 
 ## 本地与真机验证
 
-1. 用 JDK 25 构建代理、Spigot、菜单 JAR，以及 Fabric 的 26.2 和 26.3 双目标。检查产物内的 `fabric.mod.json` 对应 Minecraft、Loader 和 Fabric API 模块。依赖见 [Fabric 版本表](FabricMaster-GAL.md)。
+1. 用 JDK 25 构建代理、Spigot、菜单 JAR，以及 Fabric 的 26.2、26.3、26.4 和 latest。检查产物内的 `fabric.mod.json` 对应 Minecraft、Loader 和 Fabric API 模块。依赖见 [Fabric 版本表](FabricMaster-GAL.md)。
 2. 通过测试代理，在 Java 原版与两种 Fabric 目标上打开大厅菜单、普通商品商店、编辑快捷购买、队伍升级和 GadgetsMenu。核对库存点击、快移和退出，与安装适配器前结果一致。用 `/crossplayevent`、`/mastergalclient` 和 `/crossplayprobe` 验证 Fabric 通道及换服后的重新协商。
 3. 用基岩触屏和手柄测试 `/mastergalform`、ChestCommands 的翻页与返回原版菜单，以及 BedWars 单次购买、资源不足、背包已满和死亡后迟到的按钮。从 BW 大厅第 4 格箱子打开 GadgetsMenu 表单，测试分类库存、表单关闭和原版回退，并核对真实箱子和队伍升级。
 4. 在菜单打开时切换后端、换世界、打开其他库存，或由管理员撤销 ChestCommands 开放权限并重载配置。确认旧按钮没有副作用。分别核对主动关闭、断开和派发失败时的表现。

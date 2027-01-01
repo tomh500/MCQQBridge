@@ -4,8 +4,8 @@ from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 BUILD = Path(__file__).resolve().parent / "build"
-VERSION = "0.1.5"
-TARGETS = ("26.2", "26.3", "26.4")
+VERSION = "0.1.17"
+TARGETS = ("26.2", "26.3", "26.4", "26.4.1")
 
 
 def entries(path):
@@ -20,9 +20,24 @@ def main():
     baseline = None
     for path in builds:
         data = entries(path)
-        hud = {name: data.pop(name) for name in list(data) if "/NeoForgeHud26" in name}
-        if not hud:
-            raise SystemExit(f"Missing native HUD adapter in {path}")
+        for component in ("GalRegistry", "GalRegistrySync", "GalNative", "GalNativeStatus",
+                          "GalDisplayClass", "GalDisplayClass$Reader", "GalDisplayBatch", "GalProgram",
+                          "GalTrust", "GalDisplay", "GalDisplay$Prompt", "GalScreen",
+                          "GalCanvas", "GalCanvas$Painter", "GalCanvas$View", "NeoForgeMaster$MenuScreen",
+                          "GalNative$Renderer", "GalNative$RendererFactory", "NeoForgeNative"):
+            if f"top/luotiany1/mcqq/crossplay/{component}.class" not in data:
+                raise SystemExit(f"Missing {component} in {path}")
+        if b"mastergal:canvas_open" not in data["top/luotiany1/mcqq/crossplay/NeoForgeMaster.class"]:
+            raise SystemExit(f"Missing canvas event in {path}")
+        if not any(name.startswith("top/luotiany1/mcqq/crossplay/GalDisplay$Prompt$")
+                   and b"net/minecraft/client/gui/screens/inventory/BookViewScreen" in content
+                   for name, content in data.items()):
+            raise SystemExit(f"Missing display book preview in {path}")
+        hud = {name: data.pop(name) for name in list(data) if "/NeoForgeHud26" in name or "/NeoForgeRender26" in name}
+        generation = "262" if path.parent.parent.name in ("26.2", "26.3") else "264"
+        for adapter in ("NeoForgeHud", "NeoForgeRender"):
+            if not any(name.endswith(f"/{adapter}{generation}.class") for name in hud):
+                raise SystemExit(f"Missing {adapter}{generation} in {path}")
         if baseline is None:
             baseline = data
         elif data != baseline:

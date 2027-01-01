@@ -28,7 +28,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.messaging.Messenger;
 import org.bukkit.scheduler.BukkitTask;
 
-public final class SpigotMasterGAL extends JavaPlugin implements Listener {
+/** Legacy binary superclass for plugins compiled against the old entry point. */
+public abstract class SpigotMasterGAL extends JavaPlugin implements Listener {
     private final GalEndpoint<Player> gal = new GalEndpoint<>(false,
             (player, bytes) -> player.sendPluginMessage(this, GalPacket.BACKEND_CHANNEL, bytes),
             failure -> getLogger().warning("MasterGAL handler failed: " + failure.getClass().getSimpleName()));
@@ -130,9 +131,9 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
     public void onDisable() {
         choices.clear();
         bedrockPlayers.clear();
-        forms.values().forEach(pending -> pending.timeout.cancel());
+        forms.values().forEach(pending -> cancelTimer(pending.timeout));
         forms.clear();
-        menus.values().forEach(pending -> pending.timeout.cancel());
+        menus.values().forEach(pending -> cancelTimer(pending.timeout));
         menus.clear();
         getServer().getOnlinePlayers().forEach(gal::close);
     }
@@ -232,20 +233,21 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
         if (menus.containsKey(uuid)) {
             return false;
         }
-        if (gal.canSendEvent(player, "mastergal:menu_open")) {
+        boolean canvas = menu.canvas != null && gal.canSendEvent(player, "mastergal:canvas_open");
+        if (canvas || gal.canSendEvent(player, "mastergal:menu_open")) {
             int id = ++nextMenuId;
-            byte[] bytes = menu.encodeOpen(id);
-            BukkitTask timeout = getServer().getScheduler().runTaskLater(this, () ->
+            byte[] bytes = menu.encodeOpen(id, canvas);
+            BukkitTask timeout = menu.canvas != null ? null : getServer().getScheduler().runTaskLater(this, () ->
                     finishMenu(uuid, id, GalMenu.UNAVAILABLE), 1200L);
             menus.put(uuid, new PendingMenu(id, menu.buttons.size(), onResult, timeout));
             boolean dispatched = false;
             try {
-                dispatched = gal.sendEvent(player, "mastergal:menu_open", bytes);
+                dispatched = gal.sendEvent(player, canvas ? "mastergal:canvas_open" : "mastergal:menu_open", bytes);
                 return dispatched;
             } finally {
                 if (!dispatched) {
                     menus.remove(uuid);
-                    timeout.cancel();
+                    cancelTimer(timeout);
                 }
             }
         }
@@ -263,7 +265,7 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
         for (GalMenu.Button button : menu.buttons) {
             buttons.add(new BedrockForm.Button(button.label, button.texture));
         }
-        return showBedrockForm(player, new BedrockForm(menu.title, menu.content, buttons), onResult);
+        return showBedrockForm(player, new BedrockForm(menu.title, menu.content, buttons), onResult, menu.canvas == null);
     }
 
     private void probe(String channel, Player player, byte[] bytes) {
@@ -279,6 +281,14 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
      * CLOSED, or UNAVAILABLE. Returns false if the request was not dispatched.
      */
     public boolean showBedrockForm(Player player, BedrockForm form, IntConsumer onResult) {
+        return showBedrockForm(player, form, onResult, true);
+    }
+
+    private static void cancelTimer(BukkitTask task) {
+        if (task != null) task.cancel();
+    }
+
+    private boolean showBedrockForm(Player player, BedrockForm form, IntConsumer onResult, boolean timed) {
         if (!Bukkit.isPrimaryThread()) {
             throw new IllegalStateException("Use the Spigot server thread to open a form");
         }
@@ -289,7 +299,7 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
         }
         int id = ++nextFormId;
         byte[] bytes = form.encodeOpen(id);
-        BukkitTask timeout = getServer().getScheduler().runTaskLater(this, () -> {
+        BukkitTask timeout = !timed ? null : getServer().getScheduler().runTaskLater(this, () -> {
             PendingForm pending = forms.remove(uuid);
             if (pending != null) {
                 pending.onResult.accept(BedrockForm.UNAVAILABLE);
@@ -300,7 +310,7 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
             player.sendPluginMessage(this, BedrockForm.CHANNEL, bytes);
         } catch (RuntimeException sendFailure) {
             forms.remove(uuid);
-            timeout.cancel();
+            cancelTimer(timeout);
             throw sendFailure;
         }
         return true;
@@ -337,7 +347,7 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
     private void finishMenu(UUID uuid, int id, int result) {
         PendingMenu pending = menus.get(uuid);
         if (pending != null && pending.id == id && menus.remove(uuid, pending)) {
-            pending.timeout.cancel();
+            cancelTimer(pending.timeout);
             pending.onResult.accept(result);
         }
     }
@@ -345,7 +355,7 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
     private void finishForm(UUID uuid, int result) {
         PendingForm pending = forms.remove(uuid);
         if (pending != null) {
-            pending.timeout.cancel();
+            cancelTimer(pending.timeout);
             pending.onResult.accept(result);
         }
     }
@@ -374,11 +384,11 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
     private void discardMenus(UUID uuid) {
         PendingForm pending = forms.remove(uuid);
         if (pending != null) {
-            pending.timeout.cancel();
+            cancelTimer(pending.timeout);
         }
         PendingMenu menu = menus.remove(uuid);
         if (menu != null) {
-            menu.timeout.cancel();
+            cancelTimer(menu.timeout);
         }
     }
 
@@ -422,7 +432,7 @@ public final class SpigotMasterGAL extends JavaPlugin implements Listener {
                         new BedrockForm.Button("返回")));
         boolean sent = showBedrockForm(player, form, result -> {
             if (result >= 0) {
-                sender.sendMessage("SpigotMasterGAL 收到按钮 " + (result + 1));
+                sender.sendMessage("SpigotMaster 收到按钮 " + (result + 1));
             } else if (result == BedrockForm.UNAVAILABLE) {
                 sender.sendMessage("基岩版表单暂不可用。");
             }

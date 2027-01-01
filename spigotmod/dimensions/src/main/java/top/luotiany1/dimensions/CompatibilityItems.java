@@ -21,16 +21,16 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Creates safe, paper-carried server identities for the inventoried 1.7 item
+ * Creates server identities for the inventoried 1.7 item
  * objects and their explicit named aliases. The packaged CSV is the shared
  * source for runtime items and resource-pack generation.
  *
  * <p>If {@code packEnabled} is true, the active pack must define the same
  * namespaced item-model key as each CSV row's {@code id}. Otherwise each item
- * keeps its harmless vanilla paper appearance.</p>
+ * keeps its vanilla carrier appearance.</p>
  */
 final class CompatibilityItems {
-    private record Entry(String type, String id, String component, String sourceSymbol,
+    record Entry(String type, String id, String component, String sourceSymbol,
                          String objectId, Material carrier, String displayName,
                          String legacyAlias, String metadata) {}
 
@@ -48,7 +48,7 @@ final class CompatibilityItems {
     CompatibilityItems(JavaPlugin plugin, boolean packEnabled) {
         this.plugin = java.util.Objects.requireNonNull(plugin, "plugin");
         this.packEnabled = packEnabled;
-        List<Entry> entries = loadCatalog(plugin);
+        List<Entry> entries = loadCatalog(plugin.getResource("compatibility-items.csv"));
         Map<String, Entry> byId = new LinkedHashMap<>();
         Map<String, Entry> byLegacyAlias = new LinkedHashMap<>();
         Set<String> baseIds = new LinkedHashSet<>();
@@ -62,8 +62,8 @@ final class CompatibilityItems {
                 byLegacyAlias.putIfAbsent(entry.legacyAlias(), entry);
             }
         }
-        if (baseIds.size() != 80 || entries.size() != 192) {
-            throw new IllegalStateException("Expected 80 item objects plus 112 aliases; found "
+        if (baseIds.size() != 83 || entries.size() != 235) {
+            throw new IllegalStateException("Expected 83 item objects plus 152 aliases; found "
                     + baseIds.size() + " objects and " + (entries.size() - baseIds.size()) + " aliases");
         }
         for (Entry entry : entries) {
@@ -79,6 +79,74 @@ final class CompatibilityItems {
         componentKey = new NamespacedKey(plugin, "compat_component_v1");
         aliasKey = new NamespacedKey(plugin, "compat_legacy_alias_v1");
         metadataKey = new NamespacedKey(plugin, "compat_legacy_metadata_v1");
+        if (plugin.getConfig().getBoolean("testing.export-catalog", false)) verifyAttributes();
+    }
+
+    // Match only the generated labels from the old catalog. Keep anvil names.
+    static boolean hasOldLabel(Entry entry, String name) {
+        if (name.equals("兼容物品 · " + entry.displayName())) return true;
+        if (!entry.objectId().equals("core_basic_item") || !entry.type().equals("ALIAS")
+                || !entry.metadata().matches("[1-9]|1[0-4]|19")) return false;
+        String placeholder = "基础组件 · 变体 " + entry.metadata();
+        return name.equals(placeholder) || name.equals("兼容物品 · " + placeholder);
+    }
+
+    void refreshNames(org.bukkit.inventory.Inventory inventory) {
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            var stack = inventory.getItem(slot);
+            if (stack == null || !stack.hasItemMeta()) continue;
+            var meta = stack.getItemMeta();
+            if (!meta.hasDisplayName()) continue;
+            String id = meta.getPersistentDataContainer().get(idKey, PersistentDataType.STRING);
+            if (id == null) continue;
+            var entry = entriesById.get(id);
+            if (entry != null && hasOldLabel(entry, meta.getDisplayName())) {
+                meta.setDisplayName(entry.displayName());
+                stack.setItemMeta(meta);
+                inventory.setItem(slot, stack);
+            }
+        }
+    }
+
+    private void verifyAttributes() {
+        int foods = 0;
+        int tools = 0;
+        for (var entry : entriesById.values()) {
+            var tank = EarthOxygen.Tank.find(entry.id());
+            if (tank != null) {
+                var bar = (org.bukkit.inventory.meta.Damageable) item(entry.id(), 1).getItemMeta();
+                int expected = tank.empty.equals(entry.id()) ? tank.damage(0) : 0;
+                if (bar.getDamage() != expected || bar.getMaxDamage() != tank.damage(0)
+                        || bar.getMaxStackSize() != 1 || item(entry.id(), 2) != null
+                        || entry.type().equals("ALIAS") && !entry.metadata().equals(Integer.toString(expected))) {
+                    throw new IllegalStateException("Invalid oxygen tank state: " + entry.id());
+                }
+            }
+            var meal = GalacticAttributes.food(entry.id());
+            if (meal != null) {
+                var meta = item(entry.id(), 1).getItemMeta();
+                if (!meta.hasConsumable() || meta.getConsumable().getConsumeSeconds() != 1.6f
+                        || meta.getFood().getNutrition() != meal.nutrition()
+                        || Math.abs(meta.getFood().getSaturation() - meal.saturation()) > 0.001f
+                        || meta.hasUseRemainder() != meal.canned()
+                        || meal.canned() && !item("legacy_tin_canister", 1).isSimilar(meta.getUseRemainder())) {
+                    throw new IllegalStateException("Invalid food components: " + entry.id());
+                }
+                foods++;
+            } else if (entry.carrier() != Material.PAPER) {
+                var tier = GalacticAttributes.tier(entry.objectId());
+                var stack = item(entry.id(), 1);
+                var meta = (org.bukkit.inventory.meta.Damageable) stack.getItemMeta();
+                if (stack.getMaxStackSize() != 1 || meta.getMaxDamage() != tier.durability()
+                        || meta.getEnchantable() != tier.enchantability() || !meta.hasAttributeModifiers()
+                        || entry.carrier() != Material.DIAMOND_SWORD && meta.getTool().getRules().stream()
+                        .noneMatch(rule -> Float.valueOf(tier.speed()).equals(rule.getSpeed()))) {
+                    throw new IllegalStateException("Invalid tool components: " + entry.id());
+                }
+                tools++;
+            }
+        }
+        plugin.getLogger().info("Verified " + foods + " foods and " + tools + " tool IDs");
     }
 
     /** Returns a fresh item for a canonical ID or legacy alias, or {@code null} if unsupported. */
@@ -93,9 +161,19 @@ final class CompatibilityItems {
         if (requested == null) {
             return null;
         }
+        if (amount > requested.carrier().getMaxStackSize()) return null;
+        var tank = EarthOxygen.Tank.find(requested.id());
+        boolean rocket = RocketPlatform.tierOne(requested.id());
+        if ((tank != null || rocket) && amount != 1) return null;
         ItemStack stack = new ItemStack(requested.carrier(), amount);
         ItemMeta meta = stack.getItemMeta();
-        meta.setDisplayName(requested.displayName());
+        GalacticAttributes.apply(requested.id(), requested.objectId(), requested.carrier(), meta,
+                () -> item("legacy_tin_canister", 1));
+        if (!EarthWear.apply(requested.id(), amount, meta)) return null;
+        if (!EarthGrapple.apply(requested.id(), amount, meta)) return null;
+        if (tank != null) tank.display(meta, tank.empty.equals(requested.id()) ? 0 : tank.capacity);
+        if (rocket) meta.setMaxStackSize(1);
+        meta.setDisplayName(rocket ? RocketPlatform.tierOneName(requested.id()) : requested.displayName());
         var pdc = meta.getPersistentDataContainer();
         pdc.set(idKey, PersistentDataType.STRING, requested.id());
         pdc.set(sourceKey, PersistentDataType.STRING, requested.sourceSymbol());
@@ -116,8 +194,32 @@ final class CompatibilityItems {
         return ids;
     }
 
-    private static List<Entry> loadCatalog(JavaPlugin plugin) {
-        InputStream stream = plugin.getResource("compatibility-items.csv");
+    void removeDuplicateBases(String namespace, Map<String, ?> searchable, Set<String> creative) {
+        removeDuplicateBases(namespace, searchable, creative, entriesById.values());
+    }
+
+    // Preserve registry IDs and old stacks. Only hide a redundant search result
+    // when a unique, metadata-zero creative variant represents the same source item.
+    static void removeDuplicateBases(String namespace, Map<String, ?> searchable, Set<String> creative,
+                                     java.util.Collection<Entry> entries) {
+        var groups = entries.stream().collect(java.util.stream.Collectors.groupingBy(Entry::objectId));
+        for (var group : groups.values()) {
+            if (group.size() != 2) continue;
+            var base = group.get(0).type().equals("BASE") ? group.get(0) : group.get(1);
+            var alias = base == group.get(0) ? group.get(1) : group.get(0);
+            if (!base.type().equals("BASE") || !alias.type().equals("ALIAS")
+                    || !alias.metadata().equals("0") || base.carrier() != alias.carrier()
+                    || !base.sourceSymbol().equals(alias.sourceSymbol())
+                    || !base.displayName().equals(alias.displayName())) continue;
+            String original = namespace + ":" + base.id();
+            String variant = namespace + ":" + alias.id();
+            if (!creative.contains(original) && creative.contains(variant) && searchable.containsKey(variant)) {
+                searchable.remove(original);
+            }
+        }
+    }
+
+    static List<Entry> loadCatalog(InputStream stream) {
         if (stream == null) {
             throw new IllegalStateException("Missing packaged compatibility-items.csv");
         }
@@ -144,8 +246,8 @@ final class CompatibilityItems {
                 } catch (IllegalArgumentException invalidMaterial) {
                     throw new IllegalStateException("Unknown carrier at line " + lineNumber, invalidMaterial);
                 }
-                if (carrier != Material.PAPER) {
-                    throw new IllegalStateException("Compatibility placeholders must use safe PAPER carriers (line "
+                if (!GalacticAttributes.accepts(fields[4], carrier)) {
+                    throw new IllegalStateException("Unexpected item carrier (line "
                             + lineNumber + ")");
                 }
                 entries.add(new Entry(fields[0], fields[1], fields[2], fields[3], fields[4], carrier,

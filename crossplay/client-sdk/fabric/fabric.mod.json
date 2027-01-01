@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "mastergal_clientsdk_fabric",
-  "version": "0.1.5",
+  "version": "0.1.11",
   "name": "MasterGAL Fabric Client SDK Adapter",
   "environment": "client",
   "entrypoints": {
@@ -16,7 +16,7 @@
     "minecraft": "=26.3",
     "fabricloader": ">=0.19.5",
     "fabric-api": "*",
-    "fabricmastergal": ">=0.4.7"
+    "fabricmaster": ">=0.4.18"
   },
   "suggests": {"jei": ">=31.16.0"}
 }

@@ -138,6 +138,32 @@ class MySQLGroupData:
             return self.rows(base + " ORDER BY created,id", (group,))
         return list(reversed(self.rows(base + " ORDER BY created DESC,id DESC LIMIT %s", (group, limit))))
 
+    def context_recent(self, group, limit):
+        return list(reversed(self.rows("""SELECT member_id,message_text,
+            IF(image_path IS NULL,NULL,CONCAT('mysql:',event_id)),display_name
+            FROM mcqq_group_ai_history WHERE group_id=%s ORDER BY created DESC,id DESC LIMIT %s""", (group, limit))))
+
+    def alert_context(self, group, member, before, event_id):
+        query = """SELECT created,member_id,message_text,event_id FROM mcqq_group_ai_history
+                   WHERE group_id=%s AND created>=%s AND created<=%s AND event_id<>%s"""
+        args = (group, before-1800, before, event_id, member)
+        own = self.rows(query + " AND member_id=%s ORDER BY created DESC,id DESC LIMIT 64",
+                        (group, before-3600, before, event_id, member))
+        others = self.rows(query + " AND member_id<>%s AND member_id<>'__bot__' ORDER BY created DESC,id DESC LIMIT 4", args)
+        return sorted(own + others)
+
+    def lookup_message(self, group, event_id):
+        rows = self.rows("""SELECT member_id,message_text,
+            IF(image_path IS NULL,NULL,CONCAT('mysql:',event_id)),display_name
+            FROM mcqq_group_ai_history WHERE group_id=%s AND event_id=%s""", (group, event_id))
+        return rows[0] if rows else None
+
+    def image_data(self, group, event_id):
+        rows = self.rows("""SELECT a.data FROM mcqq_group_ai_attachment a
+            JOIN mcqq_group_ai_history h ON h.event_id=a.event_id
+            WHERE h.group_id=%s AND h.event_id=%s""", (group, event_id))
+        return bytes(rows[0][0]) if rows else None
+
     def remove_history(self, cutoff, *, group=None, retained_groups=(), retained_since=None):
         where, params = "created<%s", [cutoff]
         if group is not None:

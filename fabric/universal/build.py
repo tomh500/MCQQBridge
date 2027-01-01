@@ -80,6 +80,7 @@ def main():
     if classes.exists():shutil.rmtree(classes)
     classes.mkdir(parents=True,exist_ok=True)
     sources=list((ROOT/'src/main/java').rglob('*.java'))
+    sources.append(ROOT.parent.parent/'multiloader/src/main/java/top/luotiany1/mcqq/images/ImageDownload.java')
     subprocess.run([executable('javac'),'--release','17','-proc:none','-encoding','UTF-8','-cp',str(loader),'-d',str(classes),*map(str,sources)],check=True)
     # Compile the 26.2 chat renderer against its exact public client API.
     subprocess.run([sys.executable,str(ROOT.parent/'build.py')],check=True)
@@ -115,7 +116,7 @@ def main():
     for probe in ['DecoderProbe','UniversalProbe','ViewerProbe']:
         subprocess.run([executable('java'),'-Djava.awt.headless=true','-cp',os.pathsep.join(map(str,[classes,tests,loader])),'top.luotiany1.mcqq.images.'+probe],check=True)
     (ROOT/'build/compatibility-report.json').write_text(json.dumps({'versions':report,'status':'API declarations and core tests verified; in-game visual acceptance required'},indent=2)+'\n')
-    output=ROOT/'build/libs/mcqq-images-1.2.1-universal.jar';output.parent.mkdir(exist_ok=True)
+    output=ROOT/'build/libs/mcqq-images-1.2.4-universal.jar';output.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(output,'w',zipfile.ZIP_DEFLATED) as jar:
         for folder in [classes,ROOT/'src/main/resources',ROOT/'build/resources']:
             for path in sorted(folder.rglob('*')):

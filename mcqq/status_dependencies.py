@@ -14,6 +14,7 @@ import yaml
 
 from .config import read_mapping
 from .llm_transport import daily_cache
+from . import llm_worker_client
 
 log = logging.getLogger(__name__)
 UNAVAILABLE = "暂不可用"
@@ -23,6 +24,13 @@ DEFAULT_LLM_TIMEOUT_MS = 5000
 async def llm_available(group_ai, timeout_ms=DEFAULT_LLM_TIMEOUT_MS):
     if group_ai is None or not group_ai.configured():
         return False
+    config = getattr(group_ai, "config", {})
+    if config.get("worker_socket"):
+        try:
+            result = await llm_worker_client.call(config, "/health", timeout=5)
+            return result.get("ready") is True
+        except (ValueError, OSError, TimeoutError):
+            return False
     if type(timeout_ms) is not int or timeout_ms <= 0:
         timeout_ms = DEFAULT_LLM_TIMEOUT_MS
     task = asyncio.create_task(group_ai.complete([{"role": "user", "content": "hi"}], max_tokens=64, meter=False),
@@ -36,6 +44,8 @@ async def llm_available(group_ai, timeout_ms=DEFAULT_LLM_TIMEOUT_MS):
 
 
 async def llm_cache_rate(group_ai):
+    if getattr(group_ai, "config", {}).get("mode") == "chatgpt":
+        return "ChatGPT 用量以官方套餐额度为准"
     history = getattr(group_ai, "history", None)
     if history is None:
         return "暂无用量数据"

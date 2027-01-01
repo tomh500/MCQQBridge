@@ -1,0 +1,36 @@
+sourceSets.create('hookProbe') {
+    java {
+        srcDir '../tools'
+        srcDir '../src/main/java'
+        include 'Verify*.java', 'ImagePipelineProbe.java', '**/ImageDownload.java', '**/ImageFrames.java'
+    }
+}
+dependencies { hookProbeImplementation 'org.ow2.asm:asm-tree:9.9.1' }
+
+tasks.register('verifyHooks', JavaExec) {
+    dependsOn tasks.named('jar'), tasks.named('hookProbeClasses')
+    classpath = sourceSets.hookProbe.runtimeClasspath
+    mainClass = 'VerifyModernHooks'
+    doFirst {
+        def runtimeJar = providers.gradleProperty('runtimeClientJar')
+        def clients = runtimeJar.isPresent() ? [file(runtimeJar.get())] :
+            configurations.compileClasspath.files.findAll { candidate ->
+                if (!candidate.isFile() || !candidate.name.endsWith('.jar')) return false
+                new java.util.zip.ZipFile(candidate).withCloseable { archive ->
+                    archive.getEntry('net/minecraft/client/gui/components/ChatComponent.class') != null
+                }
+            }
+        if (clients.isEmpty()) throw new GradleException('Cannot find the actual client classes for hook verification')
+        setArgs([tasks.named('jar', Jar).get().archiveFile.get().asFile.absolutePath] +
+                clients.collect { it.absolutePath })
+    }
+}
+tasks.named('check') { dependsOn tasks.named('verifyHooks') }
+tasks.register('verifyImagePipeline', JavaExec) {
+    dependsOn tasks.named('jar'), tasks.named('hookProbeClasses')
+    classpath = sourceSets.hookProbe.runtimeClasspath
+    mainClass = 'top.luotiany1.mcqq.images.ImagePipelineProbe'
+    systemProperty 'java.awt.headless', 'true'
+    doFirst { setArgs([tasks.named('jar', Jar).get().archiveFile.get().asFile.absolutePath]) }
+}
+tasks.named('check') { dependsOn tasks.named('verifyImagePipeline') }

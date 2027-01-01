@@ -3,6 +3,32 @@ package top.luotiany1.galhub;
 import java.util.*;
 
 final class Rules {
+    static String bwRoute(String raw) {
+        switch(raw.toLowerCase(Locale.ROOT).trim()) {
+            case "game": return "bedwars";
+            case "bwplay-solo": return "bedwars Solo";
+            case "bwplay-doubles": return "bedwars Double";
+            case "bwplay-3v3v3v3": return "bedwars 3v3v3v3";
+            case "bwplay-4v4v4v4": return "bedwars 4v4v4v4";
+            case "bwplay-4v4": return "bedwars 4v4";
+            case "bwscp": return "shop";
+            case "bwscp1": return "collectibles";
+            case "bwsign": return "sign";
+            case "bwquests": return "rewards";
+            default: return null;
+        }
+    }
+    static String normalizeMenu(String line) {
+        int space=line.indexOf(' ');
+        String command=space<0 ? line : line.substring(0,space);
+        if (command.equalsIgnoreCase("/cd") || command.equalsIgnoreCase("/menu")
+                || command.equalsIgnoreCase("/lobbymenu")) {
+            String args=space<0 ? "" : line.substring(space+1).trim();
+            return args.isEmpty() ? "/cd" : "/cd "+args;
+        }
+        return line;
+    }
+    static final String[] CHAT_MODES={"全部","游戏内","当前子服","关闭公共聊天"};
     static final int PAGE_SIZE = 10;
     static final int BODY_LIMIT = 180;
 
@@ -17,6 +43,8 @@ final class Rules {
     // Menu labels are constants, except for validated usernames on PAPER buttons.
     // Never interpolate user-provided text into resource paths.
     private static String icon(String label, String material) {
+        if (label.startsWith("聊天接收")) return "chat";
+        if (label.startsWith("第零公理")) return "orbit";
         if (label.equals("战斗模式") || label.startsWith("战斗模式 · ")) return "combat";
         if (label.contains("滤网") || label.contains("净化")) return "filter";
         if (label.contains("水壶") || label.equals("取水与容器")) return "canteen";
@@ -33,7 +61,7 @@ final class Rules {
             case "大厅": case "回家": case "设置家": case "返回出生点": return "home";
             case "传送与家": case "前往玩家": case "邀请玩家": case "拒绝并分享坐标":
             case "返回上次位置": case "查看地标": return "travel";
-            case "自动选菜单": case "原生菜单": case "显示设置": return "settings";
+            case "自动选菜单": case "原生菜单": case "显示设置": case "小游戏管理": return "settings";
             case "我的设备": return "device";
             case "Java 战斗": case "触屏战斗": return "combat";
             case "击杀广播": return "chat";

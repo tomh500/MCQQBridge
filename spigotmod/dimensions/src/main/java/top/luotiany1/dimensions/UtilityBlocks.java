@@ -32,33 +32,35 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.BoundingBox;
 
 /** A pressure hatch whose two vanilla door halves share one saved identity. */
 final class UtilityBlocks implements Listener {
     static final String FRAME_ID = "pressure_hatch_frame";
     static final String CONTROLLER_ID = "pressure_hatch_controller";
-    private static final String USE_PERMISSION = "shenggala.dimensions.use";
     private static final List<BlockFace> SIDES = List.of(
             BlockFace.NORTH, BlockFace.EAST, BlockFace.SOUTH, BlockFace.WEST);
 
-    private final JavaPlugin plugin;
+    private final DimensionPlugin plugin;
+    private final AirlockController airlocks;
     private final boolean packEnabled;
     private final NamespacedKey itemKey;
 
-    UtilityBlocks(JavaPlugin plugin, boolean packEnabled) {
+    UtilityBlocks(DimensionPlugin plugin, boolean packEnabled) {
         this.packEnabled = packEnabled;
         this.plugin = plugin;
         itemKey = new NamespacedKey(plugin, "utility_item_v1");
+        airlocks = new AirlockController(plugin, this);
     }
 
     void register() {
         Bukkit.getPluginManager().registerEvents(this, plugin);
+        airlocks.register();
     }
 
     void unregister() {
         HandlerList.unregisterAll(this);
+        HandlerList.unregisterAll(airlocks);
     }
 
     ItemStack item(String id, int amount) {
@@ -74,6 +76,7 @@ final class UtilityBlocks implements Listener {
     }
 
     String idAt(Block block) {
+        if (block.getType() == Material.SMOOTH_STONE && FRAME_ID.equals(marker(block))) return FRAME_ID;
         if (block.getType() == Material.NOTE_BLOCK) {
             return CONTROLLER_ID.equals(marker(block)) ? CONTROLLER_ID : null;
         }
@@ -90,7 +93,7 @@ final class UtilityBlocks implements Listener {
             setMarker(block, id);
             return true;
         }
-        if (FRAME_ID.equals(id) && doorPair(block) != null) {
+        if (FRAME_ID.equals(id) && (block.getType() == Material.SMOOTH_STONE || doorPair(block) != null)) {
             setMarker(block, id);
             return true;
         }
@@ -99,7 +102,7 @@ final class UtilityBlocks implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void checkPlacement(BlockPlaceEvent event) {
-        if (itemId(event.getItemInHand()) != null && !event.getPlayer().hasPermission(USE_PERMISSION)) {
+        if (itemId(event.getItemInHand()) != null && !DimensionPlugin.canPlay(event.getPlayer())) {
             event.setCancelled(true);
             event.getPlayer().sendMessage("你没有放置气闸部件的权限。");
         }
@@ -112,12 +115,26 @@ final class UtilityBlocks implements Listener {
         }
         Block placed = event.getBlockPlaced();
         Material type = placed.getType();
-        if (type == Material.IRON_DOOR || type == Material.NOTE_BLOCK
+        if (type == Material.IRON_DOOR || type == Material.NOTE_BLOCK || type == Material.SMOOTH_STONE
                 || event.getBlockReplacedState().getType() == Material.IRON_DOOR
                 || event.getBlockReplacedState().getType() == Material.NOTE_BLOCK) {
             setMarker(placed, null);
-            markExisting(placed, itemId(event.getItemInHand()));
+            String id = itemId(event.getItemInHand());
+            if (markExisting(placed, id) && CONTROLLER_ID.equals(id)) {
+                airlocks.place(placed, event.getPlayer());
+            }
         }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void switchFrame(PlayerInteractEvent event) {
+        if (event.getAction() != Action.RIGHT_CLICK_AIR || event.getHand() != EquipmentSlot.HAND
+                || !event.getPlayer().isSneaking() || !FRAME_ID.equals(itemId(event.getItem()))
+                || !DimensionPlugin.canPlay(event.getPlayer())) return;
+        event.setCancelled(true);
+        var stack = event.getItem().clone();
+        stack.setType(stack.getType() == Material.IRON_DOOR ? Material.SMOOTH_STONE : Material.IRON_DOOR);
+        event.getPlayer().getInventory().setItemInMainHand(tag(stack, FRAME_ID));
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -137,7 +154,7 @@ final class UtilityBlocks implements Listener {
         }
 
         Player player = event.getPlayer();
-        if (!player.hasPermission(USE_PERMISSION)) {
+        if (!DimensionPlugin.canPlay(player)) {
             player.sendMessage("你没有操作气闸的权限。");
             return;
         }
@@ -148,7 +165,7 @@ final class UtilityBlocks implements Listener {
                 player.sendMessage("相邻区块尚未加载，请稍后重试。");
                 return;
             }
-            if (FRAME_ID.equals(idAt(adjacent))) {
+            if (adjacent.getType() == Material.IRON_DOOR && FRAME_ID.equals(idAt(adjacent))) {
                 DoorPair pair = doorPair(adjacent);
                 if (pair != null) {
                     if (target != null) {
@@ -159,8 +176,8 @@ final class UtilityBlocks implements Listener {
                 }
             }
         }
-        if (target == null) {
-            player.sendMessage("请把控制器放在气闸门框下半部的水平相邻格。");
+        if (target == null || player.isSneaking() || airlocks.automatic(control)) {
+            airlocks.menu(control, player);
             return;
         }
         if (!target.toggle()) {
@@ -170,7 +187,7 @@ final class UtilityBlocks implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onRedstone(BlockRedstoneEvent event) {
-        if (FRAME_ID.equals(idAt(event.getBlock()))) {
+        if (event.getBlock().getType() == Material.IRON_DOOR && FRAME_ID.equals(idAt(event.getBlock()))) {
             // The iron-door implementation copies this one value into both powered and open.
             Door door = (Door) event.getBlock().getBlockData();
             event.setNewCurrent(door.isOpen() ? 15 : 0);
@@ -187,12 +204,18 @@ final class UtilityBlocks implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void checkBreak(BlockBreakEvent event) {
         Block block = event.getBlock();
-        if (supportsFrame(block)) {
+        if (airlocks.segment(block)) {
+            event.setCancelled(true);
+            event.getPlayer().sendMessage("请用气闸控制器开启密封片。");
+        } else if (supportsFrame(block)) {
             event.setCancelled(true);
             event.getPlayer().sendMessage("请先拆卸支撑方块上的气闸门框。");
-        } else if (idAt(block) != null && !event.getPlayer().hasPermission(USE_PERMISSION)) {
+        } else if (idAt(block) != null && !DimensionPlugin.canPlay(event.getPlayer())) {
             event.setCancelled(true);
             event.getPlayer().sendMessage("你没有拆卸气闸部件的权限。");
+        } else if (CONTROLLER_ID.equals(idAt(block)) && !airlocks.canRemove(block)) {
+            event.setCancelled(true);
+            event.getPlayer().sendMessage("气闸跨越未加载区块，请靠近另一侧后再拆卸。");
         }
     }
 
@@ -203,6 +226,7 @@ final class UtilityBlocks implements Listener {
         if (id == null) {
             return;
         }
+        if (CONTROLLER_ID.equals(id)) airlocks.remove(block);
         Block marked = block.getBlockData() instanceof Door door ? baseOf(block, door) : block;
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (isLoaded(marked) && idAt(marked) == null && id.equals(marker(marked))) {
@@ -221,6 +245,8 @@ final class UtilityBlocks implements Listener {
             id = FRAME_ID;
         } else if (formerType == Material.NOTE_BLOCK && CONTROLLER_ID.equals(marker(block))) {
             id = CONTROLLER_ID;
+        } else if (formerType == Material.SMOOTH_STONE && FRAME_ID.equals(marker(block))) {
+            id = FRAME_ID;
         }
         if (id == null || event.isCancelled()) {
             return;
@@ -265,31 +291,35 @@ final class UtilityBlocks implements Listener {
     }
 
     private boolean protectedBlock(Block block) {
-        return idAt(block) != null || supportsFrame(block);
+        return idAt(block) != null || supportsFrame(block) || airlocks.segment(block);
     }
 
     private boolean supportsFrame(Block block) {
         Block above = block.getRelative(BlockFace.UP);
-        return above.getY() < block.getWorld().getMaxHeight() && FRAME_ID.equals(idAt(above))
+        return above.getY() < block.getWorld().getMaxHeight() && above.getType() == Material.IRON_DOOR
+                && FRAME_ID.equals(idAt(above))
                 && ((Door) above.getBlockData()).getHalf() == Half.BOTTOM;
     }
 
     private ItemStack tag(ItemStack item, String id) {
         var meta = item.getItemMeta();
-        meta.setDisplayName(FRAME_ID.equals(id) ? "试验区气闸门框" : "试验区气闸控制器");
+        if (FRAME_ID.equals(id)) {
+            meta.setDisplayName(item.getType() == Material.IRON_DOOR ? "气闸门框 · 双格门" : "气闸门框 · 多格框架");
+            meta.setLore(List.of("潜行对空右击切换双格门与多格框架"));
+        } else meta.setDisplayName("气闸控制器");
         if (packEnabled) meta.setItemModel(new NamespacedKey(plugin, id));
         meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, id);
         item.setItemMeta(meta);
         return item;
     }
 
-    private String itemId(ItemStack item) {
+    String itemId(ItemStack item) {
         if (item == null || !item.hasItemMeta()) {
             return null;
         }
         String id = item.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING);
         return switch (item.getType()) {
-            case IRON_DOOR -> FRAME_ID.equals(id) ? id : null;
+            case IRON_DOOR, SMOOTH_STONE -> FRAME_ID.equals(id) ? id : null;
             case NOTE_BLOCK -> CONTROLLER_ID.equals(id) ? id : null;
             default -> null;
         };
@@ -335,6 +365,19 @@ final class UtilityBlocks implements Listener {
             return null;
         }
         return new DoorPair(lower, upper, lowerState, upperState);
+    }
+
+    boolean setLegacyDoor(Block control, boolean open) {
+        DoorPair target = null;
+        for (var side : SIDES) {
+            Block next = control.getRelative(side);
+            if (!isLoaded(next) || next.getType() != Material.IRON_DOOR || !FRAME_ID.equals(idAt(next))) continue;
+            DoorPair pair = doorPair(next);
+            if (pair == null) continue;
+            if (target != null) return false;
+            target = pair;
+        }
+        return target != null && (target.lowerState.isOpen() == open || target.toggle());
     }
 
     private record DoorPair(Block lower, Block upper, Door lowerState, Door upperState) {

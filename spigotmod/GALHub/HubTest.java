@@ -3,11 +3,61 @@ package top.luotiany1.galhub;
 import java.util.*;
 
 public final class HubTest {
-    public static void main(String[] ignored) {
+    public static void main(String[] ignored) throws Exception {
+        assert Rules.normalizeMenu("/MeNu").equals("/cd");
+        assert Rules.normalizeMenu("/LOBBYMENU   servers  ").equals("/cd servers");
+        assert Rules.normalizeMenu("/CD    ").equals("/cd");
+        assert Rules.normalizeMenu("/cd bedwars Solo").equals("/cd bedwars Solo");
+        for (String other : Arrays.asList("/menus","/cdrom","/other:menu","/menu-extra","/lobbymenu2"))
+            assert Rules.normalizeMenu(other).equals(other);
+        Map<?,?> descriptor;
+        try(java.io.InputStream source=new java.io.FileInputStream("plugin.yml")){
+            descriptor=(Map<?,?>)new org.yaml.snakeyaml.Yaml().load(source);
+        }
+        Map<?,?> permissions=(Map<?,?>)descriptor.get("permissions");
+        Map<?,?> ordinary=(Map<?,?>)permissions.get("galhub.common");
+        assert ordinary!=null && "op".equals(ordinary.get("default"));
+        Map<?,?> children=(Map<?,?>)ordinary.get("children");
+        for(String node:Arrays.asList("essentials.spawn","essentials.home","essentials.sethome","essentials.mail.send","essentials.tpa"))
+            assert Boolean.TRUE.equals(children.get(node));
+        for(Object key:children.keySet()){
+            String node=key.toString();
+            assert !node.contains("*") && !node.contains("admin") && !node.contains("bypass")
+                && !node.contains("build") && !node.contains("give") && !node.contains("gamemode");
+        }
+        for (String cmd:Arrays.asList("/CD","/Cd","/cD","/cd"))
+            assert Rules.normalizeMenu(cmd).equals("/cd");
+        assert Rules.normalizeMenu("/CD Test").equals("/cd Test");
+        assert Rules.normalizeMenu("/CDX").equals("/CDX");
+        Menus.Page page=new Menus.Page("test","hint").add("item",org.bukkit.Material.PAPER,()->{});
+        page.back(()->{});
+        assert page.options.get(0).label.equals("返回");
+        assert page.slot(0)==0 && page.slot(1)==13;
+        for(int size=2;size<=16;size++) {
+            Set<Integer> slots=new HashSet<>();
+            for(int i=0;i<size;i++) assert slots.add(page.slot(i)) && page.slot(i)<54;
+            page.add("item",org.bukkit.Material.PAPER,()->{});
+        }
+        for(int body=1;body<=15;body++) {
+            Menus.Page close=new Menus.Page("close","hint");
+            for(int i=0;i<body;i++) close.add("item",org.bukkit.Material.PAPER,()->{});
+            close.close();
+            assert close.options.get(body).label.equals("关闭");
+            assert close.slot(body)==close.rows()*9-1;
+            Set<Integer> slots=new HashSet<>();
+            for(int i=0;i<=body;i++) assert slots.add(close.slot(i)) && close.slot(i)<close.rows()*9;
+        }
+        assert Rules.CHAT_MODES.length==4 && Rules.CHAT_MODES[2].equals("当前子服");
+        assert Rules.bwRoute("bwplay-solo").equals("bedwars Solo");
+        assert Rules.bwRoute("bwsign").equals("sign");
+        assert Rules.bwRoute("bwplay-solo extra")==null;
+        assert Rules.bwRoute("op @a")==null;
         assert Rules.bareRequest("/tpa") && Rules.bareRequest("/TPB   ");
         assert !Rules.bareRequest("/tpa Player") && !Rules.bareRequest("/tpab agree")
             && !Rules.bareRequest("/other:tpb") && !Rules.bareRequest("/tpaccept");
         assert Rules.texture("战斗模式 · 基岩触屏","DIAMOND_SWORD").endsWith("/combat.png");
+        assert Rules.texture("第零公理 · 筹备中","NETHER_STAR").endsWith("/orbit.png");
+        assert Rules.texture("小游戏管理","REDSTONE_COMPARATOR").endsWith("/settings.png");
         assert Rules.lastPage(0)==0 && Rules.lastPage(10)==0 && Rules.lastPage(11)==1;
         assert Rules.lastPage(21)==2 && Rules.lastPage(30)==2;
         for (String name:Arrays.asList("A","Alex_333",".Bedrock_Player","Steve-123"))

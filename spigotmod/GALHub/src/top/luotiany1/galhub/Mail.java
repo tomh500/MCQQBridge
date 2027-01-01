@@ -34,7 +34,7 @@ final class Mail {
         List<MailMessage> inbox=ess.getUser(p).getMailMessages();
         long unread=inbox.stream().filter(m -> !m.isRead() && !m.isExpired()).count();
         Page page=new Page("我的邮箱","本服邮件 · "+unread+" 封未读");
-        page.add("阅读邮件",BOOK,()->command("read"));
+        page.add("阅读邮件",BOOK,()->{ command("read"); hub.resume(p,this::open); });
         if (hub.enabled("GALInput")) {
             if (allowed(true)) {
                 page.add("写给在线玩家",FEATHER,this::online)
@@ -54,7 +54,7 @@ final class Mail {
                 p.sendMessage("§e请输入 1 至 999999 之间的整数。");
                 open();
             } else if (clear && allowed(false)) remove(ess.getUser(p).getMailMessages(),Integer.valueOf(raw));
-            else if (!clear) command("read "+raw);
+            else if (!clear) { command("read "+raw); hub.resume(p,this::open); }
         },this::open);
     }
 
@@ -118,9 +118,10 @@ final class Mail {
                 return;
             }
             command("send "+name+" "+body);
+            hub.resume(p,this::open);
         });
         page.add("重写正文",FEATHER,()->write(name,id));
         page.add("取消发送",BARRIER,this::open);
-        hub.show(p,page);
+        hub.show(p,page.back(this::open));
     }
 }

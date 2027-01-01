@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.component.DataComponents;
@@ -27,6 +28,9 @@ import net.minecraft.client.gui.components.Button;
 final class ServerContent {
     private final Map<Identifier, StatusRow> rows = new LinkedHashMap<>();
     private final Map<String, List<Entry>> catalogs = new LinkedHashMap<>();
+    private final Map<String, Offer> offers = new LinkedHashMap<>();
+    private Object session = new Object();
+    private ConsentScreen prompt;
     private Browser browser;
     private java.util.function.Consumer<byte[]> viewer = ignored -> {};
     void onCatalog(java.util.function.Consumer<byte[]> receiver) { viewer = receiver; }
@@ -49,10 +53,10 @@ final class ServerContent {
     }
 
     private final GalDisplay display;
+    private final GalCatalogPages pages = new GalCatalogPages();
     ServerContent(GalApi<Minecraft> api) {
         display = new GalDisplay(api);
-        api.onEvent("mastergal:content_catalog_v1", (client, bytes) -> receiveCatalog(bytes));
-        api.onEvent("mastergal:content_catalog_gzip_v1", (client, bytes) -> receiveCatalog(inflate(bytes)));
+        pages.register(api, this::receiveCatalog, this::offer);
         api.onEvent("mastergal:status_row_v1", (client, bytes) -> receiveRow(bytes));
         api.onReady(this::resetRows);
     }
@@ -62,10 +66,14 @@ final class ServerContent {
         resetRows(client);
     }
     private void resetRows(Minecraft client) {
+        session = new Object();
+        offers.clear();
         rows.clear();
+        pages.clear();
         catalogs.clear();
         viewer.accept(null);
-        if (browser != null) client.gui.setScreen(null);
+        Screen active = client.gui.screen();
+        if (active != null && (active == browser || active == prompt)) client.gui.setScreen(null);
     }
 
     private static boolean validNamespace(String namespace) {
@@ -84,19 +92,19 @@ final class ServerContent {
         }
     }
 
-    private void receiveCatalog(byte[] bytes) {
-        JsonObject data = json(bytes);
+    private void receiveCatalog(JsonObject data) {
         String namespace = data.get("namespace").getAsString();
+        offers.remove(namespace);
         if (data.get("version").getAsInt() != 1 || !validNamespace(namespace)
                 || (!catalogs.containsKey(namespace) && catalogs.size() >= 16)) return;
         List<Entry> entries = new ArrayList<>();
-        for (ItemStack item : stacks(namespace, data.getAsJsonArray("items"))) {
+        for (ItemStack item : stacks(namespace, data.getAsJsonArray("items"), GalCatalogPages.MAX_ITEMS)) {
             Identifier model = item.get(DataComponents.ITEM_MODEL);
             if (model == null || !model.getNamespace().equals(namespace)) return;
             entries.add(new Entry(item, "", List.of()));
         }
         JsonArray recipes = data.getAsJsonArray("recipes");
-        if (recipes.size() > 64) return;
+        if (recipes.size() > GalCatalogPages.MAX_RECIPES) return;
         for (com.google.gson.JsonElement value : recipes) {
             JsonObject entry = value.getAsJsonObject();
             owned(namespace, entry.get("id").getAsString());
@@ -104,8 +112,7 @@ final class ServerContent {
             if (slots.size() > 9) return;
             List<List<ItemStack>> inputs = new ArrayList<>();
             for (com.google.gson.JsonElement slot : slots) {
-                List<ItemStack> variants = stacks(namespace, slot.getAsJsonArray());
-                if (variants.isEmpty()) return;
+                List<ItemStack> variants = stacks(namespace, slot.getAsJsonArray(), 128);
                 inputs.add(variants);
             }
             entries.add(new Entry(stack(namespace, entry.getAsJsonObject("output")),
@@ -114,13 +121,121 @@ final class ServerContent {
         if (entries.isEmpty()) catalogs.remove(namespace);
         else catalogs.put(namespace, entries);
         if (browser != null) browser.page = 0;
-        viewer.accept(bytes);
+        viewer.accept(data.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    static final class Offer {
+        final String address, namespace;
+        final int size;
+        final Object connection;
+        final Consumer<Boolean> decision;
+
+        Offer(String address, String namespace, int size, Object connection, Consumer<Boolean> decision) {
+            this.address = address;
+            this.namespace = namespace;
+            this.size = size;
+            this.connection = connection;
+            this.decision = decision;
+        }
+
+        boolean current(Map<String, Offer> pending, Object connection, String address) {
+            return pending.get(namespace) == this && this.connection == connection && this.address.equals(address);
+        }
+
+        void decide(Map<String, Offer> pending, Object connection, String address, boolean accept) {
+            if (!current(pending, connection, address)) return;
+            pending.remove(namespace);
+            decision.accept(accept);
+        }
+    }
+
+    private static String address(Minecraft client) {
+        return client.getCurrentServer() == null ? null : client.getCurrentServer().ip;
+    }
+
+    private void offer(String namespace, int size, Consumer<Boolean> decision) {
+        Minecraft client = Minecraft.getInstance();
+        String source = address(client);
+        prune(client);
+        if (source == null || source.isBlank() || client.getConnection() == null || client.player == null
+                || (!offers.containsKey(namespace) && offers.size() >= 16)) {
+            decision.accept(false);
+            return;
+        }
+        boolean notify = offers.isEmpty();
+        offers.put(namespace, new Offer(source, namespace, size, client.getConnection(), decision));
+        if (notify) client.player.sendSystemMessage(Component.literal(
+                "有大型物品与配方目录等待确认。请在 120 秒内输入 /galcontent 查看来源和大小，选择允许或拒绝。"));
     }
 
     int open() {
         Minecraft client = Minecraft.getInstance();
-        client.gui.setScreen(new Browser());
+        Object expected = session;
+        Screen previous = client.gui.screen();
+        // The chat screen closes after the command returns. Never replace a newly opened screen.
+        client.schedule(() -> {
+            if (session != expected || client.player == null || client.getConnection() == null
+                    || (client.gui.screen() != null && client.gui.screen() != previous)) return;
+            showNext(client);
+        });
         return 1;
+    }
+
+    private void prune(Minecraft client) {
+        offers.values().removeIf(o -> !o.current(offers, client.getConnection(), address(client))
+                || !pages.awaiting(o.namespace));
+    }
+
+    private void showNext(Minecraft client) {
+        prune(client);
+        client.gui.setScreen(offers.isEmpty() ? new Browser() : new ConsentScreen(offers.values().iterator().next()));
+    }
+
+    private final class ConsentScreen extends GalScreen {
+        final Offer offer;
+        ConsentScreen(Offer offer) {
+            super(Component.literal("是否允许加载大型物品与配方目录？"));
+            this.offer = offer;
+        }
+        @Override protected void init() {
+            prompt = this;
+            int x = width / 2, y = height / 2 + 24;
+            addRenderableWidget(Button.builder(Component.literal("拒绝"), b -> finish(false))
+                    .bounds(x - 102, y, 98, 20).build());
+            addRenderableWidget(Button.builder(Component.literal("允许本次"), b -> finish(true))
+                    .bounds(x + 4, y, 98, 20).build());
+            addRenderableWidget(Button.builder(Component.literal("稍后处理，查看现有目录"),
+                    b -> minecraft.gui.setScreen(new Browser())).bounds(x - 102, y + 24, 204, 20).build());
+        }
+        @Override public void removed() {
+            if (prompt == this) prompt = null;
+            super.removed();
+        }
+        @Override public boolean isPauseScreen() { return false; }
+        @Override public void tick() {
+            super.tick();
+            if (minecraft.gui.screen() == this && (!pages.awaiting(offer.namespace)
+                    || !offer.current(offers, minecraft.getConnection(), address(minecraft)))) {
+                minecraft.gui.setScreen(new Browser());
+            }
+        }
+        private void finish(boolean accept) {
+            if (minecraft.gui.screen() != this) return;
+            if (pages.awaiting(offer.namespace))
+                offer.decide(offers, minecraft.getConnection(), address(minecraft), accept);
+            if (minecraft.gui.screen() == this) showNext(minecraft);
+        }
+        @Override public void drawContents(GuiGraphicsExtractor g, int mx, int my, float delta) {
+            super.drawContents(g, mx, my, delta);
+            int x = width / 2, y = height / 2;
+            g.centeredText(font, title, x, y - 58, 0xFFFFFFFF);
+            String source = "服务器 " + offer.address;
+            if (font.width(source) > width - 16)
+                source = "服务器 ..." + font.plainSubstrByWidth(offer.address, width - 70, true);
+            g.centeredText(font, source, x, y - 36, 0xFFE1F7F4);
+            g.centeredText(font, "目录 " + offer.namespace, x, y - 20, 0xFFE1F7F4);
+            g.centeredText(font, "大小 " + offer.size + " 字节", x, y - 4, 0xFFFFDD99);
+        }
     }
 
     private final class Browser extends GalScreen {
@@ -161,6 +276,10 @@ final class ServerContent {
                 String visible = font.plainSubstrByWidth(text, Math.max(1, start - x - 24));
                 g.centeredText(font, visible, x + 21 + font.width(visible) / 2, y + 4, 0xFFE1F7F4);
                 for (List<ItemStack> choices : e.slots) {
+                    if (choices.isEmpty()) {
+                        start += 18;
+                        continue;
+                    }
                     ItemStack ingredient = choices.get(clock % choices.size());
                     g.item(ingredient, start, y);
                     if (mx >= start && mx < start + 16 && my >= y && my < y + 16)
@@ -168,18 +287,6 @@ final class ServerContent {
                     start += 18;
                 }
             }
-        }
-    }
-
-    static byte[] inflate(byte[] compressed) {
-        if (compressed.length > 8192) throw new IllegalArgumentException("Catalog frame too large");
-        try (java.util.zip.GZIPInputStream in = new java.util.zip.GZIPInputStream(
-                new java.io.ByteArrayInputStream(compressed))) {
-            byte[] plain = in.readNBytes(65537);
-            if (plain.length > 65536) throw new IllegalArgumentException("Catalog exceeds 64 KiB");
-            return plain;
-        } catch (java.io.IOException e) {
-            throw new IllegalArgumentException("Corrupt compressed catalog", e);
         }
     }
 
@@ -282,8 +389,8 @@ final class ServerContent {
         return JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
     }
 
-    private static List<ItemStack> stacks(String namespace, JsonArray values) {
-        if (values.size() > 128) throw new IllegalArgumentException("Too many item variants");
+    private static List<ItemStack> stacks(String namespace, JsonArray values, int limit) {
+        if (values.size() > limit) throw new IllegalArgumentException("Too many item variants");
         List<ItemStack> result = new ArrayList<>();
         for (com.google.gson.JsonElement value : values) result.add(stack(namespace, value.getAsJsonObject()));
         return List.copyOf(result);

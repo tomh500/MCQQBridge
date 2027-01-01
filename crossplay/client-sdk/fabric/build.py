@@ -19,10 +19,12 @@ def main():
     parser.add_argument("--master", type=Path, required=True)
     parser.add_argument("--jei", type=Path, required=True)
     parser.add_argument("--probe-catalog", type=Path, help="Test JEI registration calls with a captured GAL catalog")
-    parser.add_argument("--minecraft", choices=("26.2","26.3","26.4"), default="26.3")
+    parser.add_argument("--minecraft", choices=("26.2","26.3","26.4","26.4.1","latest"), default="latest")
     parser.add_argument("--second-catalog", type=Path)
     parser.add_argument("--rei", type=Path, required=True)
     options = parser.parse_args()
+    if options.minecraft == "latest":
+        options.minecraft = "26.4.1"
     game_args = [json.loads(line) if line.startswith('"') else line
                  for line in options.game_args.read_text(encoding="utf-8").splitlines() if line]
     game_classpath = game_args[game_args.index("-cp") + 1]
@@ -36,11 +38,10 @@ def main():
         descriptor = temporary / "fabric.mod.json"
         if options.minecraft == "26.2":
             metadata["id"] += "_262"
-            metadata["depends"]["minecraft"] = "=26.2"
             metadata["suggests"]["jei"] = ">=30.48.0"
-        metadata["depends"]["minecraft"] = "=" + options.minecraft
-        if options.minecraft == "26.4":
-            metadata["id"] += "_264"
+        metadata["depends"]["minecraft"] = (">=" if options.minecraft == "26.4.1" else "=") + options.minecraft
+        if options.minecraft in ("26.4", "26.4.1"):
+            metadata["id"] += "_" + options.minecraft.replace(".", "")
             metadata["depends"]["fabricloader"] = ">=0.20.0"
             metadata["suggests"]["jei"] = ">=32.5.0"
         descriptor.write_text(json.dumps(metadata), encoding="utf-8")
@@ -57,7 +58,7 @@ def main():
         shared = ROOT.parent / "modern/src/main/java" / package
         program = ROOT.parents[1] / "common/src/main/java" / package / "GalProgram.java"
         sources = list(sorted(ROOT.glob("*.java")))
-        if options.minecraft == "26.4":
+        if options.minecraft in ("26.4", "26.4.1"):
             generated = temporary / "sources"
             generated.mkdir()
             for index, source in enumerate(sources):
@@ -69,13 +70,15 @@ def main():
                 sources[index] = target
         compat = ROOT.parent / "compat/src/main/java" / package / "GalScreen.java"
         values = ["--release", "25", "-encoding", "UTF-8", "-proc:none", "-classpath", classpath,
-                  "-d", str(classes), *map(str, sources), str(shared / "GalTrust.java"), str(shared / "GalDisplay.java"), str(compat), str(program)]
+                  "-d", str(classes), *map(str, sources), str(shared / "GalTrust.java"), str(shared / "GalCatalogPages.java"), str(shared / "GalDisplay.java"), str(compat), str(program),
+                  str(program.with_name("GalDisplayClass.java")), str(program.with_name("GalDisplayBatch.java"))]
         args.write_text("\n".join(json.dumps(arg.replace("\\", "/"), ensure_ascii=False) for arg in values),
                         encoding="utf-8")
         subprocess.run(["javac", f"@{args}"], check=True)
         # The parent universal JAR supplies GalProgram.
-        for compiled in (classes / package).glob("GalProgram*.class"):
-            compiled.unlink()
+        for prefix in ("GalProgram", "GalDisplayClass", "GalDisplayBatch"):
+            for compiled in (classes / package).glob(prefix + "*.class"):
+                compiled.unlink()
         subprocess.run(["jar", "--create", "--date=2000-01-01T00:00:00Z", "--file", str(output),
                         "-C", str(classes), ".", "-C", str(temporary), "fabric.mod.json"], check=True)
         if options.probe_catalog:

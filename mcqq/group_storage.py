@@ -10,7 +10,7 @@ import pymysql
 import redis
 
 from . import media
-from .group_ai import MAX_IMAGE_BYTES, similarity, vector
+from .group_ai import MAX_IMAGE_BYTES, contextual_memories, similarity, vector
 from .group_mysql import MySQLGroupData, mysql_settings
 
 log = logging.getLogger(__name__)
@@ -135,6 +135,17 @@ class ExternalHistory:
             if path:
                 self.raw.update_one({"_id": event_id}, {"$set": {"image": path}})
 
+    def context_recent(self, group, limit):
+        return self.raw_sql.context_recent(group, limit) if self.raw_sql is not None else self.recent(group, limit)
+
+    def lookup_message(self, group, event_id):
+        if self.raw_sql is not None:
+            return self.raw_sql.lookup_message(group, event_id)
+        if self.raw is None:
+            return self.local.lookup_message(group, event_id)
+        row = self.raw.find_one({"_id": event_id, "group": group})
+        return (row["member"], row["text"], row.get("image"), row.get("name", "")) if row else None
+
     def remove(self, predicate):
         for row in self.raw.find(predicate, {"image": 1}):
             self.raw.delete_one({"_id": row["_id"]})
@@ -209,6 +220,19 @@ class ExternalHistory:
         rows = self.raw.find({"group": group}).sort([("created", -1), ("order", -1)]).limit(limit)
         return list(reversed([(r["member"], r["text"], r.get("image"), r.get("name", "")) for r in rows]))
 
+    def alert_context(self, group, member, before, event_id):
+        if self.raw_sql is not None:
+            return self.raw_sql.alert_context(group, member, before, event_id)
+        if self.raw is None:
+            return self.local.alert_context(group, member, before, event_id)
+        query = {"group": group, "_id": {"$ne": event_id}}
+        rows = []
+        for sender, limit, window in ((member, 64, 3600), ({"$nin": [member, "__bot__"]}, 4, 1800)):
+            query["created"] = {"$gte": before-window, "$lte": before}
+            rows.extend(self.raw.find({**query, "member": sender}, {"created": 1, "member": 1, "text": 1})
+                        .sort([("created", -1), ("order", -1)]).limit(limit))
+        return sorted((r["created"], r["member"], r["text"], r["_id"]) for r in rows)
+
     def all_recent(self, group):
         if self.raw_sql is not None:
             return self.raw_sql.recent(group)
@@ -277,11 +301,11 @@ class ExternalHistory:
                                VALUES (%s,%s,%s,%s,%s,%s) ON DUPLICATE KEY UPDATE digest=mcqq_group_ai_memory.digest""", params)
             db.commit()
 
-    def recall(self, group, query, speaker=None, limit=3, *, include_mentions=True):
+    def recall(self, group, query, speaker=None, limit=3, *, include_mentions=True, contextual=False):
         profiles = self.profile_names(group) if include_mentions else ()
         if self.mysql is None:
             return self.local.recall(group, query, speaker, limit, names=profiles,
-                                     include_mentions=include_mentions)
+                                     include_mentions=include_mentions, contextual=contextual)
         names = {}
         for member, name in profiles:
             if len(name) >= 2 and name in query:
@@ -295,6 +319,8 @@ class ExternalHistory:
         with pymysql.connect(**self.mysql) as db, db.cursor() as cur:
             cur.execute(f"""SELECT member_id,summary,embedding FROM mcqq_group_ai_memory
                             WHERE group_id=%s AND member_id IN ({placeholders}) ORDER BY created DESC""", (group, *targets))
+            if contextual:
+                return contextual_memories(cur, q, speaker, mentioned, profiles)
             ranked = sorted(((similarity(q, json.loads(embedding)) + (2 if member in mentioned else 1 if member == speaker else 0), summary)
                              for member, summary, embedding in cur), reverse=True)
         return [summary for score, summary in ranked[:limit] if score > 0]

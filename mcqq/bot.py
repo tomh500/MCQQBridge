@@ -22,7 +22,7 @@ from .commands import HELP, expand_command_group, normalize_status_shortcut, par
 from .config import load
 from .countdown_check_in import CountdownCheckIn
 from .github_notifications import GitHubNotifications, configured as github_configured
-from . import command_quota, launcher
+from . import command_quota, launcher, vpn_grant
 from botpy.message import GroupMessage
 from . import media
 from . import chat_mentions
@@ -110,10 +110,11 @@ class QQBot(botpy.Client):
         self.cross_group_modes = {}
         self.cross_group_mode_updates = {}
         self.cross_group_receipts = OrderedDict()
+        self.agent_task = None
         self.chat_task = None
         self.expanded_store = reply_controls.ExpandedStore(settings["database"],
             settings.get("daily_waifu", {}).get("redis_url"))
-        self.group_ai = GroupAI(settings)
+        self.group_ai = GroupAI(settings, role_resolver=self.role_for)
         self.group_commands = load_group_commands(settings)
         self.daily_reports = DailyReports(
             self.group_ai, settings, self.send_group_report_image, notify=self.send_group_text,
@@ -157,6 +158,9 @@ class QQBot(botpy.Client):
             uid = self.settings["bot_roles"]["owners"][0]
             try:
                 if owner_console.owner(self.settings, uid):
+                    if self.afterglow and (not getattr(self, "companion_task", None) or self.companion_task.done()):
+                        from . import companion
+                        self.companion_task = asyncio.create_task(companion.run(self, uid))
                     await owner_console.native(uid, "status", "qq-bot")
                     log.info("Private owner console verified")
             except Exception:
@@ -164,6 +168,11 @@ class QQBot(botpy.Client):
         status = Path(self.settings["database"]).parent / "bot-status.json"
         status.parent.mkdir(parents=True, exist_ok=True)
         status.write_text(json.dumps({"ready_at": time.time(), "allowed_group_count": len(self.settings.get("allowed_groups", []))}))
+        agent = getattr(getattr(self, "group_ai", None), "agent", None)
+        if agent and (getattr(self, "agent_task", None) is None or self.agent_task.done()):
+            groups = set(self.settings.get("allowed_groups", []))
+            groups.intersection_update(self.settings.get("chat_bridge", {}).get("command_groups", groups))
+            self.agent_task = asyncio.create_task(agent.schedule(groups, self.send_group_text))
         if self.chat_task is None or self.chat_task.done():
             self.chat_task = asyncio.create_task(self.chat_delivery())
         if self.report_task is None or self.report_task.done():
@@ -180,7 +189,7 @@ class QQBot(botpy.Client):
             self.github_task = asyncio.create_task(monitor.run())
 
     async def close(self):
-        tasks = [task for task in (self.chat_task, self.report_task, self.countdown_task, self.github_task) if task]
+        tasks = [task for task in (getattr(self, "agent_task", None), self.chat_task, self.report_task, self.countdown_task, self.github_task) if task]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -211,6 +220,28 @@ class QQBot(botpy.Client):
             return await message.reply(content=content, **({"msg_seq": sequence} if sequence else {}))
         return await self.post_full(message.group_openid, content, msg_id=message.id)
 
+    @staticmethod
+    def log_llm_receipt(message, receipt, route="mention"):
+        turn = hashlib.sha256(str(message.id).encode()).hexdigest()[:10]
+        parts = receipt if isinstance(receipt, list) else [receipt]
+        pending = sum(bool(isinstance(p, dict) and p.get("message_audit")) for p in parts)
+        accepted = sum(bool(isinstance(p, dict) and p.get("id") and not p.get("message_audit")) for p in parts)
+        status = "unconfirmed"
+        if parts and accepted == len(parts):
+            status = "accepted"
+        elif pending and pending + accepted == len(parts):
+            status = "pending"
+        log.log(logging.INFO if status != "unconfirmed" else logging.WARNING,
+                "QQ reply route=%s turn=%s status=%s accepted=%d pending=%d parts=%d",
+                route, turn, status, accepted, pending, len(parts))
+
+    @staticmethod
+    async def reply_private_text(message, text, route):
+        receipts = []
+        for sequence, chunk in enumerate(reply_controls.chunks(text), 1):
+            receipts.append(await message.reply(content=chunk, msg_seq=sequence))
+        QQBot.log_llm_receipt(message, receipts, route)
+
     async def send_group_report_image(self, group, image, *, msg_id=None, sequence=1):
         # Generated charts are one-off files, not permanent Markdown assets.
         route = Route("POST", "/v2/groups/{group_openid}/files", group_openid=group)
@@ -224,16 +255,21 @@ class QQBot(botpy.Client):
 
     async def manual_group_report(self, message, group, member, cutoff):
         try:
-            if await self.role_for(group, member) not in ("owner", "admin"):
+            role = await self.role_for(group, member)
+            if role not in ("owner", "admin"):
                 await self.reply_group_text(message, "只有 Bot 主人或管理可以绘制群讯息情报。", translate=False)
                 return
-            images, _ = await self.daily_reports.report(group, midnight(cutoff), cutoff, manual=True)
+            from .llm_context import request_scope
+            with request_scope(group=group, actor=member, role=role, category="batch", task="manual_starmap"):
+                images, _ = await self.daily_reports.report(group, midnight(cutoff), cutoff, manual=True)
             await self.send_group_report_image(group, images[0], msg_id=message.id, sequence=1)
         except Exception:
             log.exception("Manual QQ daily report failed")
             await self.reply_group_text(message, "群讯息情报生成或发送失败，请稍后再试。", translate=False)
 
     async def run_group_plugin(self, command, argument, message, group, member, received):
+        from .llm_context import request_scope
+        role = "member"
         quota = quota_config(command)
         resetting = bool(quota and argument == "重置")
         if quota:
@@ -288,12 +324,15 @@ class QQBot(botpy.Client):
             if slots is None:
                 self._group_plugin_slots = slots = asyncio.Semaphore(2)
             async with asyncio.timeout(180), slots:
-                if command.sdk:
-                    event = GroupCommandEvent(message.id, group, member, command.name, argument, received)
-                    context = PluginContext(event, command.config["settings"], self, command.permissions)
-                    result = await command.handler(context)
-                else:
-                    result = await command.handler(self.group_ai, self.settings, group, argument, received, command.config)
+                if not quota and getattr(self.group_ai, "role_resolver", None):
+                    role = await self.role_for(group, member)
+                with request_scope(group=group, actor=member, role=role, category="batch", task="group_plugin"):
+                    if command.sdk:
+                        event = GroupCommandEvent(message.id, group, member, command.name, argument, received)
+                        context = PluginContext(event, command.config["settings"], self, command.permissions)
+                        result = await command.handler(context)
+                    else:
+                        result = await command.handler(self.group_ai, self.settings, group, argument, received, command.config)
             if isinstance(result, bytes):
                 elapsed = time.monotonic() - started
                 log.info("Group command %s image rendered in %.1fs", command.name, elapsed)
@@ -1035,38 +1074,67 @@ class QQBot(botpy.Client):
                 except Exception:
                     pass
 
-    async def notify_owner(self, group, text):
+    async def notify_owner(self, group, text, member="", event_id="", created=None, nickname=""):
         alerts = getattr(self, "chat_alerts", None)
         if not alerts or self.settings["chat_bridge"]["group_aliases"].get(group) not in alerts.groups:
             return
         try:
-            if await asyncio.to_thread(alerts.matches, GROUP_MENTION.sub("", text)):
-                owner = self.settings["bot_roles"]["owners"][0]
+            text = GROUP_MENTION.sub("", text).strip()
+            if not text or text.startswith("/"):
+                return
+            owner = self.settings["bot_roles"]["owners"][0]
+            if member.casefold() == owner.casefold() or chat_alerts.alarm_feedback(text):
+                return
+            created = time.time() if created is None else created
+            previous = alerts.reviewer.remember(group, member, text, event_id, created)
+            if await asyncio.to_thread(alerts.matches, text):
+                ai = getattr(self, "group_ai", None)
+                verdict = await alerts.reviewer.review(getattr(ai, "config", {}), group, member, text, previous,
+                    history=getattr(ai, "history", None), event_id=event_id, created=created)
+                if verdict == "normal":
+                    log.info("Owner notice suppressed decision=normal")
+                    return
+                from .chat_alert_review import ABUSE_NOTICE
+                warning = ABUSE_NOTICE + "\n" if verdict == "abuse" else ""
+                identity = ""
+                if member and chat_mentions.OPENID.fullmatch(member):
+                    name = chat_mentions.label(nickname) if isinstance(nickname, str) else ""
+                    speaker = chat_mentions.markdown_text(name) if name else f'<qqbot-at-user id="{member}" />'
+                    role = ""
+                    try:
+                        resolved = await asyncio.wait_for(self.role_for(group, member), timeout=1)
+                        role = {"admin": "（机器人管理员）", "member": "（群成员）"}.get(resolved, "")
+                    except Exception as error:
+                        log.warning("Alert role lookup failed (%s)", type(error).__name__)
+                    identity = f"发言人 {speaker}{role}\n"
                 await self.api.post_group_message(group_openid=group, msg_type=2, markdown={
-                    "content": f'<qqbot-at-user id="{owner}" /> {chat_alerts.NOTICE}'})
+                    "content": identity + warning + f'<qqbot-at-user id="{owner}" /> {chat_alerts.NOTICE}'})
+                log.info("Owner notice accepted decision=%s", verdict)
         except Exception as exc:
             self.notice_errors = getattr(self, "notice_errors", 0) + 1
             log.warning("Owner notification failed (%s)", type(exc).__name__)
 
     async def on_group_message_create(self, message, explicit_at=False):
         received = datetime.now(BEIJING)
-        already_seen = self.duplicate("group", message.id)
+        from .group_agent import mentions, mention_targets
+        from .llm_context import request_scope, quoted_message_ids
+        event = (getattr(message, "group_openid", ""), message.id)
+        already_seen = self.duplicate("group", event)
         if getattr(message.author, "bot", False):
             return
         raw_text = message.content or ""
         mention_openid = str(self.settings.get("group_ai_mention_openid", "")).casefold()
         # Full group events use the bot's group mention OpenID instead of its AppID.
-        explicit_at = explicit_at or any(target.casefold() == mention_openid
-                                         for target in GROUP_MENTION.findall(raw_text))
+        explicit_at = explicit_at or mentions(message, self.settings)
         if already_seen and not explicit_at:
             return
-        text = re.sub(r"^<@!?[^>]+>\s*", "", raw_text).strip()
+        text = re.sub(r"^<@!?[^>]+>\s*", "", raw_text.lstrip()).strip()
         text = normalize_status_shortcut(text)
         raw = getattr(message, "raw_data", None) or {}
         # Commands remain available when QQ switches @ events to full-message events.
         has_content = text or getattr(message, "attachments", None) or raw.get("attachments") or raw.get("msg_elements")
         leading_mention = GROUP_MENTION.fullmatch(raw_text.strip())
-        if not (has_content or leading_mention):
+        if not (has_content or leading_mention or raw.get("mentions")):
             return
         group = str(getattr(message, "group_openid", "") or "")
         member = str(getattr(getattr(message, "author", None), "member_openid", "") or "")
@@ -1074,13 +1142,29 @@ class QQBot(botpy.Client):
         group_ai = getattr(self, "group_ai", None)
         reports = getattr(self, "daily_reports", None)
         authorized = self.settings.get("allowed_groups", [])
-        llm_mention = explicit_at and text and not text.startswith("/")
+        if await vpn_grant.handle(self, message, group, member, text):
+            return
+        agent = getattr(group_ai, "agent", None)
+        if agent and group not in authorized:
+            agent = group_ai = None
+        if agent and (member == mention_openid and member or (raw.get("author") or {}).get("bot")
+                      or raw.get("is_system") or raw.get("post_type", "message") != "message"):
+            return
+        llm_mention = explicit_at and (text or (agent and has_content)) and not text.startswith(("/", "#"))
+        if llm_mention and not text:
+            text = "请看这张图片。"
         if not already_seen and member and group in authorized:
             if getattr(self, "chat_alerts", None):
-                asyncio.create_task(self.notify_owner(group, raw_text))
+                profile = raw.get("author")
+                profile = profile if isinstance(profile, dict) else {}
+                nickname = (profile.get("member_nickname") or profile.get("card")
+                            or getattr(message.author, "member_nickname", "") or getattr(message.author, "nickname", "")
+                            or getattr(message.author, "username", ""))
+                asyncio.create_task(self.notify_owner(group, raw_text, member, str(message.id),
+                    min(event_time(message, received), received).timestamp(), nickname))
             if cache := getattr(self, "recent_group_messages", None):
                 cache.remember(group, message.id, raw)
-        if llm_mention and group in allowed and member and self.duplicate("group_llm", message.id):
+        if llm_mention and group in allowed and member and self.duplicate("group_llm", event):
             return
         if not already_seen and group_ai and member and group in authorized:
             stamp = event_time(message, received)
@@ -1126,7 +1210,8 @@ class QQBot(botpy.Client):
                     if result:
                         await self.reply_group_text(message, result, translate=False)
                 return
-        if not has_content:
+        pair_member = agent and member in (agent.config(group).get("flirt_pair") or [])
+        if not has_content and not (pair_member and (leading_mention or raw.get("mentions"))):
             return
         shortcut = None
         group_intel = re.fullmatch(r"/群情报(?:\s+([\s\S]+))?", text)
@@ -1172,8 +1257,16 @@ class QQBot(botpy.Client):
             if not already_seen and member and group in authorized and reports:
                 await self.manual_group_report(message, group, member, received)
             return
+        if agent and member and group in allowed and not already_seen and text.startswith("/群助手 "):
+            if await self.role_for(group, member) not in ("owner", "admin"):
+                return
+            response = await agent.admin(group, text[5:].strip(), str(message.id))
+            if response:
+                await self.reply_group_text(message, response, translate=False)
+            return
         if group in allowed and member:
-            if llm_mention or (not already_seen and text == '/历史讯息向量化'):
+            if not already_seen and text == "/历史讯息向量化" and not (
+                    group_ai and getattr(group_ai, "config", {}).get("limits", {}).get("enabled")):
                 verdict = await self.feature_check(group, 'llm', consume=False)
                 if not verdict['allowed']:
                     await self.reply_group_text(message, '维护中暂不可用。')
@@ -1185,11 +1278,20 @@ class QQBot(botpy.Client):
                     if verdict.get('reason') == 'closed':
                         await self.reply_group_text(message, self.feature_closed_text(verdict))
                     return
+        if group_ai and llm_mention and group in allowed and member:
+            checked = group_ai.check(text)
+            if checked is not None:
+                quoted = quoted_message_ids(message)
+                if agent:
+                    answer = await agent.handle(group, member, message.id, checked, "mention", quoted, received)
+                else:
+                    with request_scope(trigger="mention", quoted_ids=quoted):
+                        answer = await group_ai.reply(group, checked, member)
+                if answer:
+                    receipt = await self.reply_group_text(message, answer, translate=False)
+                    self.log_llm_receipt(message, receipt)
+            return
         if already_seen:
-            if group_ai and llm_mention and group in allowed and member:
-                checked = group_ai.check(text)
-                if checked is not None:
-                    await self.reply_group_text(message, await group_ai.reply(group, checked, member), translate=False)
             return
         if group_ai and group in allowed and member:
             checked = text if text.startswith("/") else group_ai.check(text)
@@ -1198,15 +1300,14 @@ class QQBot(botpy.Client):
             if re.fullmatch(r"/历史讯息向量化", text):
                 role = await self.role_for(group, member)
                 try:
-                    response = (await group_ai.summarize(group) if role in ("owner", "admin")
-                                else "只有 Bot 主人或管理可以整理历史讯息。")
+                    from .llm_context import request_scope
+                    with request_scope(group=group, actor=member, role=role, category="batch", task="history_summary"):
+                        response = (await group_ai.summarize(group) if role in ("owner", "admin")
+                                    else "只有 Bot 主人或管理可以整理历史讯息。")
                 except Exception:
                     log.exception("Group history compression failed")
                     response = "历史讯息整理或保存失败，请稍后再试。"
                 await self.reply_group_text(message, response)
-                return
-            if llm_mention:
-                await self.reply_group_text(message, await group_ai.reply(group, checked, member), translate=False)
                 return
         if re.fullmatch(r"/今日老婆\s+重置", text):
             await self.daily_waifu_reset(message)
@@ -1273,24 +1374,89 @@ class QQBot(botpy.Client):
                 await self.reply_group_text(message, answer, translate=not bool(preserve_output))
         else:
             await self.relay_group(message)
+            if (agent and member and group in allowed and (text or pair_member) and not explicit_at and not shared_targets
+                    and not text.startswith(("/", "#", "!", "！")) and group_ai.configured()):
+                targets = mention_targets(message)
+                directed = bool(targets or "<@" in raw_text or raw.get("mentions"))
+                answer = await agent.handle(group, member, message.id, checked, "proactive",
+                                            quoted_message_ids(message), received, targets=targets if directed else None)
+                if answer:
+                    receipt = await self.reply_group_text(message, answer, translate=False)
+                    self.log_llm_receipt(message, receipt, "proactive")
 
     async def on_c2c_message_create(self, message):
         if self.duplicate("private", message.id):
             return
         author = getattr(message, "author", None)
-        user = str(getattr(author, "user_openid", "") or getattr(author, "id", "") or "")
-        if not user:
+        user = getattr(author, "user_openid", None)
+        if not isinstance(user, str) or not user.strip():
             return
         text = (getattr(message, "content", "") or "").strip()
+        cfg = getattr(self, "settings", {})
+        if owner_console.owner(cfg, user):
+            self.owner_activity = time.time()
+        if cfg.get("c2c_deputies") is True and not owner_console.owner(cfg, user):
+            from . import deputy
+            if text.lower().startswith("/cmd"):
+                reply = await deputy.command(self, user, text[4:].strip())
+            elif self.afterglow is not None:
+                reply = await deputy.respond(user, text)
+            else:
+                return
+            if reply:
+                await QQBot.reply_private_text(message, reply, "deputy")
+            return
         if text.lower().startswith("/cmd"):
             command = text[4:].strip()
             reply = await owner_console.handle(self, getattr(author, "user_openid", "") or "", command)
-            await message.reply(content=reply)
+            from .owner_work import Artifact
+            if isinstance(reply, Artifact):
+                reply = reply.body
+            if getattr(reply, "details", ""):
+                reply = str(reply) + "\n" + reply.details
+            await QQBot.reply_private_text(message, reply, "owner_console")
             return
+        from .private_route import intent
         if self.afterglow is None: return
-        reply = await self.afterglow.respond(user, text, memory_source=self.group_ai.history)
+        action = await intent(self, user, text)
+        confirmation = ""
+        if action and "60 秒内发送 /cmd 确认 " in action:
+            confirmation = action.splitlines()[-1]
+            action = "请求已登记，尚未执行，需要主人确认。"
+        from .owner_work import PlayerReport, Investigation, Artifact
+        report = isinstance(action, PlayerReport)
+        reply = await self.afterglow.respond(user, text, memory_source=self.group_ai.history,
+                                             observation=str(action) if report else action)
+        if isinstance(action, Investigation):
+            reply = action.reconcile(reply)
+        if isinstance(action, Artifact):
+            intro = reply[0] if isinstance(reply, tuple) else reply
+            reply = (intro + "\n" if intro and not intro.startswith("Afterglow ") else "") + action.body
+        if report:
+            body = reply[0] if isinstance(reply, tuple) else reply
+            if body and body.startswith("Afterglow "):
+                body = None
+            reply = "\n".join(filter(None, (str(action), action.details, body)))
+        if confirmation:
+            reply = ((reply if isinstance(reply, str) else "") + "\n" + confirmation).strip()
         if reply:
-            await message.reply(content=plain_game_output(reply))
+            if isinstance(reply, tuple):
+                reply, image = reply
+                try:
+                    route = Route("POST", "/v2/users/{openid}/files", openid=user)
+                    async with asyncio.timeout(40):
+                        upload = await self.api._http.request(route, json={
+                            "file_type": 1, "file_data": base64.b64encode(image).decode("ascii"), "srv_send_msg": False})
+                        receipt = await self.api.post_c2c_message(openid=user, msg_type=7,
+                            media={"file_info": upload["file_info"]}, msg_id=message.id, msg_seq=1)
+                    QQBot.log_llm_receipt(message, [receipt], "afterglow_sticker")
+                except Exception as exc:
+                    logging.getLogger(__name__).warning("Sticker send failed (%s)", type(exc).__name__)
+                if reply:
+                    for seq, chunk in enumerate(reply_controls.chunks(plain_game_output(reply)), 2):
+                        await message.reply(content=chunk, msg_seq=seq)
+                return
+            await QQBot.reply_private_text(message, plain_game_output(reply), "afterglow")
 
 
 def main():

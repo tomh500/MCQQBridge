@@ -24,6 +24,10 @@ import org.bukkit.event.block.CauldronLevelChangeEvent;
 import org.bukkit.event.entity.EntityExhaustionEvent;
 import org.bukkit.event.entity.EntityRegainHealthEvent;
 import org.bukkit.event.inventory.BrewEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.entity.ItemSpawnEvent;
+import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.*;
 import org.bukkit.inventory.meta.PotionMeta;
@@ -40,6 +44,7 @@ import top.luotiany1.mcqq.crossplay.SpigotMasterGAL;
 
 public final class ThirstPlugin extends JavaPlugin implements Listener {
     private static final int FULL = 20;
+    private static final int CONTAINER_STACK_SIZE = 64;
     private static final int CANTEEN_SERVINGS = 5;
     private static final int EXHAUSTION_STEP = 5000;
     private static final int[] NAUSEA = {100, 50, 5, 0};
@@ -52,6 +57,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
             "half", "galthirst:hud/half", "empty", "galthirst:hud/empty", "marker", "galthirst:hud/reserve");
     private static final Gson JSON = new Gson();
     private NamespacedKey stateKey;
+    private NamespacedKey disabledKey;
     private NamespacedKey purityKey;
     private NamespacedKey itemKey;
     private NamespacedKey servingsKey;
@@ -64,11 +70,17 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     @Override
     public void onEnable() {
         stateKey = new NamespacedKey(this, "hydration");
+        disabledKey = key("disabled");
         purityKey = new NamespacedKey(this, "purity");
         itemKey = new NamespacedKey(this, "item_id");
         servingsKey = new NamespacedKey(this, "servings");
         filterUsesKey = key("filter_uses");
-        bridge = (SpigotMasterGAL) getServer().getPluginManager().getPlugin("SpigotMasterGAL");
+        var master = getServer().getPluginManager().getPlugin("SpigotMaster");
+        if (master == null) master = getServer().getPluginManager().getPlugin("SpigotMasterGAL");
+        if (!(master instanceof SpigotMasterGAL compatible)) {
+            throw new IllegalStateException("SpigotMaster is required (legacy SpigotMasterGAL is also supported)");
+        }
+        bridge = compatible;
         api = bridge.api();
         registerRecipes();
         catalog = buildCatalog(false);
@@ -89,7 +101,8 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         api.onRequest(STATE_ACTION, (player, payload) -> payload.length == 0 ? snapshot(player) : null);
         api.onRequest("galthirst:catalog", (player, payload) -> payload.length == 0 ? catalog.clone() : null);
         if (bridge.sdk().enabled())
-            bridge.sdk().content().onReadyCatalog(clientCatalog, player -> isEnabled() && player.isOnline());
+            bridge.sdk().content().onReadyCatalog(clientCatalog, buildCatalog(true, true),
+                    player -> isEnabled() && player.isOnline());
         api.onReady(player -> { if (isEnabled()) publish(player); });
         getServer().getPluginManager().registerEvents(this, this);
         getServer().getScheduler().runTaskTimer(this, this::tick, 20L, 20L);
@@ -106,7 +119,9 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         PotionMeta meta = (PotionMeta) vanillaWater.getItemMeta();
         meta.setBasePotionType(PotionType.WATER);
         vanillaWater.setItemMeta(meta);
-        RecipeChoice water = new RecipeChoice.ExactChoice(vanillaWater,
+        ItemStack stackableWater = vanillaWater.clone();
+        normalizeContainer(stackableWater);
+        RecipeChoice water = new RecipeChoice.ExactChoice(vanillaWater, stackableWater,
                 bottle(0), bottle(1), bottle(2));
         add(new FurnaceRecipe(key("boil_water"), bottle(3), water, 0, 200));
         add(new CampfireRecipe(key("campfire_water"), bottle(3), water, 0, 600));
@@ -150,11 +165,14 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     }
 
     private byte[] buildCatalog(boolean client) {
+        return buildCatalog(client, !client);
+    }
+
+    private byte[] buildCatalog(boolean client, boolean legacy) {
         List<Map<String, Object>> entries = new ArrayList<>();
         for (NamespacedKey id : recipes) {
             Recipe recipe = Objects.requireNonNull(getServer().getRecipe(id), id.toString());
-            // The current generic client catalog only renders shapeless and cooking recipes.
-            if (recipe instanceof ShapedRecipe || id.getKey().startsWith("filter_water_")) {
+            if (legacy && (recipe instanceof ShapedRecipe || id.getKey().startsWith("filter_water_"))) {
                 continue;
             }
             List<RecipeChoice> choices;
@@ -164,6 +182,17 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
                 choices = List.of(cooking.getInputChoice());
                 type = cooking instanceof CampfireRecipe ? "campfire" : "smelting";
                 ticks = cooking.getCookingTime();
+            } else if (recipe instanceof ShapedRecipe shaped) {
+                type = "crafting_shaped";
+                choices = new ArrayList<>(9);
+                var pattern = shaped.getShape();
+                var keys = shaped.getChoiceMap();
+                for (int row = 0; row < 3; row++) {
+                    for (int column = 0; column < 3; column++) {
+                        choices.add(row < pattern.length && column < pattern[row].length()
+                                ? keys.get(pattern[row].charAt(column)) : null);
+                    }
+                }
             } else if (recipe instanceof ShapelessRecipe shapeless) {
                 choices = shapeless.getChoiceList();
                 type = "crafting_shapeless";
@@ -175,6 +204,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
             entries.add(client ? Map.of("id", id.toString(), "type", type, "ticks", ticks, "label", switch (type) {
                 case "smelting" -> "熔炉 · " + ticks / 20 + " 秒";
                 case "campfire" -> "营火 · " + ticks / 20 + " 秒";
+                case "crafting_shaped" -> "工作台 · 有序";
                 default -> "工作台 · 无序";
             }, "inputs", inputs, "output", output) : Map.of("id", id.toString(), "type", type, "ticks", ticks,
                     "inputs", inputs, "output", output));
@@ -182,10 +212,10 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         var items = catalogItems().stream().map(item -> describe(item, client)).toList();
         byte[] bytes = JSON.toJson(Map.of("version", 1, "namespace", "galthirst", "items", items, "recipes", entries))
                 .getBytes(StandardCharsets.UTF_8);
-        if (bytes.length > 8192) {
-            throw new IllegalStateException("GAL recipe catalog exceeds 8 KiB");
+        if (legacy && bytes.length > 8192) {
+            throw new IllegalStateException("Legacy GAL recipe catalog exceeds 8 KiB");
         }
-        getLogger().info("Verified " + entries.size() + " registered recipes, " + (client ? "client SDK catalog " : "GAL catalog ")
+        getLogger().info("Verified " + entries.size() + " registered recipes, " + (legacy ? "legacy catalog " : "client SDK catalog ")
                 + bytes.length + " bytes");
         return bytes;
     }
@@ -205,6 +235,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     }
 
     private List<Map<String, Object>> describeChoice(RecipeChoice choice, boolean client) {
+        if (choice == null) return List.of();
         if (choice instanceof RecipeChoice.ExactChoice exact) {
             return exact.getChoices().stream().map(item -> describe(item, client)).toList();
         }
@@ -238,10 +269,8 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
                 if (purity != null) data.put("purity", purity);
                 if (servings != null) data.put("servings", servings);
             }
-            if (servings != null) {
-                data.put("max_stack", 1);
-            }
         }
+        if (meta != null && meta.hasMaxStackSize()) data.put("max_stack", meta.getMaxStackSize());
         if (item.getAmount() != 1) {
             data.put("count", item.getAmount());
         }
@@ -262,7 +291,12 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         }
     }
 
+    private boolean disabled(Player player) {
+        return player.getPersistentDataContainer().has(disabledKey, PersistentDataType.BYTE);
+    }
+
     private Hydration read(Player player) {
+        if (disabled(player)) return new Hydration(FULL, FULL, 0);
         int[] saved = player.getPersistentDataContainer().get(stateKey, PersistentDataType.INTEGER_ARRAY);
         if (saved == null || saved.length != 3) {
             return new Hydration(FULL, 5, 0);
@@ -272,12 +306,13 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     }
 
     private void write(Player player, Hydration state) {
+        if (disabled(player)) state = new Hydration(FULL, FULL, 0);
         player.getPersistentDataContainer().set(stateKey, PersistentDataType.INTEGER_ARRAY,
                 new int[]{state.thirst(), state.reserve(), state.exhaustion()});
     }
 
     private boolean active(Player player) {
-        return !player.isDead() && (player.getGameMode() == GameMode.SURVIVAL
+        return !disabled(player) && !player.isDead() && (player.getGameMode() == GameMode.SURVIVAL
                 || player.getGameMode() == GameMode.ADVENTURE);
     }
 
@@ -315,6 +350,10 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
 
     private void tick() {
         for (Player player : getServer().getOnlinePlayers()) {
+            normalizeInventory(player.getInventory());
+            normalizeInventory(player.getOpenInventory().getTopInventory());
+            ItemStack cursor = player.getItemOnCursor();
+            if (normalizeContainer(cursor)) player.setItemOnCursor(cursor);
             if (!active(player)) {
                 publish(player);
                 continue;
@@ -346,6 +385,58 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
             }
             publish(player);
         }
+    }
+
+    private boolean normalizeContainer(ItemStack item) {
+        if (item == null || item.getType().isAir()) return false;
+        Material type = item.getType();
+        if (type != Material.BRICK && type != Material.POTION
+                && type != Material.SPLASH_POTION && type != Material.LINGERING_POTION) return false;
+        ItemMeta meta = item.getItemMeta();
+        String id = meta == null ? null : meta.getPersistentDataContainer().get(itemKey, PersistentDataType.STRING);
+        boolean water = meta instanceof PotionMeta potion && potion.getBasePotionType() == PotionType.WATER;
+        if (!water && !List.of("water_bottle", "clay_bowl", "terracotta_bowl", "cup", "canteen")
+                .contains(id == null ? "" : id)) return false;
+        if (meta.hasMaxStackSize() && meta.getMaxStackSize() == CONTAINER_STACK_SIZE) return false;
+        meta.setMaxStackSize(CONTAINER_STACK_SIZE);
+        item.setItemMeta(meta);
+        return true;
+    }
+
+    private void normalizeInventory(Inventory inventory) {
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            ItemStack item = inventory.getItem(slot);
+            if (normalizeContainer(item)) inventory.setItem(slot, item);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onInventoryOpen(InventoryOpenEvent event) {
+        normalizeInventory(event.getInventory());
+        normalizeInventory(event.getPlayer().getInventory());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onInventoryClick(InventoryClickEvent event) {
+        // Apply after the vanilla transaction, which can overwrite slot changes during the event.
+        getServer().getScheduler().runTask(this, () -> {
+            normalizeInventory(event.getView().getTopInventory());
+            normalizeInventory(event.getWhoClicked().getInventory());
+            ItemStack cursor = event.getWhoClicked().getItemOnCursor();
+            if (normalizeContainer(cursor)) event.getWhoClicked().setItemOnCursor(cursor);
+        });
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onItemSpawn(ItemSpawnEvent event) {
+        ItemStack item = event.getEntity().getItemStack();
+        if (normalizeContainer(item)) event.getEntity().setItemStack(item);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPickup(EntityPickupItemEvent event) {
+        ItemStack item = event.getItem().getItemStack();
+        if (normalizeContainer(item)) event.getItem().setItemStack(item);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -514,6 +605,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         PotionMeta meta = (PotionMeta) item.getItemMeta();
         meta.setBasePotionType(PotionType.WATER);
         mark(meta, "water_bottle", QUALITY[purity], purity);
+        meta.setMaxStackSize(CONTAINER_STACK_SIZE);
         item.setItemMeta(meta);
         return item;
     }
@@ -534,9 +626,9 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         mark(meta, id, purity < 0 ? name : name + " · " + QUALITY[purity], purity);
         if (purity >= 0) {
             meta.getPersistentDataContainer().set(servingsKey, PersistentDataType.INTEGER, servings);
-            meta.setMaxStackSize(1);
         }
         item.setItemMeta(meta);
+        normalizeContainer(item);
         return item;
     }
 
@@ -610,6 +702,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     }
 
     public String hydrationStatus(Player player) {
+        if (disabled(player)) return "饮水玩法已关闭 · 口渴值 20/20";
         Hydration state = read(player);
         return "口渴值 " + state.thirst() + "/" + FULL + " · 解渴储备 " + state.reserve() + "/" + FULL;
     }
@@ -618,6 +711,16 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
             sender.sendMessage("请在游戏内使用 /thirst。");
+            return true;
+        }
+        if (args.length == 1 && List.of("on", "off", "toggle").contains(args[0].toLowerCase(java.util.Locale.ROOT))) {
+            boolean off = args[0].equalsIgnoreCase("toggle") ? !disabled(player) : args[0].equalsIgnoreCase("off");
+            if (off) {
+                player.getPersistentDataContainer().set(disabledKey, PersistentDataType.BYTE, (byte) 1);
+                write(player, new Hydration(FULL, FULL, 0));
+            } else player.getPersistentDataContainer().remove(disabledKey);
+            publish(player);
+            player.sendMessage(off ? "饮水玩法已关闭，口渴值保持满格。输入 /thirst on 恢复。" : "饮水玩法已开启。");
             return true;
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("refill")) {
@@ -667,7 +770,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
             return false;
         }
         Hydration state = read(player);
-        String status = "口渴值 " + state.thirst() + "/" + FULL + "，解渴储备 " + state.reserve();
+        String status = hydrationStatus(player) + (disabled(player) ? " · /thirst on 开启" : " · /thirst off 关闭");
         String help = "用玻璃瓶、空陶碗或空水壶取水。瓶装水可用熔炉或营火净化，"
                 + "副手拿沙滤器并潜行右键也能逐级净化。饮用未净化的水可能引起不适。";
         GalMenu menu = new GalMenu("饮水", status + "\n" + help, List.of(new GalMenu.Button("关闭")));

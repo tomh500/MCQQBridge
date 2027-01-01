@@ -1,0 +1,6 @@
+menu:
+  # 普通动作完成后回到当前页面。会打开新界面的动作不会被覆盖。
+  reopen-after-action: true
+navigation:
+  # 仅在大厅运行配置中开启；生存服普通指南针保持原用途。
+  compass-menu: false

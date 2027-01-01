@@ -6,11 +6,11 @@ license="Apache-2.0"
 modId="neoforgemaster"
 version="${version}"
 displayName="NeoForgeMaster"
-description="Master-GAL client for SpigotMasterGAL and BungeeMasterGAL"
+description="Master client for SpigotMaster and BungeeMaster"
 
 [[dependencies.neoforgemaster]]
 modId="minecraft"
 type="required"
-versionRange="[26.2],[26.3],[26.4]"
+versionRange="[26.2,)"
 ordering="NONE"
 side="CLIENT"

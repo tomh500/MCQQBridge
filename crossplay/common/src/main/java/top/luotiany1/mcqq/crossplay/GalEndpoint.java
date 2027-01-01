@@ -45,6 +45,7 @@ final class GalEndpoint<P> implements GalApi<P> {
         this.client = client;
         this.transport = transport;
         this.onHandlerError = onHandlerError;
+        if (client) GalRegistrySync.attach(this);
     }
 
     @Override
@@ -136,6 +137,11 @@ final class GalEndpoint<P> implements GalApi<P> {
     }
 
     void begin(P peer) {
+        // Native loaders register their digest handler before the first connection.
+        if (client && !requests.containsKey(GalRegistry.ACTION) && local.size() < MAX_ACTIONS) {
+            onRequest(GalRegistry.ACTION, (p, query) -> query.length == 0
+                    ? GalRegistry.COMPATIBILITY.getBytes(StandardCharsets.US_ASCII) : null);
+        }
         negotiating.add(peer);
         send(peer, GalPacket.Kind.HELLO, 0, "", encodeCapabilities());
     }

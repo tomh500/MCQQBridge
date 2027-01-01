@@ -18,11 +18,47 @@ import static top.luotiany1.galhub.Menus.Page;
 public final class Hub extends JavaPlugin implements Listener {
     private final Map<UUID,Object> tokens=new HashMap<>();
     private final Menus menus=new Menus(this);
+    private final Map<UUID,Preference> preferences=new HashMap<>();
+    private final Map<UUID,Integer> chatModes=new HashMap<>();
+    private final Map<UUID,ChatRequest> chatRequests=new HashMap<>();
+    private int nextChatRequest;
+    private static final class ChatRequest {
+        final int id; final Object token; final boolean render;
+        ChatRequest(int id,Object token,boolean render){this.id=id;this.token=token;this.render=render;}
+    }
+    private void requestChat(Player p,boolean toggle,boolean render) {
+        if(!connected(p)) return;
+        ChatRequest request=new ChatRequest(++nextChatRequest,render?begin(p):null,render);
+        chatRequests.put(p.getUniqueId(),request);
+        byte[] data=java.nio.ByteBuffer.allocate(5).put((byte)(toggle?1:0)).putInt(request.id).array();
+        p.sendPluginMessage(this,"mcqq:chatprefs",data);
+        Bukkit.getScheduler().runTaskLater(this,()->{
+            if(!chatRequests.remove(p.getUniqueId(),request)) return;
+            chatModes.remove(p.getUniqueId());
+            if(request.render && consume(p,request.token)) renderSettings(p);
+        },40L);
+    }
+    private void chatReply(String channel,Player p,byte[] data) {
+        if(data.length!=6 || data[0]!=2 || data[5]<0 || data[5]>3) return;
+        ChatRequest request=chatRequests.get(p.getUniqueId());
+        if(request==null || request.id!=java.nio.ByteBuffer.wrap(data,1,4).getInt()) return;
+        chatRequests.remove(p.getUniqueId());chatModes.put(p.getUniqueId(),(int)data[5]);
+        if(request.render && consume(p,request.token)) renderSettings(p);
+    }
+    private String chatLabel(Player p) {
+        Integer mode=chatModes.get(p.getUniqueId());
+        return "聊天接收 · "+(mode==null?"暂不可用":Rules.CHAT_MODES[mode]);
+    }
+    private static final class Preference { boolean reopen; int revision; Preference(boolean value){reopen=value;} }
 
     @Override public void onEnable() {
+        saveDefaultConfig();
+        getServer().getMessenger().registerOutgoingPluginChannel(this,"mcqq:chatprefs");
+        getServer().getMessenger().registerIncomingPluginChannel(this,"mcqq:chatprefs",this::chatReply);
         getServer().getMessenger().registerOutgoingPluginChannel(this,"BungeeCord");
         getServer().getPluginManager().registerEvents(this,this);
         getServer().getPluginManager().registerEvents(menus,this);
+        for(Player player:Bukkit.getOnlinePlayers()) loadPreference(player);
         if (getConfig().getBoolean("lobby-no-hunger", false)) {
             getServer().getPluginManager().registerEvents(new LobbyFood(),this);
             for (Player player:Bukkit.getOnlinePlayers()) LobbyFood.fill(player);
@@ -30,7 +66,7 @@ public final class Hub extends JavaPlugin implements Listener {
     }
 
     @Override public void onDisable() {
-        tokens.clear();
+        tokens.clear();chatRequests.clear();chatModes.clear();
         getServer().getMessenger().unregisterOutgoingPluginChannel(this,"BungeeCord");
     }
 
@@ -46,8 +82,79 @@ public final class Hub extends JavaPlugin implements Listener {
     boolean consume(Player p,Object token) {
         return connected(p) && tokens.remove(p.getUniqueId(),token);
     }
+    boolean ownsMenu(Player p,Object token) {return connected(p) && tokens.get(p.getUniqueId())==token;}
+    void closeMenu(Player p,Object token) {tokens.remove(p.getUniqueId(),token);}
 
-    @EventHandler public void quit(PlayerQuitEvent e) { tokens.remove(e.getPlayer().getUniqueId()); }
+    @EventHandler public void quit(PlayerQuitEvent e) {
+        tokens.remove(e.getPlayer().getUniqueId());preferences.remove(e.getPlayer().getUniqueId());chatModes.remove(e.getPlayer().getUniqueId());chatRequests.remove(e.getPlayer().getUniqueId());
+    }
+    @EventHandler public void join(org.bukkit.event.player.PlayerJoinEvent e) {loadPreference(e.getPlayer());}
+    private Plugin master() {
+        Plugin p=Bukkit.getPluginManager().getPlugin("SpigotMaster");
+        return p!=null?p:Bukkit.getPluginManager().getPlugin("SpigotMasterGAL");
+    }
+    private void loadPreference(Player player) {
+        UUID id=player.getUniqueId();
+        Preference value=new Preference(localReopen(player));preferences.put(id,value);
+        try {
+            Plugin master=master();if(master==null || !master.isEnabled()) return;
+            Object store=master.getClass().getMethod("preferences").invoke(master);
+            @SuppressWarnings("unchecked") java.util.concurrent.CompletableFuture<String> result=
+                    (java.util.concurrent.CompletableFuture<String>)store.getClass().getMethod("get",UUID.class,String.class)
+                    .invoke(store,id,"galhub:reopen");
+            result.thenAccept(raw->{if(isEnabled()) Bukkit.getScheduler().runTask(this,()->{
+                if(player.isOnline() && preferences.get(id)==value && value.revision==0
+                        && ("true".equals(raw)||"false".equals(raw))) value.reopen=Boolean.parseBoolean(raw);
+            });});
+        }catch(ReflectiveOperationException unavailable) {/* Older Masters retain the local preference. */}
+    }
+    private void savePreference(Player player,boolean next) {
+        Preference pref=preferences.computeIfAbsent(player.getUniqueId(),id->new Preference(next));
+        pref.reopen=next;pref.revision++;
+        getConfig().set("players."+player.getUniqueId()+".reopen",next);saveConfig();
+        try {
+            Plugin master=master();if(master==null || !master.isEnabled()) return;
+            Object store=master.getClass().getMethod("preferences").invoke(master);
+            java.util.concurrent.CompletableFuture<?> result=(java.util.concurrent.CompletableFuture<?>)store.getClass()
+                    .getMethod("put",UUID.class,String.class,String.class).invoke(store,player.getUniqueId(),"galhub:reopen",Boolean.toString(next));
+            result.exceptionally(error->{getLogger().warning("Shared menu preference unavailable; local setting retained");return null;});
+        }catch(ReflectiveOperationException unavailable) {/* The setting is saved locally. */}
+    }
+
+    @EventHandler(priority=EventPriority.LOWEST,ignoreCancelled=true)
+    public void normalizeMenu(PlayerCommandPreprocessEvent event) {
+        String line=Rules.normalizeMenu(event.getMessage());
+        String old=event.getMessage().trim();
+        if(enabled("BedWars1058")) {
+            String route=Rules.bwRoute(old.startsWith("/")?old.substring(1):old);
+            if(route!=null) line="/cd "+route;
+        }
+        if (!line.equals(event.getMessage())) event.setMessage(line);
+    }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void legacyNavigation(PlayerCommandPreprocessEvent event) {
+        String raw=event.getMessage().trim();
+        String route=null;
+        if(raw.equalsIgnoreCase("/menu") || raw.equalsIgnoreCase("/lobbymenu")) route="";
+        else if(enabled("BedWars1058")) route=Rules.bwRoute(raw.startsWith("/")?raw.substring(1):raw);
+        if(route==null) return;
+        event.setCancelled(true);
+        String target=route;
+        Bukkit.getScheduler().runTask(this,()->{
+            Player p=event.getPlayer();if(!connected(p))return;
+            p.closeInventory();if(target.isEmpty())home(p);else navigate(p,target);
+        });
+    }
+
+    @EventHandler(priority=EventPriority.HIGHEST)
+    public void compass(org.bukkit.event.player.PlayerInteractEvent event) {
+        if(!getConfig().getBoolean("navigation.compass-menu",false)
+                || event.getHand()!=org.bukkit.inventory.EquipmentSlot.HAND
+                || !event.getAction().name().startsWith("RIGHT_CLICK")
+                || event.getItem()==null || event.getItem().getType()!=COMPASS) return;
+        event.setCancelled(true);
+        Bukkit.getScheduler().runTask(this,()->home(event.getPlayer()));
+    }
 
     @EventHandler(priority=EventPriority.HIGH,ignoreCancelled=true)
     public void bareRequest(PlayerCommandPreprocessEvent event) {
@@ -58,9 +165,32 @@ public final class Hub extends JavaPlugin implements Listener {
     }
 
     @Override public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
+        String route=Rules.bwRoute(label.substring(label.lastIndexOf(':')+1));
         if (!(sender instanceof Player)) sender.sendMessage("请在游戏中使用 /cd");
-        else home((Player)sender);
+        else if(route!=null && args.length==0) navigate((Player)sender,route);
+        else if(args.length==0) home((Player)sender);
+        else navigate((Player)sender,String.join(" ",args));
         return true;
+    }
+
+    void navigate(Player p,String route) {
+        if(!connected(p)) return;
+        p.closeInventory();
+        if(route.equalsIgnoreCase("settings")) settings(p);
+        else if(route.equalsIgnoreCase("servers")) servers(p);
+        else if(route.equalsIgnoreCase("axiom-zero")) axiom(p);
+        else if(enabled("BedWars1058")) {
+            if(route.equals("bedwars")) bedwars(p);
+            else if(route.startsWith("bedwars ")) new BedWarsNavigation(this).rooms(p,route.substring(8));
+            else if(route.equals("shop")) new BedWarsNavigation(this).shop(p);
+            else if(route.equals("collectibles")) new BedWarsNavigation(this).collectibles(p);
+            else if(route.equals("sign")) show(p,new Page("每日签到","当前没有可领取的签到奖励，请稍后再来。")
+                    .back(()->home(p)));
+            else if(route.equals("rewards")) show(p,new Page("起床战争 · 成长奖励","按现有等级和权限领取；奖励界面会重新检查条件")
+                    .add("查看成长奖励",NETHER_STAR,()->run(p,"DeluxeMenus","dm open quests"))
+                    .back(()->home(p)));
+            else home(p);
+        } else home(p);
     }
 
     @Override public List<String> onTabComplete(CommandSender sender, Command cmd, String label, String[] args) {
@@ -94,32 +224,58 @@ public final class Hub extends JavaPlugin implements Listener {
         if (!p.performCommand(command)) p.sendMessage("§e此功能暂不可用，请检查命令权限或联系管理员。");
     }
 
+    private boolean localReopen(Player p) {
+        return getConfig().getBoolean("players."+p.getUniqueId()+".reopen",
+                getConfig().getBoolean("menu.reopen-after-action",true));
+    }
+    public boolean shouldReopen(Player p) {
+        Preference value=preferences.get(p.getUniqueId());return value==null?localReopen(p):value.reopen;
+    }
+    private boolean reopen(Player p) {return shouldReopen(p);}
+    public void resumeMenu(Player p,Runnable render) {resume(p,render);}
+
+    // Only terminal actions opt in. Navigation, prompts and external menus own their UI.
+    void resume(Player p,Runnable render) {
+        if (!connected(p) || !reopen(p) || tokens.containsKey(p.getUniqueId())) return;
+        Object token=begin(p);
+        Bukkit.getScheduler().runTaskLater(this,()->{
+            if (consume(p,token) && !p.isDead() && reopen(p)
+                    && (p.getOpenInventory().getType()==org.bukkit.event.inventory.InventoryType.CRAFTING || p.getOpenInventory().getType()==org.bukkit.event.inventory.InventoryType.CREATIVE))
+                render.run();
+        },2L);
+    }
+
+    private void action(Player p,String plugin,String command,Runnable render) {
+        run(p,plugin,command);
+        resume(p,render);
+    }
+
     private void home(Player p) {
         Page page=new Page("Gal SMP · 主菜单","圣旮旯群组服 · 选择服务或玩法");
         if (p.hasPermission("galhub.switch")) page.add("切换服务器",COMPASS,()->servers(p));
         if (enabled("EssentialsSpawn") && p.hasPermission("essentials.spawn"))
-            page.add("返回出生点",NETHER_STAR,()->run(p,"EssentialsSpawn","spawn"));
+            page.add("返回出生点",NETHER_STAR,()->action(p,"EssentialsSpawn","spawn",()->home(p)));
         if (enabled("Essentials") && p.hasPermission("essentials.mail"))
             page.add("我的邮箱",BOOK,()->new Mail(this,p).open());
         if (enabled("LuoTP") || enabled("Essentials"))
             page.add("传送与家",ENDER_PEARL,()->travel(p));
         if (enabled("Minigames") && p.hasPermission("minigames.play"))
             page.add("每日小游戏",TNT,()->run(p,"Minigames","minigames:mg menu"));
+        if (enabled("Minigames") && p.hasPermission("minigames.manage"))
+            page.add("小游戏管理",REDSTONE_COMPARATOR,()->run(p,"Minigames","minigames:mg admin"));
         if (enabled("BedWars1058")) page.add("起床战争",IRON_SWORD,()->bedwars(p));
         if (enabled("NeteasePets")) page.add("狐狸伙伴",BONE,()->run(p,"NeteasePets","neteasepets:npets menu"));
         page.add("模组玩法",CHEST,()->mods(p));
         if (touch(p)) page.add(combatLabel(p),DIAMOND_SWORD,()->combatPage(p));
-        if (enabled("GALDevice") || enabled("GALKillFeed") || enabled("SpigotMasterGAL"))
-            page.add("显示设置",PAPER,()->settings(p));
-        page.add("关闭",BARRIER,()->{});
-        show(p,page);
+        page.add("显示设置",PAPER,()->settings(p));
+        show(p,page.close());
     }
 
     void show(Player p,Page page) { menus.show(p,page); }
     void back(Player p) { home(p); }
 
     private boolean spaceAllowed(Player p) {
-        return enabled("ShengGalaDimensions") && p.hasPermission("shenggala.dimensions.use");
+        return enabled("ShengGalaDimensions") && !p.hasPermission("shenggala.dimensions.deny.play");
     }
 
     private void mods(Player p) {
@@ -127,13 +283,24 @@ public final class Hub extends JavaPlugin implements Listener {
         if (enabled("GALThirst")) page.add("饮水生存",GLASS_BOTTLE,()->water(p));
         if (spaceAllowed(p)) page.add("星系探索",NETHER_STAR,()->space(p));
         if (enabled("NeteasePets")) page.add("狐狸伙伴",BONE,()->run(p,"NeteasePets","neteasepets:npets menu"));
+        if (enabled("LuoGameBalance")) page.add("生存再平衡",ANVIL,()->balance(p));
         if (enabled("Minigames") && p.hasPermission("minigames.play"))
             page.add("每日小游戏",TNT,()->run(p,"Minigames","minigames:mg menu"));
         if (!enabled("GALThirst") && p.hasPermission("galhub.switch"))
             page.add("前往生存服",COMPASS,()->connect(p,"survival"));
-        if (enabled("SpigotMasterGAL") && p.hasPermission("mastergal.pack"))
-            page.add("重新请求资源包",CHEST,()->run(p,"SpigotMasterGAL","spigotmastergal:galpack"));
+        if (enabled("SpigotMaster") && p.hasPermission("mastergal.pack"))
+            page.add("重新请求资源包",CHEST,()->action(p,"SpigotMaster","spigotmaster:galpack",()->mods(p)));
         show(p,page.back(()->home(p)));
+    }
+    private void balance(Player p) {
+        show(p,new Page("生存再平衡","在世界中右键真实工作站开始操作；普通玩家无需管理员命令")
+                .add("铁砧 · 修理、合并与改名",ANVIL,()->balanceInfo(p,"铁砧加工","右键铁砧选择原生加工或附魔工坊。加工费用、材料与成品由服务器校验。"))
+                .add("附魔工坊 · 提取与拆分",ENCHANTED_BOOK,()->balanceInfo(p,"附魔工坊","右键铁砧后选择附魔工坊，放入装备或附魔书，并准备普通书和经验。关闭容器会退还输入物。"))
+                .add("锻造台 · 升级与纹饰",IRON_PICKAXE,()->balanceInfo(p,"锻造台","右键锻造台，放入正确模板、装备与材料。模板可重复使用，交易仍需足够经验。"))
+                .back(()->mods(p)));
+    }
+    private void balanceInfo(Player p,String title,String content) {
+        show(p,new Page(title,content).back(()->balance(p)));
     }
 
     private void water(Player p) {
@@ -143,10 +310,13 @@ public final class Hub extends JavaPlugin implements Listener {
         try { hint=(String)thirst.getClass().getMethod("hydrationStatus",Player.class).invoke(thirst,p); }
         catch (ReflectiveOperationException ignored) {}
         Page page=new Page("饮水生存",hint);
-        page.add("饮水状态",GLASS_BOTTLE,()->run(p,"GALThirst","galthirst:thirst"));
+        final String status=hint;
+        page.add("饮水状态",GLASS_BOTTLE,()->show(p,new Page("饮水状态",status)
+            .add(status,GLASS_BOTTLE,()->water(p)).back(()->water(p))));
+        page.add("开启或关闭饮水玩法",LEVER,()->action(p,"GALThirst","galthirst:thirst toggle",()->water(p)));
         page.add("取水与容器",GLASS_BOTTLE,()->guide(p,false));
         page.add("过滤与净化",PAPER,()->guide(p,true));
-        page.add("解锁配方",BOOK,()->run(p,"GALThirst","galthirst:thirst recipes"));
+        page.add("解锁配方",BOOK,()->action(p,"GALThirst","galthirst:thirst recipes",()->water(p)));
         if (p.hasPermission("galthirst.refill")) page.add("补满水分",GLASS_BOTTLE,()->{
             if (p.hasPermission("galthirst.refill")) run(p,"GALThirst","galthirst:thirst refill");
             water(p);
@@ -171,30 +341,67 @@ public final class Hub extends JavaPlugin implements Listener {
     }
 
     private void tip(Player p,String title,String text,boolean filters) {
-        show(p,new Page(title,text).add("解锁配方",BOOK,()->run(p,"GALThirst","galthirst:thirst recipes"))
+        show(p,new Page(title,text).add("解锁配方",BOOK,()->action(p,"GALThirst","galthirst:thirst recipes",()->tip(p,title,text,filters)))
             .back(()->guide(p,filters)));
     }
 
     private void space(Player p) {
         if (!spaceAllowed(p)) { mods(p); return; }
         Page page=new Page("星系探索","进入航行终端，检查装备或解锁配方");
-        String plugin="ShengGalaDimensions";
-        page.add("航行终端",NETHER_STAR,()->run(p,plugin,"shenggaladimensions:space"));
-        page.add("穿戴装备",IRON_CHESTPLATE,()->run(p,plugin,"shenggaladimensions:space gear"));
-        page.add("检查氧气",GLASS_BOTTLE,()->run(p,plugin,"shenggaladimensions:space oxygen"));
-        page.add("解锁配方",BOOK,()->run(p,plugin,"shenggaladimensions:space guide"));
+        page.add("航行终端",NETHER_STAR,()->spaceAction(p,"terminal"));
+        page.add("穿戴装备",IRON_CHESTPLATE,()->spaceAction(p,"gear"));
+        page.add("检查氧气",GLASS_BOTTLE,()->spaceAction(p,"oxygen"));
+        page.add("解锁配方",BOOK,()->spaceAction(p,"guide"));
+        page.add("安全返航",COMPASS,()->spaceAction(p,"return"));
+        if (spaceDebugAllowed(p)) {
+            page.add("调试 · 物品目录",CHEST,()->spaceDebug(p,"items"));
+            page.add("调试 · 直达月球",ENDER_PEARL,()->spaceDebug(p,"enter"));
+        }
         page.back(()->mods(p));
         show(p,page);
     }
 
+    private boolean spaceDebugAllowed(Player p) {
+        return spaceAllowed(p) && p.hasPermission("shenggala.dimensions.admin")
+                && !p.hasPermission("shenggala.dimensions.deny.debug");
+    }
+
+    private void spaceDebug(Player p,String action) {
+        if (spaceDebugAllowed(p))
+            run(p,"ShengGalaDimensions","shenggaladimensions:space "+action);
+    }
+
+    private void spaceAction(Player p,String action) {
+        if (!spaceAllowed(p)) return;
+        Plugin dimensions=Bukkit.getPluginManager().getPlugin("ShengGalaDimensions");
+        try {
+            dimensions.getClass().getMethod("openGameplay",Player.class,String.class).invoke(dimensions,p,action);
+        } catch (ReflectiveOperationException failure) {
+            getLogger().log(java.util.logging.Level.WARNING,"Cannot open space action "+action,failure);
+            p.sendMessage("星系终端暂不可用。");
+        }
+    }
+
     private void servers(Player p) {
+        if (!p.hasPermission("galhub.switch")) { home(p); return; }
         Page page=new Page("切换服务器","点击目标服务器即可连接");
         page.add("大厅",COMPASS,()->connect(p,"lobby"))
             .add("生存服",IRON_PICKAXE,()->connect(p,"survival"))
             .add("起床战争",IRON_SWORD,()->connect(p,"bw"))
             .add("每日小游戏",TNT,()->connect(p,"minigames"))
+            .add("第零公理 · 筹备中",NETHER_STAR,()->axiom(p))
             .back(()->home(p));
         show(p,page);
+    }
+
+    private void axiom(Player p) {
+        if (!p.hasPermission("galhub.switch")) { home(p); return; }
+        show(p,new Page("第零公理",
+                "在星光抵达以前 · 官方多人服\n独立 1.7.10 Forge 体验\n正在筹备，开放时间另行公告。")
+                .add("暂未开放",NETHER_STAR,()->{
+                    p.sendMessage("§e第零公理：在星光抵达以前（官方多人服）正在筹备，暂未开放。");
+                    servers(p);
+                }).back(()->servers(p)));
     }
 
     private void connect(Player p,String id) {
@@ -232,32 +439,58 @@ public final class Hub extends JavaPlugin implements Listener {
             return;
         }
         Page page=new Page(combatLabel(p),"选择近战模式，切换输入设备后将重新检查资格");
-        page.add("Java 战斗",IRON_SWORD,()->combat(p,"java"))
-            .add("触屏战斗",DIAMOND_SWORD,()->combat(p,"bedrock"));
+        page.add("Java 战斗",IRON_SWORD,()->combat(p,"java",()->combatPage(p)))
+            .add("触屏战斗",DIAMOND_SWORD,()->combat(p,"bedrock",()->combatPage(p)));
         show(p,page.back(()->home(p)));
     }
 
-    private void combat(Player p,String mode) {
-        if (touch(p)) run(p,"GALTouchCombat","galtouchcombat:touchcombat "+mode);
+    private void combat(Player p,String mode,Runnable render) {
+        if (touch(p)) action(p,"GALTouchCombat","galtouchcombat:touchcombat "+mode,render);
         else p.sendMessage("§e当前输入设备不支持触屏战斗切换。");
     }
 
-    private void settings(Player p) {
-        Page page=new Page("显示设置","菜单偏好仅影响提供原生备选界面的功能");
-        if (enabled("SpigotMasterGAL")) {
-            if (p.hasPermission("mastergal.pack")) page.add("重新请求资源包",CHEST,()->run(p,"SpigotMasterGAL","spigotmastergal:galpack"));
-            page.add("自动选菜单",COMPASS,()->run(p,"SpigotMasterGAL","spigotmastergal:galmenu auto"))
-                .add("原生菜单",CHEST,()->run(p,"SpigotMasterGAL","spigotmastergal:galmenu native"));
+    private void settings(Player p) { requestChat(p,false,true); }
+    private void renderSettings(Player p) {
+        Page page=new Page("显示设置","聊天接收依次切换：全部、游戏内、当前子服、关闭公共聊天");
+        Runnable refresh=()->settings(p);
+        page.add(chatLabel(p),PAPER,()->requestChat(p,true,reopen(p)));
+        page.add("操作后自动返回 · "+(reopen(p)?"开":"关"),LEVER,()->{
+            boolean next=!reopen(p);
+            savePreference(p,next);
+            p.sendMessage(next?"§a已开启操作后自动返回":"§e已关闭操作后自动返回");
+            Bukkit.getScheduler().runTask(this,refresh);
+        });
+        if (enabled("SpigotMaster")) {
+            if (p.hasPermission("mastergal.pack")) page.add("重新请求资源包",CHEST,()->action(p,"SpigotMaster","spigotmaster:galpack",refresh));
+            page.add("自动选菜单",COMPASS,()->action(p,"SpigotMaster","spigotmaster:galmenu auto",refresh))
+                .add("原生菜单",CHEST,()->action(p,"SpigotMaster","spigotmaster:galmenu native",refresh));
         }
-        if (enabled("GALDevice")) page.add("我的设备",COMPASS,()->run(p,"GALDevice","galdevice:device"));
+        if (enabled("GALDevice")) page.add("我的设备",COMPASS,()->action(p,"GALDevice","galdevice:device",refresh));
         if (touch(p)) {
-            page.add("Java 战斗",IRON_SWORD,()->combat(p,"java"))
-                .add("触屏战斗",DIAMOND_SWORD,()->combat(p,"bedrock"));
+            page.add("Java 战斗",IRON_SWORD,()->combat(p,"java",refresh))
+                .add("触屏战斗",DIAMOND_SWORD,()->combat(p,"bedrock",refresh));
         }
         if (enabled("GALKillFeed")) {
-            page.add("击杀广播",PAPER,()->run(p,"GALKillFeed","galkillfeed:killfeed"));
+            page.add("击杀广播",PAPER,()->killfeed(p));
         }
         show(p,page.back(()->home(p)));
+    }
+
+    private void killfeed(Player p) {
+        String status="当前状态暂不可用";
+        try {
+            Plugin plugin=Bukkit.getPluginManager().getPlugin("GALKillFeed");
+            java.lang.reflect.Method method=plugin.getClass().getDeclaredMethod("status",Player.class);
+            method.setAccessible(true);status=String.valueOf(method.invoke(plugin,p));
+        } catch(ReflectiveOperationException unavailable) { /* Keep the status explicitly unknown. */ }
+        Page page=new Page("击杀广播","当前："+status+"\n选择范围或显示位置，操作后刷新");
+        String[] labels={"仅重要击杀","全部击杀","关闭广播","物品栏上方","聊天栏","屏幕顶部"};
+        String[] args={"important","all","off","actionbar","chat","top"};
+        for(int i=0;i<args.length;i++) {
+            String arg=args[i];
+            page.add(labels[i],PAPER,()->action(p,"GALKillFeed","galkillfeed:killfeed "+arg,()->killfeed(p)));
+        }
+        show(p,page.back(()->settings(p)));
     }
 
     private void bedwars(Player p) {
@@ -266,7 +499,7 @@ public final class Hub extends JavaPlugin implements Listener {
         String[] labels={"单人","双人","三人四队","四人四队","四人对战"};
         for (int i=0;i<groups.length;i++) {
             String group=groups[i];
-            page.add(labels[i],IRON_SWORD,()->run(p,"BedWars1058","bw gui "+group));
+            page.add(labels[i],IRON_SWORD,()->new BedWarsNavigation(this).rooms(p,group));
         }
         page.add("离开对局",BARRIER,()->confirm(p,"离开对局","确认离开当前对局？",
                 ()->run(p,"BedWars1058","bw leave"),()->bedwars(p)));
@@ -297,13 +530,13 @@ public final class Hub extends JavaPlugin implements Listener {
         if (luo) {
             String incoming=pending(p,false), outgoing=pending(p,true);
             if (incoming!=null) {
-                page.add("同意请求",EMERALD,()->run(p,"LuoTP","luotp:tpab agree"+incoming))
-                    .add("拒绝请求",BARRIER,()->run(p,"LuoTP","luotp:tpab deny"+incoming));
+                page.add("同意请求",EMERALD,()->action(p,"LuoTP","luotp:tpab agree"+incoming,()->travel(p)))
+                    .add("拒绝请求",BARRIER,()->action(p,"LuoTP","luotp:tpab deny"+incoming,()->travel(p)));
                 if (!incoming.isEmpty()) page.add("拒绝并分享坐标",COMPASS,()->
                     confirm(p,"分享你的位置","拒绝此请求，并将你当前的世界和坐标发给请求者？",
                         ()->run(p,"LuoTP","luotp:tpab location"+incoming),()->travel(p)));
             }
-            if (outgoing!=null) page.add("撤回请求",ARROW,()->run(p,"LuoTP","luotp:tpab cancel"+outgoing));
+            if (outgoing!=null) page.add("撤回请求",ARROW,()->action(p,"LuoTP","luotp:tpab cancel"+outgoing,()->travel(p)));
         } else {
             essentials(page,p,"同意请求","tpaccept",EMERALD);
             essentials(page,p,"拒绝请求","tpdeny",BARRIER);
@@ -322,11 +555,14 @@ public final class Hub extends JavaPlugin implements Listener {
 
     private void essentials(Page page,Player p,String title,String cmd,Material icon) {
         if (p.hasPermission("essentials."+cmd))
-            page.add(title,icon,()->run(p,"Essentials","essentials:"+cmd));
+            page.add(title,icon,()->action(p,"Essentials","essentials:"+cmd,()->travel(p)));
     }
 
     void confirm(Player p,String title,String details,Runnable yes,Runnable no) {
-        show(p,new Page(title,details).add("确认",EMERALD,yes).add("取消",BARRIER,no));
+        show(p,new Page(title,details).add("确认",EMERALD,()->{
+            yes.run();
+            resume(p,no);
+        }).add("取消",BARRIER,no).back(no));
     }
 
     private void request(Player p,boolean luo,boolean here) {

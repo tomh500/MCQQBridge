@@ -1,0 +1,28 @@
+services:
+  deputy:
+    image: ${AFTERGLOW_IMAGE:?use the installed Afterglow image}
+    network_mode: container:afterglow-backend
+    user: "1000:1000"
+    restart: unless-stopped
+    init: true
+    mem_limit: 1100m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    working_dir: /accounts
+    entrypoint: ["python", "/deputy_afterglow.py"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.socket(socket.AF_UNIX).connect('/accounts/afterglow.sock')"]
+      interval: 15s
+      timeout: 4s
+      retries: 4
+    env_file:
+      - ./deputy.env
+      - ../.config/mcqq-afterglow-container.env
+    environment:
+      CHAT_MODEL: mcqq-deputy
+      HOME: /tmp
+      RAYON_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "1"
+    volumes:
+      - ./deputy_afterglow.py:/deputy_afterglow.py:ro
+      - ./data/deputy:/accounts

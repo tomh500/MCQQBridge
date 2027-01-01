@@ -3,11 +3,13 @@ package top.luotiany1.mcqq.clientsdk;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import top.luotiany1.mcqq.crossplay.GalCatalogPages;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.component.DataComponents;
@@ -30,7 +32,18 @@ public final class ClientContent {
 
     static volatile Consumer<List<Catalog>> reiChanged = ignored -> {};
     static volatile boolean jeiActive, reiActive;
-    record Recipe(Identifier id, String label, List<List<ItemStack>> inputs, ItemStack output, String type, int ticks) {}
+    record Recipe(Identifier id, String label, List<List<ItemStack>> inputs, ItemStack output, String type, int ticks) {
+        boolean matches(ItemStack query, boolean usage) {
+            return usage ? inputs.stream().flatMap(List::stream).anyMatch(i -> same(i, query)) : same(output, query);
+        }
+
+        private boolean same(ItemStack a, ItemStack b) {
+            if (!Objects.equals(a.get(DataComponents.ITEM_MODEL), b.get(DataComponents.ITEM_MODEL))) return false;
+            if (custom(a, id.getNamespace())) return true;
+            return a.getItem() == b.getItem()
+                    && Objects.equals(a.get(DataComponents.POTION_CONTENTS), b.get(DataComponents.POTION_CONTENTS));
+        }
+    }
     record Catalog(String namespace, List<ItemStack> items, List<Recipe> recipes) {}
     static Identifier id(String path) {
         return Identifier.fromNamespaceAndPath("mastergal", path);
@@ -81,12 +94,17 @@ public final class ClientContent {
                 || namespace.equals("minecraft") || namespace.equals("mastergal")) {
             throw new IllegalArgumentException("Invalid catalog namespace");
         }
-        List<ItemStack> items = stacks(namespace, data.getAsJsonArray("items"));
-        if (items.stream().anyMatch(item -> !custom(item, namespace))) {
-            throw new IllegalArgumentException("Catalog item has no model ID from the catalog namespace");
+        // creative=false only restricts creative inventory grants, never viewer search.
+        var models = new LinkedHashMap<Identifier, ItemStack>();
+        var items = data.getAsJsonArray("items");
+        if (items.size() > GalCatalogPages.MAX_ITEMS) throw new IllegalArgumentException("Too many items");
+        for (var value : items) {
+            var item = stack(namespace, value.getAsJsonObject());
+            if (!custom(item, namespace)) throw new IllegalArgumentException("Missing catalog model");
+            models.putIfAbsent(item.get(DataComponents.ITEM_MODEL), item);
         }
         JsonArray entries = data.getAsJsonArray("recipes");
-        if (entries.size() > 64) {
+        if (entries.size() > GalCatalogPages.MAX_RECIPES) {
             throw new IllegalArgumentException("Too many recipes");
         }
         List<Recipe> recipes = new ArrayList<>();
@@ -95,13 +113,19 @@ public final class ClientContent {
             var slots = entry.getAsJsonArray("inputs");
             if (slots.size() > 9) throw new IllegalArgumentException("Recipe layout exceeds nine slots");
             List<List<ItemStack>> inputs = new ArrayList<>();
-            for (var slot : slots) inputs.add(stacks(namespace, slot.getAsJsonArray()));
+            for (var slot : slots) {
+                var choices = slot.getAsJsonArray();
+                if (choices.size() > 128) throw new IllegalArgumentException("Too many item variants");
+                List<ItemStack> options = new ArrayList<>();
+                for (var option : choices) options.add(recipeStack(namespace, option.getAsJsonObject(), models));
+                inputs.add(List.copyOf(options));
+            }
             recipes.add(new Recipe(owned(namespace, entry.get("id").getAsString()),
-                    entry.get("label").getAsString(), List.copyOf(inputs), stack(namespace, entry.getAsJsonObject("output")),
+                    entry.get("label").getAsString(), List.copyOf(inputs), recipeStack(namespace, entry.getAsJsonObject("output"), models),
                     entry.has("type") ? entry.get("type").getAsString() : "crafting_shapeless",
                     entry.has("ticks") ? Math.clamp(entry.get("ticks").getAsInt(), 0, 72000) : 0));
         }
-        return new Catalog(namespace, items, List.copyOf(recipes));
+        return new Catalog(namespace, List.copyOf(models.values()), List.copyOf(recipes));
     }
 
     static boolean custom(ItemStack stack, String namespace) {
@@ -119,11 +143,11 @@ public final class ClientContent {
         return JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
     }
 
-    private static List<ItemStack> stacks(String namespace, JsonArray values) {
-        if (values.size() > 128) throw new IllegalArgumentException("Too many item variants");
-        List<ItemStack> result = new ArrayList<>();
-        for (var value : values) result.add(stack(namespace, value.getAsJsonObject()));
-        return List.copyOf(result);
+    private static ItemStack recipeStack(String namespace, JsonObject value, Map<Identifier, ItemStack> models) {
+        var decoded = stack(namespace, value);
+        // Compact recipe descriptors omit PDC. Restore the exact REI entry components and retain the required count.
+        var template = models.get(decoded.get(DataComponents.ITEM_MODEL));
+        return template == null ? decoded : template.copyWithCount(decoded.getCount());
     }
 
     private static ItemStack stack(String namespace, JsonObject value) {
