@@ -96,7 +96,7 @@ def render(event, repo):
             base += (f"/compare/{before}...{head}" if re.fullmatch(r"[0-9a-fA-F]{40,64}", str(before))
                      and set(before) != {"0"} else f"/commit/{head}")
         for commit in commits[:3]:
-            lines.append(f"> {text(commit.get('message'), 100)}")
+            lines.append(f"**提交说明**：{text(commit.get('message'), 100)}")
     else:
         item = payload.get("pull_request") or payload.get("issue") or {}
         number = item.get("number") or payload.get("number")
@@ -237,7 +237,7 @@ class GitHubNotifications:
                 payload = {**payload, "pull_request": item}
         return {**event, "payload": payload}
 
-    def enqueue(self, db, repo, event, content):
+    def delivery_key(self, repo, event):
         key = str(event["id"])
         payload = event.get("payload") or {}
         sha = payload.get("head") or payload.get("after") or ""
@@ -245,7 +245,12 @@ class GitHubNotifications:
         if (event.get("type") == "PushEvent" and ref.startswith(("refs/heads/", "refs/tags/"))
                 and re.fullmatch("[0-9a-f]{40,64}", sha) and sha.strip("0")):
             prefix = "main" if ref == "refs/heads/main" else f"push:{ref}"
-            key = f"{prefix}:{repo.casefold()}:{sha}"
+            return f"{prefix}:{repo.casefold()}:{sha}"
+        return key
+
+    def enqueue(self, db, repo, event, content):
+        key = self.delivery_key(repo, event)
+        if key != str(event["id"]):
             if not db.execute("INSERT OR IGNORE INTO events VALUES (?, ?)", (key, time.time())).rowcount:
                 return
         db.executemany("INSERT OR IGNORE INTO deliveries VALUES (?, ?, ?)",
@@ -280,9 +285,18 @@ class GitHubNotifications:
             break
         with self.database() as db:
             db.execute("INSERT OR IGNORE INTO repositories VALUES (?, ?)", (repo, since))
-            for row in reversed(pending):
-                event = {"id": f"activity:{row['id']}", "type": "PushEvent", "actor": row.get("actor"),
-                         "payload": {"ref": row["ref"], "before": row.get("before"), "head": row["after"]}}
+        for row in reversed(pending):
+            event = {"id": f"activity:{row['id']}", "type": "PushEvent", "actor": row.get("actor"),
+                     "payload": {"ref": row["ref"], "before": row.get("before"), "head": row["after"]}}
+            with self.database() as db:
+                if db.execute("SELECT 1 FROM events WHERE id=?", (self.delivery_key(repo, event),)).fetchone():
+                    continue
+            try:
+                event = await self.enrich(session, event, repo)
+            except GitHubAPIError as error:
+                if error.status not in (404, 410):
+                    raise
+            with self.database() as db:
                 self.enqueue(db, repo, event, render(event, repo))
         self.last_activity[repo] = started
 

@@ -186,8 +186,9 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         repos.append({"full_name": "tomh500/hidden", "private": True})
         row = {"id": 22, "activity_type": "push", "timestamp": now, "after": "a"*40,
                "ref": "refs/heads/master"}
+        detail = ({"commit": {"message": "修复自动通知"}}, None)
         m.request = AsyncMock(side_effect=[(repos, None), ([row], "a+b"),
-            ([dict(row, id=21, ref="refs/heads/topic")], None), ([row], None)])
+            ([dict(row, id=21, ref="refs/heads/topic")], None), detail, detail, ([row], None), detail])
         await m.repositories(None)
         await m.check_public_pushes(None)
         self.assertEqual(m.repos, names)
@@ -196,6 +197,8 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         await self.collect([{**issue(9, "PushEvent"), "payload": {**row, "commits": [{"message":"x"}]}}])
         await m.deliver()
         self.assertEqual(self.send.await_count, 3)
+        for call in self.send.await_args_list:
+            self.assertIn("修复自动通知", call.kwargs["markdown"]["content"])
 
     async def test_public_metadata_fallback_and_history(self):
         self.cfg["watch_all_pushes"] = True
