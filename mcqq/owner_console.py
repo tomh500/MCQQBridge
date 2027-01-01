@@ -20,6 +20,7 @@ TARGETS = {"代理": "proxy", "大厅": "lobby", "生存": "survival", "起床":
            "小游戏": "minigames", "接口": "qq-api", "机器人": "qq-bot"}
 ACTIONS = {"启动": "start", "停止": "stop", "重启": "restart", "备份": "backup"}
 HELP = ("总代超级管理员\n/cmd 状态 | 在线 | 诊断 生存 | 用量 | 审计 10\n"
+        "/cmd 唤醒电脑 | Codex 任务描述（只读）\n"
         "/cmd 提醒 状态 | 提醒 测试 文本 | 提醒 重载\n"
         "/cmd 日报 一群 昨天 | 公告 全服 内容 | 维护 开 15分钟 | 维护 关\n"
         "/cmd 启动/停止/重启/备份 目标\n目标 " + "、".join(TARGETS) +
@@ -120,6 +121,8 @@ def group_for(bot, alias):
 
 
 def parse_change(text):
+    if text in ("唤醒电脑", "wake-up", "wake-pc"):
+        return "wake", None
     args = text.split()
     if len(args) == 2 and args[0] in ACTIONS:
         target = TARGETS.get(args[1], args[1])
@@ -139,6 +142,10 @@ def parse_change(text):
 
 async def execute(bot, uid, op, value):
     cfg = bot.settings
+    if op == "wake":
+        from .owner_work import wake
+        await wake()
+        return "已发送唤醒包，尚未确认电脑上线。"
     if op in ACTIONS.values():
         result = await native(uid, op, value, "--confirm")
         if value == "qq-bot":
@@ -182,6 +189,9 @@ async def dispatch(bot, uid, text):
     cfg = bot.settings
     with connection(cfg) as db:
         init(db)
+    if text.startswith(("Codex ", "codex ")):
+        from .owner_work import consult
+        return await consult(bot, text[6:].strip())
     if text == "预算":
         from .llm_worker_client import call
         info = (await call(bot.group_ai.config, "/usage", timeout=40))["budget"]

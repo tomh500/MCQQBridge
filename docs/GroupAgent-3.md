@@ -17,11 +17,11 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-  Master[C++ Luo Master] -. lifecycle .-> Units[systemd 用户服务]
+  Master[C++ Luo Master] -- lifecycle --> Units[systemd 用户服务]
   Units --> QQ[QQ Gateway]
   Units --> API[MCQQ API]
   Units --> W[LLM Worker]
-  QQ --> Agent[GroupAgent Harness]
+  QQ --> Agent[GroupAgent / OpenAI Agents SDK]
   QQ --> Direct[日报 / 成员分析 / 提醒复核]
   QQ --> Services[GitHub / 娱乐 / 其他插件]
   QQ --> Private[Afterglow 私聊]
@@ -48,7 +48,7 @@ flowchart TD
 | afterglow.py、afterglow_profiles.py | 仅私聊授权用户及其人格、会话和显式导入，不把群上下文自动送往私聊。私聊独立服务的外部调用不在本 Worker 账本内。 |
 | owner_console.py、group_reports.py、plugins/member_intel.py | 私聊身份校验后查询预算。日报、摘要和分析继续用 Direct，保留批处理、图表和降级逻辑。 |
 
-OpenAI Agents SDK 的会话接口与现有异步历史层有重叠。LangGraph 的检查点适合可恢复的多步骤工作流，现有只读工具最多追加一次推理。Mem0 的模型提取和独立向量存储会引入额外调用及数据副本。本次沿用 SQLite、MySQL 和现有检索，未新增托管记忆服务。维护性评估限于接口和项目依赖，未对三个候选做实机性能比较。
+OpenAI Agents SDK 0.30.0 执行 Runner 和白名单工具，最多两轮，关闭追踪。GatewayModel 通过原有网关推理，保留异步历史层。LangGraph 的检查点适合可恢复的多步骤工作流，现有只读工具最多追加一次推理。Mem0 的模型提取和独立向量存储会引入额外调用及数据副本。本次沿用 SQLite、MySQL 和现有检索，未新增托管记忆服务。维护性评估限于接口和项目依赖，未对三个候选做实机性能比较。
 
 ## 配置与行为
 
@@ -101,10 +101,19 @@ limits:
 4. 恢复旧后端时还原备份配置及对应代码，按相同顺序重启。新增表可保留。正常回滚不还原整个业务库，防止丢失升级后的新消息和绑定。保留新周期账本。
 5. SnowLuma 源码 f2ea335 的 packages/onebot/src/instance.ts 在 statusCommand.enabled 为 false 时直接放行。用 `python -m mcqq.migrate_agent --snowluma account.json account.next.json` 生成关闭 enabled 和 swallow 的账号配置，核对后由实例加载。现有 #sl 仍精确映射 /伺服器情报，未安装 SnowLuma 时无需额外部署。
 
+
 ## 控制面
 
-沿用 tomh500/LuoMaster 的 CONTRACT.md。节点 mcqq-api 与 mcqq-worker 无相互依赖，mcqq-bot depends_on 两者，均设 save 为 false。由安装方在既有生命周期分派器中仅将这三个 ID 转交运行账号执行 `python -m mcqq.luo_lifecycle status mcqq-bot` 等调用。只允许 status、start、stop。状态码 0 为 active，3 为 inactive，2 为异常。systemd 承担 Restart=on-failure，业务就绪另查 Worker 与 QQ 日志。既有游戏分派器必须保留。当前只验证了适配器与用户服务，C++ 进程尚未获得用户服务管理权限。
+LuoMaster 36f63ce 提供独立 Linux 目标 luo-mcqq，复用 lifecycle 和 Node。安装到服务用户的 ~/.local/bin，examples 下对应的 service 和 timer 放入 ~/.config/systemd/user。将 mcqq/luo_lifecycle.py 设为 0700，运行 systemctl --user daemon-reload 和 systemctl --user enable --now luo-mcqq.timer。用 luo-mcqq check "$HOME/qqbot-mc/mcqq/luo_lifecycle.py" 检查状态。
 
-## 验证
+每轮结束约两分钟后再次检查。状态 0 正常，3 人工停止，4 失败，2 未知。仅恢复失败单元，启动 Bot 前要求 API 和 Worker 都运行。通过 journalctl --user -u luo-mcqq.service 查看结果。业务就绪另查 QQ 连接与 Worker。游戏备份节点保持独立。
 
-2027-01-01 基线 273 项，跳过 15。新版本 Python 282 项中 267 项通过、15 项跳过，Node 4 项通过。覆盖跨时段路由、关闭日、限流、停用、去重、隔离、记忆管理、工具、图片、引用、旧后端与预算。另用本地合成 QQ 事件、真实订阅 Worker、模拟群发送验证重开数据库后的两条记录。尚缺真实群收发、独立 Codex 登录、外部容器升级及 C++ 跨用户控制面验收。
+## 私信与执行器
+
+主人私信 /cmd 唤醒电脑 经 60 秒一次性确认后调用固定 wakeonlan。目标来自本机 ~/.bashrc 中单一的 wake-pc 别名，仅解析固定格式，禁止传入地址。/cmd Codex 任务描述 走独立只读执行器，缺少独立登录则拒绝。群聊默认保持订阅网关，管理员可按前文手动切换。未安装 DSH，未开启第三方模型。Afterglow 0.4.2 保留原私聊入口，工作命令由 QQ Gateway 截取。未开放 RDP 或终端转发。
+
+## 验证与回滚
+
+2027-01-01 Python 284 项中 269 通过、15 跳过，前一阶段 Node 4 项通过。WSL 模拟生命周期通过恢复、只查、依赖停用及异常场景。生产三单元状态正常，重启后 QQ 重连。SDK 经真实订阅 Worker 调用 gpt-6-luna 返回指定数字，独立 Codex 未登录时拒绝。Afterglow 健康检查为 0.4.2。尚缺真实 QQ 群聊和私聊往返、关机唤醒、远程工作以及精确费用对比。
+
+回退本轮先停用并停止 luo-mcqq.timer 和对应 oneshot，停止 Bot 和 Worker。从运行目录 backups/supervisor-20270101-112641 还原四个原模块到 mcqq，撤下本轮新增的 sdk_agent.py、owner_work.py、Bot 的 95-agents.conf、监管单元与二进制，重载用户单元后依次启动 Worker、Bot。SDK 单独安装在 .agents-030，仅 Bot 通过 PYTHONPATH 加载。无需还原数据库。Afterglow 可单独从 .backups/mcqq3-20270101-111145 恢复 compose 配置，先核对数据兼容性，保留后续消息。

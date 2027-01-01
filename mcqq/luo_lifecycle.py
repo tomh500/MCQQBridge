@@ -10,7 +10,7 @@ UNITS = {"mcqq-api": "mcqq-api.service", "mcqq-worker": "mcqq-llm-worker.service
 
 
 def control(action, node):
-    if node not in UNITS or action not in ("start", "stop", "status"):
+    if node not in UNITS or action not in ("start", "stop", "status", "recover"):
         return 2
     unit = UNITS[node]
 
@@ -22,10 +22,14 @@ def control(action, node):
         result = call("show", "--property=ActiveState", "--value")
         if result.returncode:
             return 2
-        return {"active": 0, "inactive": 3}.get(result.stdout.strip(), 2)
+        return {"active": 0, "inactive": 3, "failed": 4}.get(result.stdout.strip(), 2)
 
     if action == "status":
         return status()
+    if action == "recover":
+        if status() != 4:
+            return 2
+        action = "start"
     if call(action).returncode:
         return 2
     for _ in range(30):
@@ -43,6 +47,6 @@ if __name__ == "__main__":
         code = control(action, node)
     except (OSError, subprocess.TimeoutExpired):
         code = 2
-    if node in UNITS and action in ("start", "stop", "status"):
+    if node in UNITS and action in ("start", "stop", "status", "recover"):
         logging.warning("LuoMaster action=%s node=%s result=%d", action, node, code)
     sys.exit(code)

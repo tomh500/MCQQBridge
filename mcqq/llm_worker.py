@@ -173,6 +173,12 @@ def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
         context = payload.get("context") or {"category": "batch", "role": "member"}
         if not isinstance(context, dict) or context.get("role", "member") not in ("owner", "admin", "member"):
             raise ValueError("invalid_context")
+        private_codex = context.get("task") == "owner_codex"
+        if private_codex:
+            if mode != "chatgpt" or context.get("category") != "chat" or context.get("role") != "owner":
+                raise ValueError("invalid_context")
+            if not (cfg.get("chatgpt") or {}).get("codex"):
+                raise LLMUnavailable("sign_in_required")
         moderation = context.get("category") == "moderation"
         if moderation:
             if mode != "chatgpt":
@@ -221,7 +227,7 @@ def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
                 raise LLMUnavailable("api_quota_unavailable")
             try:
                 if mode == "chatgpt":
-                    if category == "chat" and chatgpt.get("executor") == "codex":
+                    if private_codex or (category == "chat" and chatgpt.get("executor") == "codex"):
                         from .codex_executor import execute_turn
                         data = await execute_turn(chatgpt["codex"], messages, model, effort, limit)
                     else:

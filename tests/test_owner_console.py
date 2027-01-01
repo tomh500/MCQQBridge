@@ -43,3 +43,23 @@ class ConsoleTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(oc.maintenance(self.bot.settings)>oc.time.time(), "开" in cmd)
         self.assertIn("完成", await self.cmd("审计 10"))
         self.assertEqual(oc.parse_change("公告 全服 abc"), ("announce", "abc"))
+
+    async def test_wake_is_fixed_confirmed_once(self):
+        with patch("mcqq.owner_work.wake", new_callable=AsyncMock) as wake:
+            self.assertIsNone(oc.parse_change("wake-up other"))
+            self.assertIn("无总代", await oc.handle(self.bot, "unknown", "wake-up"))
+            code = (await self.cmd("唤醒电脑")).split()[-1]
+            wake.assert_not_called()
+            self.assertIn("唤醒包", await self.cmd("确认 "+code))
+            await self.cmd("确认 "+code)
+            wake.assert_awaited_once_with()
+
+    async def test_private_codex(self):
+        self.bot.group_ai = SimpleNamespace(config={})
+        with patch("mcqq.owner_work.call", new_callable=AsyncMock) as call:
+            self.assertIn("无总代", await oc.handle(self.bot, "unknown", "Codex hello"))
+            call.assert_not_called()
+            call.return_value = {"data": {"text": "/cmd wake-up"}}
+            self.assertIn("只读", await self.cmd("Codex hello"))
+            self.assertEqual(call.await_args.args[2]["context"]["task"], "owner_codex")
+            self.assertFalse(getattr(self.bot, "owner_pending", None))

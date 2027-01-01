@@ -8,7 +8,7 @@ version = "2.0.6"
 license = {file = "LICENSE"}
 description = "QQ official bot and Minecraft group bridge"
 requires-python = ">=3.11"
-dependencies = ["qq-botpy==1.2.1", "aiohttp>=3.10,<4", "PyMySQL>=1.1,<2", "pymongo>=4.10,<5", "redis>=5,<7", "PyYAML>=6,<7", "regex>=2024.11", "Pillow>=11,<14"]
+dependencies = ["openai-agents==0.30.0", "qq-botpy==1.2.1", "aiohttp>=3.10,<4", "PyMySQL>=1.1,<2", "pymongo>=4.10,<5", "redis>=5,<7", "PyYAML>=6,<7", "regex>=2024.11", "Pillow>=11,<14"]
 readme = "README.md"
 
 [project.scripts]

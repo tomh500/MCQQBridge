@@ -2,7 +2,6 @@
 import asyncio
 from contextlib import closing
 from datetime import datetime
-import json
 import logging
 import re
 import secrets
@@ -115,23 +114,11 @@ class GroupAgent:
         clock = not visual and scope.get("role", "member") in tools.get("clock", [])
         if clock:
             messages[0]["content"] += '\n如需查询北京时间，仅输出 {"tool":"clock"}。'
-        answer = await self.ai.complete(messages, max_tokens=limit)
+        from .sdk_agent import run_turn
+        answer = await run_turn(self.ai, messages, limit, visual, clock)
         if answer.strip() == "[SKIP]" and scope.get("trigger") == "proactive":
             return None
-        if not answer.lstrip().startswith("{") or visual:
-            return answer
-        try:
-            action = json.loads(answer)
-        except ValueError:
-            return answer
-        if not isinstance(action, dict) or "tool" not in action:
-            return answer
-        if not clock or action != {"tool": "clock"}:
-            return "该工具未获授权。"
-        with request_scope(task="tool_result"):
-            return await self.ai.complete([*messages, {"role": "assistant", "content": answer},
-                {"role": "user", "content": "北京时间 " + datetime.now(ZONE).isoformat() + "，请直接回答。"}],
-                max_tokens=limit)
+        return answer
 
     async def admin(self, group, command, event):
         from .agent_memory import manage
