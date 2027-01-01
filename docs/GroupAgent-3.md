@@ -1,0 +1,110 @@
+# MCQQBridge 3.0 群助手迁移与运维
+
+审计基线为 MCQQBridge dd33efa 和 LuoMaster 6146bae。源码分支 feature/luo-groupagent-3。下图虚线表示需要控制面安装方配置的边界。
+
+## 旧链路
+
+```mermaid
+flowchart LR
+  QQ --> Bot --> GroupAI --> AstrBotChat --> AstrBot
+  AstrBot --> Ticket[一次性授权网关] --> Worker --> ChatGPT
+  GroupAI --> Worker
+  Bot --> Afterglow
+  Bot --> API --> Minecraft
+```
+
+## 新链路
+
+```mermaid
+flowchart TD
+  Master[C++ Luo Master] -. lifecycle .-> Units[systemd 用户服务]
+  Units --> QQ[QQ Gateway]
+  Units --> API[MCQQ API]
+  Units --> W[LLM Worker]
+  QQ --> Agent[GroupAgent Harness]
+  QQ --> Direct[日报 / 成员分析 / 提醒复核]
+  QQ --> Services[GitHub / 娱乐 / 其他插件]
+  QQ --> Private[Afterglow 私聊]
+  QQ --> API --> MC[BungeeCord / Spigot / Crossplay]
+  Agent <--> History[短期历史 / 资料 / 长期记忆]
+  Agent --> G[LLM Gateway]
+  Direct --> G
+  G --> W
+  G --> Protocol[已有直连 API 协议适配器]
+  W --> Budget[订阅预算与任务路由]
+  Budget --> Subscription[授权 ChatGPT]
+  Budget -. 独立授权 .-> Codex[Codex 文本执行器]
+```
+
+## 依赖审计与取舍
+
+| 模块 | 数据与执行边界 |
+|---|---|
+| bot.py、commands.py、config.py | SDK 身份、允许群与指令群交集、缓存、命令、转发、任务启停。保留绑定、白名单、跨服、GitHub、娱乐与 #sl 原入口。 |
+| group_ai.py、group_agent.py | GroupAI 保留历史门面、角色、图像、引用、过滤和群锁。Harness 判断是否参与、选人格、限制工具与多步任务。 |
+| llm_gateway.py、llm_transport.py | Direct 和 Agent 共用 complete。保留 Responses、Chat Completions、Anthropic Messages 与自定义兼容 API。直连 API 和订阅是不同计费边界，Worker 的 API 地址仍限官方。 |
+| llm_worker.py、llm_budget.py、cycle_budget.py | 订阅登录与共享检查、串行采样、原有分钟和小时预检、跨功能周期账本。额度不足不自动改用付费 API。 |
+| astrbot_chat.py、llm_astrbot_gateway.py | 旧配置未指定 backend 且有 astrbot_chat 时仍可按旧方式工作。迁移后不加载群聊客户端，关闭旧 TCP 网关。保留兼容代码供回滚。 |
+| afterglow.py、afterglow_profiles.py | 仅私聊授权用户及其人格、会话和显式导入，不把群上下文自动送往私聊。私聊独立服务的外部调用不在本 Worker 账本内。 |
+| owner_console.py、group_reports.py、plugins/member_intel.py | 私聊身份校验后查询预算。日报、摘要和分析继续用 Direct，保留批处理、图表和降级逻辑。 |
+
+OpenAI Agents SDK 的会话接口与现有异步历史层有重叠。LangGraph 的检查点适合可恢复的多步骤工作流，现有只读工具最多追加一次推理。Mem0 的模型提取和独立向量存储会引入额外调用及数据副本。本次沿用 SQLite、MySQL 和现有检索，未新增托管记忆服务。维护性评估限于接口和项目依赖，未对三个候选做实机性能比较。
+
+## 配置与行为
+
+以下为已有 group-ai.yml 的增量示例。保持原有 socket、权限、登录和路径配置。
+
+```yaml
+backend: harness
+mode: chatgpt
+agent:
+  enabled: true
+  proactive: true
+  cooldown_seconds: 60
+  groups:
+    "example-group":
+      persona: "你是小鱼，简洁自然地参与讨论。"
+      bot_ids: ["example-bot"]
+      tools:
+        clock: [admin, owner]
+      events:
+        欢迎: "向新成员问好"
+      schedule:
+        "12:30": "问问大家午餐吃了什么"
+chatgpt:
+  chat_model: gpt-6-luna
+  chat_effort: medium
+  night_model: gpt-6-luna
+  night_effort: low
+  summary_model: gpt-6-luna
+limits:
+  enabled: true
+  all_day: true
+  tokens_per_minute: 48000
+  image_tokens: 2048
+  hourly_points: 4
+  coarse_per_hour: 60
+  unverified_per_hour: 3
+```
+
+- 北京时间 07:00 至 18:00 前主动用 Medium，其余时段主动用 Low。明确 @ 全天 Medium，跳过随机抽样。模型目录与实测支持这两档，订阅差价未确认。提醒复核沿用 Sol Low。可用 tool_model 和 tool_effort 指定已授权的工具后续模型。
+- SDK @ 回调、OpenID、结构化 mentions 和 settings.yml 的 group_ai_mention_names 文本别名均可触发。普通消息用 secrets.randbelow(1000) 小于 15 判定，七天内按群和事件持久化去重。消息上限、冷却、预算及模型跳过都会降低实际发言率。无法识别的第三方机器人需加入 bot_ids。
+- 管理员可用 /群助手 暂停、恢复、关闭主动、开启主动、触发 欢迎、记忆、记忆 10、添加 内容、修正 标识 内容、删除 标识。每条命令均以 /群助手 和空格开头。查看结果在当前群可见。默认不删除旧记忆，显式设置正整数 memory_days 会按日清理超过该天数的本群长期记忆，启用前备份。记忆筛选不能保证事实正确。
+- 工具只开放显式授权的北京时间查询。群文本不会传入 shell。Codex 适配器需要独立服务账号的有效官方登录、chatgpt.executor 设为 codex、chatgpt.codex 下 binary 和 home 绝对路径。只支持文本，使用临时只读目录并禁用 shell 等能力。未开通独立登录时保持现有 ChatGPT 桥，不能将额度查询凭据拿来启动推理。
+- 私聊所有者使用 /cmd 预算。按官方 resets_at 分桶，原 llm_reservations 幂等导入 agent_usage。6% 预警、7.5% 仅保留明确 @ 和提醒复核、8% 拦截后续订阅请求。model_calls 和 task_calls 可分别配置模型和任务次数上限。前后读数含其他会话、延迟及取整误差，单次请求也可能跨阈值。读数不变时标记不可验证并保守限制，缺失样本时原严格任务拒绝，其他请求走兜底上限。输入 token 只用于限速。无法据此保证真实消耗精确低于 8%。
+
+## 升级和回滚
+
+1. 核对实际服务路径、进程、源码哈希及授权模型。保留私有配置和 SQLite 一致性备份，核对外部存储选择。不要把配置、消息或密钥提交到 Git。
+2. 用 `python -m mcqq.migrate_agent group-ai.yml group-ai.next.yml --personas /path/to/data_v4.db` 生成权限 0600 的新文件。人格按系统提示词唯一精确匹配，已有 examples 优先。原有 group_ai_history、group_ai_memory、group_ai_profiles 和外部存储继续使用。首次启动增建 agent_events、agent_switch 和 agent_usage。未导入 AstrBot 独有的私聊记录。
+3. 先停 mcqq-bot，再停 mcqq-llm-worker，安装已验证文件及候选配置。先启动 Worker，检查 /health、/usage 和模型，再启动 Bot，核对 on_ready、群数、错误和重启计数。API 和游戏服无需重启。
+4. 恢复旧后端时还原备份配置及对应代码，按相同顺序重启。新增表可保留。正常回滚不还原整个业务库，防止丢失升级后的新消息和绑定。保留新周期账本。
+5. SnowLuma 源码 f2ea335 的 packages/onebot/src/instance.ts 在 statusCommand.enabled 为 false 时直接放行。用 `python -m mcqq.migrate_agent --snowluma account.json account.next.json` 生成关闭 enabled 和 swallow 的账号配置，核对后由实例加载。现有 #sl 仍精确映射 /伺服器情报，未安装 SnowLuma 时无需额外部署。
+
+## 控制面
+
+沿用 tomh500/LuoMaster 的 CONTRACT.md。节点 mcqq-api 与 mcqq-worker 无相互依赖，mcqq-bot depends_on 两者，均设 save 为 false。由安装方在既有生命周期分派器中仅将这三个 ID 转交运行账号执行 `python -m mcqq.luo_lifecycle status mcqq-bot` 等调用。只允许 status、start、stop。状态码 0 为 active，3 为 inactive，2 为异常。systemd 承担 Restart=on-failure，业务就绪另查 Worker 与 QQ 日志。既有游戏分派器必须保留。当前只验证了适配器与用户服务，C++ 进程尚未获得用户服务管理权限。
+
+## 验证
+
+2027-01-01 基线 273 项，跳过 15。新版本 Python 282 项中 267 项通过、15 项跳过，Node 4 项通过。覆盖跨时段路由、关闭日、限流、停用、去重、隔离、记忆管理、工具、图片、引用、旧后端与预算。另用本地合成 QQ 事件、真实订阅 Worker、模拟群发送验证重开数据库后的两条记录。尚缺真实群收发、独立 Codex 登录、外部容器升级及 C++ 跨用户控制面验收。

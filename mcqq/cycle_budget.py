@@ -44,8 +44,10 @@ class CycleBudget:
             WHERE reset=? OR (reset IS NULL AND created>?) GROUP BY model""", (reset, now-604800)).fetchall()
         spent = round(sum(r[2] or 0 for r in rows), 6)
         missing = sum(r[3] for r in rows)
-        return dict(reset=reset, account_remaining=100-sample["used_percent"] if known else None,
-                    observed=spent, unverified=not known or bool(missing), uncertain_calls=missing,
+        coarse = db.execute("""SELECT COUNT(*) FROM agent_usage
+            WHERE reset=? AND cost=0 AND model!='legacy'""", (reset,)).fetchone()[0]
+        return dict(coarse_calls=coarse, reset=reset, account_remaining=100-sample["used_percent"] if known else None,
+                    observed=spent, unverified=not known or bool(missing or coarse), uncertain_calls=missing,
                     level="stop" if spent >= 8 else "restricted" if spent >= 7.5 else "warning" if spent >= 6 else "normal",
                     models={m: dict(calls=n, inputs=i, cached=c, outputs=o) for m,n,_,_,i,c,o in rows})
 
@@ -63,7 +65,10 @@ class CycleBudget:
                 raise LLMUnavailable("cycle_restricted")
             if state["unverified"]:
                 count = db.execute("SELECT COUNT(*) FROM agent_usage WHERE created>?", (self.clock()-3600,)).fetchone()[0]
-                if count >= self.cfg.get("unverified_per_hour", 3):
+                cap = self.cfg.get("unverified_per_hour", 3)
+                if self.valid(sample) and not state["uncertain_calls"]:
+                    cap = self.cfg.get("coarse_per_hour", 60)
+                if count >= cap:
                     raise LLMUnavailable("quota_unavailable")
             if state["level"] != "normal":
                 log.warning("Subscription budget %s %.2f", state["level"], state["observed"])

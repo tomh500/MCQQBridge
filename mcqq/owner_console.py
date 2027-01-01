@@ -187,7 +187,7 @@ async def dispatch(bot, uid, text):
         info = (await call(bot.group_ai.config, "/usage", timeout=40))["budget"]
         reset = info["reset"]
         reset = datetime.fromtimestamp(reset, BEIJING).strftime("%Y-%m-%d %H:%M") if reset else "未知"
-        lines = ["预算不可验证" if info["unverified"] else "账号差值估算，非机器人精确账单",
+        lines = ["预算不可验证，账号读数不足以精确归因" if info["unverified"] else "账号差值估算，非机器人精确账单",
                  f"观测 {info['observed']:.3f}% / 8%  {info['level']}",
                  f"账号剩余 {info['account_remaining']}%  北京时间重置 {reset}" if info["account_remaining"] is not None
                  else f"账号余量未知  北京时间重置 {reset}"]

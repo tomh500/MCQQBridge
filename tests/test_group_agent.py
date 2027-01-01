@@ -140,6 +140,15 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(LLMUnavailable):
             budget.begin(None,"luna","mention")
 
+    def test_coarse_readings_cannot_be_treated_as_free(self):
+        budget = CycleBudget(self.db, {"coarse_per_hour": 1}, clock=lambda: 100)
+        sample = dict(source="official-account-rateLimits",sampled_at=99,resets_at=200,used_percent=5)
+        token = budget.begin(sample, "luna", "proactive")
+        budget.finish(token, sample, {"usage":{"input_tokens":123}})
+        self.assertTrue(budget.report(sample)["unverified"])
+        with self.assertRaises(LLMUnavailable):
+            budget.begin(sample, "sol", "mention")
+
     def test_migrate_and_sl(self):
         with sqlite3.connect(self.db) as db:
             db.execute("CREATE TABLE personas(system_prompt,begin_dialogs)")
