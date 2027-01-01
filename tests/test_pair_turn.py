@@ -59,8 +59,9 @@ class PairTests(unittest.IsolatedAsyncioTestCase):
     async def test_normal_rate_and_skip(self):
         with patch("mcqq.group_agent.secrets.randbelow", return_value=15):
             self.assertFalse(self.agent.claim("g","event","proactive",self.now))
-        messages = [{"content": "群聊"}]
-        with request_scope(trigger="proactive",pair_turn=True), patch("mcqq.sdk_agent.run_turn",return_value="[SKIP]"):
+        messages = [{"role":"system", "content": "群聊"}, {"role":"user", "content":"你好"}]
+        self.ai.complete = AsyncMock(return_value="[SKIP]")
+        with request_scope(trigger="proactive",pair_turn=True):
             self.assertIsNone(await self.agent.run("g",messages,100,False))
         self.assertIn("始终尊敬",messages[0]["content"])
 

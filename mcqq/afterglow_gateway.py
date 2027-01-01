@@ -8,6 +8,7 @@ import uuid
 
 from aiohttp import web
 
+from . import dsh
 from .config import read_mapping
 from .llm_worker_client import LLMUnavailable, call
 
@@ -38,12 +39,18 @@ def application(config, peer, key):
                    "group": "__afterglow__", "task": "afterglow", "trigger": "private"}}
         if body["model"] == "mcqq-deputy":
             payload["context"].update(group="__deputy__", task="deputy_chat")
+        async def complete(context):
+            return (await call(config, "/complete", {**payload, "messages": context}))["data"]["text"]
+
         try:
-            result = (await call(config, "/complete", payload))["data"]
+            if dsh.enabled():
+                text = await dsh.run(payload["messages"], complete)
+            else:
+                text = await complete(payload["messages"])
         except LLMUnavailable as exc:
             return web.json_response({"error": {"code": exc.code}}, status=403)
         base = {"id": "chatcmpl-" + uuid.uuid4().hex, "created": int(time.time()), "model": body["model"]}
-        answer = {"role": "assistant", "content": result["text"]}
+        answer = {"role": "assistant", "content": text}
         if body.get("stream"):
             chunks = [{**base, "object": "chat.completion.chunk",
                        "choices": [{"index": 0, "delta": delta, "finish_reason": reason}]}
