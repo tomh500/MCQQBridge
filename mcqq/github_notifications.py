@@ -9,6 +9,7 @@ import time
 from contextlib import closing, contextmanager
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import parse_qs, urlencode
 
 import aiohttp
 
@@ -32,6 +33,8 @@ def configured(settings):
     if not isinstance(owner, str) or not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?", owner):
         raise ValueError("github_notifications.owner must be a GitHub account name")
     selected = cfg.get("events", DEFAULT_EVENTS)
+    if type(cfg.get("watch_all_pushes", False)) is not bool:
+        raise ValueError("github_notifications.watch_all_pushes must be boolean")
     watch = cfg.get("watch_main", [])
     if not isinstance(watch, list) or any(not isinstance(name, str) or
             not re.fullmatch(r"[A-Za-z0-9_.-]+", name) for name in watch):
@@ -138,6 +141,10 @@ class GitHubNotifications:
         self.poll_interval = config["poll_seconds"]
         self.etags = {}
         self.repos = []
+        self.all_pushes = config.get("watch_all_pushes", False) and "push" in config["events"]
+        self.pushed = {}
+        self.checked = {}
+        self.last_activity = {}
         self.watch = {name.casefold() for name in config.get("watch_main", [])} if "push" in config["events"] else set()
         self.refresh_at = 0
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -146,12 +153,15 @@ class GitHubNotifications:
                 CREATE TABLE IF NOT EXISTS repositories (name TEXT PRIMARY KEY);
                 CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, seen REAL NOT NULL);
                 CREATE TABLE IF NOT EXISTS main_heads (repo TEXT PRIMARY KEY, sha TEXT, baseline REAL);
+                CREATE TABLE IF NOT EXISTS activity_start (owner TEXT PRIMARY KEY, since REAL NOT NULL);
                 CREATE TABLE IF NOT EXISTS receipts (
                     event TEXT, recipient TEXT, message_id TEXT, sent REAL, PRIMARY KEY(event, recipient));
                 CREATE TABLE IF NOT EXISTS deliveries (
                     event TEXT NOT NULL, recipient TEXT NOT NULL, markdown TEXT NOT NULL,
                     PRIMARY KEY (event, recipient));
             """)
+            if self.all_pushes:
+                db.execute("INSERT OR IGNORE INTO activity_start VALUES (?, ?)", (config["owner"], time.time()))
             if "initialized_at" not in {row[1] for row in db.execute("PRAGMA table_info(repositories)")}:
                 db.execute("ALTER TABLE repositories ADD COLUMN initialized_at REAL")
                 # Older databases kept receipt times only; retain the original observation baseline.
@@ -164,7 +174,7 @@ class GitHubNotifications:
         with closing(sqlite3.connect(self.path)) as db, db:
             yield db
 
-    async def request(self, session, path, *, etag=None, expected=list):
+    async def request(self, session, path, *, etag=None, expected=list, activity_page=False):
         headers = {"Accept": "application/vnd.github+json", "User-Agent": "MCQQBridge-GitHub-Notifications"}
         if self.token:
             headers["Authorization"] = "Bearer " + self.token
@@ -182,26 +192,34 @@ class GitHubNotifications:
             value = await response.json()
             if not isinstance(value, expected):
                 raise ValueError("GitHub API returned an unexpected JSON type")
+            if activity_page:
+                link = response.links.get("next", {}).get("url")
+                return value, parse_qs(link.query_string).get("after", [None])[0] if link else None
             return value, response.headers.get("ETag")
 
     async def repositories(self, session):
         owner = self.config["owner"]
         result = []
+        pushed = {}
         page = 1
         while True:
             rows, _ = await self.request(session, f"/users/{owner}/repos?type=owner&per_page=100&page={page}")
             for row in rows:
                 name = row.get("full_name", "")
-                if (not row.get("private") and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", name)
+                if (not row.get("private") and row.get("visibility", "public") == "public"
+                        and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", name)
                         and name.split("/")[0].casefold() == owner.casefold()):
                     result.append(name)
+                    pushed[name] = row.get("pushed_at")
             if len(rows) < 100:
                 break
             page += 1
         self.repos = result
+        self.pushed = pushed
         # Public unauthenticated requests share 60/hour; leave headroom for discovery/pagination.
-        self.poll_interval = max(self.poll_interval, (len(result) + len(self.watch) + 1) * 90 if not self.token else 60)
-        self.refresh_at = time.time() + 1800
+        calls = len(result) * (2 if self.all_pushes else 1) + len(self.watch) + page
+        self.poll_interval = max(self.poll_interval, calls * 90 if not self.token else 60)
+        self.refresh_at = 0 if self.all_pushes else time.time() + 1800
 
     async def enrich(self, session, event, repo):
         payload = event.get("payload") or {}
@@ -223,13 +241,90 @@ class GitHubNotifications:
         key = str(event["id"])
         payload = event.get("payload") or {}
         sha = payload.get("head") or payload.get("after") or ""
-        if (event.get("type") == "PushEvent" and payload.get("ref") == "refs/heads/main"
+        ref = payload.get("ref") or ""
+        if (event.get("type") == "PushEvent" and ref.startswith(("refs/heads/", "refs/tags/"))
                 and re.fullmatch("[0-9a-f]{40,64}", sha) and sha.strip("0")):
-            key = f"main:{repo.casefold()}:{sha}"
+            prefix = "main" if ref == "refs/heads/main" else f"push:{ref}"
+            key = f"{prefix}:{repo.casefold()}:{sha}"
             if not db.execute("INSERT OR IGNORE INTO events VALUES (?, ?)", (key, time.time())).rowcount:
                 return
         db.executemany("INSERT OR IGNORE INTO deliveries VALUES (?, ?, ?)",
                        [(key, group, content) for group in self.config["groups"]])
+
+    async def activity(self, session, repo):
+        with self.database() as db:
+            since = db.execute("SELECT since FROM activity_start WHERE owner=?", (self.config["owner"],)).fetchone()[0]
+            baseline = db.execute("SELECT initialized_at FROM repositories WHERE name=?", (repo,)).fetchone()
+            if baseline:
+                since = max(since, baseline[0])
+        started = time.time()
+        since = max(since, self.last_activity.get(repo, 0) - 3600)
+        cursor = ""
+        visited = set()
+        pending = []
+        while True:
+            rows, token = await self.request(session, f"/repos/{repo}/activity?per_page=100{cursor}",
+                                             activity_page=True)
+            for row in rows:
+                if datetime.fromisoformat(row["timestamp"].replace("Z", "+00:00")).timestamp() < since:
+                    break
+                if row["activity_type"] in ("push", "force_push", "branch_creation", "pr_merge"):
+                    pending.append(row)
+            else:
+                if token:
+                    if token in visited:
+                        raise ValueError("GitHub activity cursor did not advance")
+                    visited.add(token)
+                    cursor = "&" + urlencode({"after": token})
+                    continue
+            break
+        with self.database() as db:
+            db.execute("INSERT OR IGNORE INTO repositories VALUES (?, ?)", (repo, since))
+            for row in reversed(pending):
+                event = {"id": f"activity:{row['id']}", "type": "PushEvent", "actor": row.get("actor"),
+                         "payload": {"ref": row["ref"], "before": row.get("before"), "head": row["after"]}}
+                self.enqueue(db, repo, event, render(event, repo))
+        self.last_activity[repo] = started
+
+    def metadata_notice(self, repo):
+        stamp = self.pushed[repo]
+        if not stamp:
+            return
+        with self.database() as db:
+            since = db.execute("SELECT since FROM activity_start WHERE owner=?", (self.config["owner"],)).fetchone()[0]
+            baseline = db.execute("SELECT initialized_at FROM repositories WHERE name=?", (repo,)).fetchone()
+            if datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp() < max(since, baseline[0] if baseline else 0):
+                return
+            key = f"metadata:{repo.casefold()}:{stamp}"
+            if db.execute("INSERT OR IGNORE INTO events VALUES (?, ?)", (key, time.time())).rowcount:
+                self.enqueue(db, repo, {"id": key}, f"# GitHub · {text(repo, 140)}\n\n公开推送时间已更新至 {text(stamp)}，暂无法获取分支和提交详情。")
+
+    async def check_public_pushes(self, session):
+        # pushed_at is a fast hint. Periodic reconciliation also covers delayed activity and same-second pushes.
+        ok = failed = 0
+        for repo in self.repos:
+            stamp, deadline = self.checked.get(repo, (None, 0))
+            if deadline > time.time() and stamp == self.pushed[repo]:
+                continue
+            try:
+                await self.activity(session, repo)
+            except RateLimited:
+                raise
+            except GitHubAPIError as error:
+                failed += 1
+                if error.status == 451:
+                    self.metadata_notice(repo)
+                    self.checked[repo] = (self.pushed[repo], time.time() + 600)
+                log.warning("GitHub activity unavailable for %s HTTP %d", repo, error.status)
+                continue
+            except Exception:
+                failed += 1
+                log.exception("GitHub activity unavailable for %s", repo)
+                continue
+            delay = 60 if stamp != self.pushed[repo] and repo in self.checked else 600
+            self.checked[repo] = (self.pushed[repo], time.time() + delay)
+            ok += 1
+        log.info("GitHub public repositories=%d activity checked=%d failed=%d", len(self.repos), ok, failed)
 
     async def check_main(self, session, repo):
         if repo.split("/")[-1].casefold() not in self.watch or repo not in self.repos:
@@ -345,6 +440,9 @@ class GitHubNotifications:
                         if time.time() >= self.refresh_at:
                             await self.repositories(session)
                         next_poll = time.time() + self.poll_interval
+                        if self.all_pushes:
+                            await self.check_public_pushes(session)
+                            await self.deliver()
                         for repo in self.repos:
                             if repo.split("/")[-1].casefold() in self.watch:
                                 try:
@@ -367,4 +465,5 @@ class GitHubNotifications:
                     log.warning("GitHub API rate limited; delaying polling for %.0f seconds", next_poll - time.time())
                 except Exception:
                     log.exception("GitHub notification poll failed")
-                await asyncio.sleep(60)
+                remaining = next_poll - time.time()
+                await asyncio.sleep(min(60, remaining) if remaining > 0 else 60)

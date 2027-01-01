@@ -177,6 +177,38 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         await self.main("a")
         self.monitor.request.assert_not_called()
 
+    async def test_all_public_refs_and_delayed_events(self):
+        self.cfg["watch_all_pushes"] = True
+        m = self.monitor = self.make_monitor()
+        now = datetime.now(timezone.utc).isoformat()
+        names = ["tomh500/project", "tomh500/another"]
+        repos = [{"full_name": n, "pushed_at": now} for n in names]
+        repos.append({"full_name": "tomh500/hidden", "private": True})
+        row = {"id": 22, "activity_type": "push", "timestamp": now, "after": "a"*40,
+               "ref": "refs/heads/master"}
+        m.request = AsyncMock(side_effect=[(repos, None), ([row], "a+b"),
+            ([dict(row, id=21, ref="refs/heads/topic")], None), ([row], None)])
+        await m.repositories(None)
+        await m.check_public_pushes(None)
+        self.assertEqual(m.repos, names)
+        self.assertIn("after=a%2Bb", m.request.await_args_list[2].args[1])
+        m.request = AsyncMock()
+        await self.collect([{**issue(9, "PushEvent"), "payload": {**row, "commits": [{"message":"x"}]}}])
+        await m.deliver()
+        self.assertEqual(self.send.await_count, 3)
+
+    async def test_public_metadata_fallback_and_history(self):
+        self.cfg["watch_all_pushes"] = True
+        m = self.make_monitor()
+        m.repos = ["tomh500/a", "tomh500/b"]
+        m.pushed = {m.repos[0]: datetime.now(timezone.utc).isoformat(), m.repos[1]: None}
+        m.request = AsyncMock(side_effect=[GitHubAPIError(451), ([{"timestamp":"2020-01-01T00:00:00Z"}], None)])
+        await m.check_public_pushes(None)
+        await m.check_public_pushes(None)
+        await m.deliver()
+        self.send.assert_awaited_once()
+        self.assertIn("公开推送时间", self.send.await_args.kwargs["markdown"]["content"])
+
     async def test_resume_skips_delayed_events_and_keeps_backup(self):
         await self.collect([issue(1)])
         delayed = issue(2)
