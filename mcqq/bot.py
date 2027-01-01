@@ -1407,12 +1407,15 @@ class QQBot(botpy.Client):
             await QQBot.reply_private_text(message, reply, "owner_console")
             return
         from .private_route import intent
-        action = await intent(self, getattr(author, "user_openid", "") or "", text)
-        if action is not None:
-            await QQBot.reply_private_text(message, action, "owner_console")
-            return
         if self.afterglow is None: return
-        reply = await self.afterglow.respond(user, text, memory_source=self.group_ai.history)
+        action = await intent(self, user, text)
+        confirmation = ""
+        if action and "60 秒内发送 /cmd 确认 " in action:
+            confirmation = action.splitlines()[-1]
+            action = "请求已登记，尚未执行，需要主人确认。"
+        reply = await self.afterglow.respond(user, text, memory_source=self.group_ai.history, observation=action)
+        if confirmation:
+            reply = ((reply if isinstance(reply, str) else "") + "\n" + confirmation).strip()
         if reply:
             if isinstance(reply, tuple):
                 reply, image = reply

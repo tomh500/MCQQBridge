@@ -31,7 +31,7 @@ class PrivateTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_intent(self):
         with patch.object(route,"call",new_callable=AsyncMock) as call:
-            for uid, text in [("other","唤醒电脑"),("owner","不要唤醒电脑"),("owner","晚安")]:
+            for uid, text in [("other","唤醒电脑"),("owner","/cmd 状态")]:
                 self.assertIsNone(await route.intent(self.bot,uid,text))
             call.assert_not_called()
             call.return_value={"data":{"text":"唤醒电脑"}}

@@ -179,3 +179,11 @@ Python 共 285 项，270 项通过，15 项跳过。新表 agent_routes 按调�
 设置 AFTERGLOW_IMAGE 后执行 docker compose -p mcqq-deputy -f deputy-compose.yml up -d --wait。依赖 afterglow-backend 的网络命名空间，重建主容器时需同时重建次管容器。次管请求串行运行，每次从该用户的独立目录加载原生 Afterglow，使用 friend 模板。独立会话共享机器人总预算，避免并发占满内存。
 
 在 settings.yml 启用 c2c_deputies: true 并重启 Bot。该模式依赖 QQ 端限制能私信的人，所有具有有效 user_openid 的非主人私信用户均获得 /cmd 身份、状态、在线、提醒 状态。群角色不变。关闭时移除该配置并重启 Bot，停止独立容器，保留 data/deputy 以便恢复。
+
+## 主人私聊与工具调用
+
+普通私信先由 Luna Low 判断意图。闲聊直接交给 Afterglow，单项查询由总代执行，复杂查询由 Codex 根据前一步结果选择下一项，最多三轮。工具数据随当轮请求交给 Afterglow，不改人格文件。次管不进入主人工作流程。
+
+在运行目录的 data/owner-pc.ip 写入一行私有 IPv4。服务器用 ping 和邻居表核对现有 wake-pc 别名中的设备地址。没有回应时不能断定关机。设备地址和个人配置均留在服务器。
+
+直接问“我电脑开着吗”或“帮我看看电脑和服务器的状态”。用 /cmd 帮助 查看命令，用 /cmd Agent 查电脑和服务器状态 直接查看工具结果。多步查询仅允许状态、在线、预算、用量、提醒状态和已注册服务诊断。唤醒使用单独的明确请求。需要确认的服务器操作仍需在 60 秒内发送确认命令。回滚时一并恢复 bot、afterglow、private_route、owner_work、owner_console 和 deputy 六个 Python 模块并重启 mcqq-bot。

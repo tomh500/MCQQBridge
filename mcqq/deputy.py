@@ -7,7 +7,9 @@ import aiohttp
 
 from . import owner_console, status_bot
 
-HELP = "私聊次管 · /cmd 身份 | 状态 | 在线 | 提醒 状态\n直接发送消息使用独立 Afterglow。"
+HELP = ("私聊次管 · 只读查询\n/cmd 身份  查看角色与指纹\n/cmd 状态  查看 SMP 版本与人数\n"
+        "/cmd 在线  查询当前在线人数\n/cmd 提醒 状态  查看词表加载情况\n"
+        "直接发消息进入个人 Afterglow。电脑、工作助手和服务控制仅限主人。")
 
 
 def account(uid):

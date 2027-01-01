@@ -38,5 +38,6 @@ class DeputyTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(deputy.account("alice"),deputy.account("bob"))
         self.bot.afterglow.respond.assert_not_awaited()
         self.bot.afterglow.respond.return_value="owner"
-        self.assertEqual(await self.send("primary","hi"),"owner")
+        with patch("mcqq.private_route.intent",new_callable=AsyncMock,return_value=None):
+            self.assertEqual(await self.send("primary","hi"),"owner")
         self.assertEqual(respond.await_count,2)
