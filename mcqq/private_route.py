@@ -80,30 +80,37 @@ async def intent(bot, uid, text):
     from .owner_console import owner, handle, TARGETS
     if not owner(getattr(bot,"settings",{}), uid) or text.startswith(("/", "#")):
         return None
-    if text in ("wake-up", "wake-pc", "唤醒电脑"):
-        return await handle(bot, uid, "wake-up")
-    if not re.search("服务器|电脑|主机|大厅|生存服|起床服|代理服|小游戏服|ubuntu|harness|codex|唤醒",text,re.I):
+    if not text.strip():
         return None
-    if len(text)>500 or re.search("不要|别|不想|不用|假如|如果|引用|转发|[\r\n]",text):
-        return None
-    allowed = {"状态","在线","唤醒电脑","工作"}
+    question = re.sub(r"[ ，,。？！?!]", "", text)
+    pc_query = re.fullmatch(r"(?:请|帮我|麻烦)?(?:查一下|看看|看一下|查查)?(?:我[的家]?)?(?:电脑|PC|主机)"
+                    r"(?:现在|还|现在还)?(?:开着|开机|开了|开着机|在线|关机|关了|有没有开机|是否在线|状态)"
+                    r"(?:了|着)?(?:吗|没|没有|么|呢|嘛)?", question, re.I)
+    allowed = {"状态","在线","唤醒电脑","电脑状态","工作","预算"}
     allowed.update(f"{op} {target}" for op in ("启动","停止","重启","备份") for target in TARGETS)
     try:
         result = await call(bot.group_ai.config, "/complete", {
             "mode":"chatgpt", "max_tokens":64,
-            "messages":[{"role":"system","content":"仅分类当前主人直接要求的服务器操作，闲聊、否定、转述和不明确返回无。"
-                         "要求用 Codex 或 Harness 工作输出工作。只输出一个选项："+"、".join(sorted(allowed))},
+            "messages":[{"role":"system","content":"分类当前主人直接要求的电脑、服务器、在线人数和预算查询或操作，闲聊、否定、转述和不明确返回无。"
+                         "询问个人电脑是否在线或开机输出电脑状态。多步骤任务或要求用 Codex 或 Harness 工作输出工作。只输出一个选项："+"、".join(sorted(allowed))},
                         {"role":"user","content":text}],
             "context":{"category":"chat","task":"private_intent","trigger":"private","role":"owner"}}, timeout=20)
         action = result["data"]["text"].strip()
     except (LLMUnavailable,KeyError,TypeError,TimeoutError):
+        action = "无"
+    if pc_query:
+        action = "电脑状态"
+    if text in ("wake-up", "wake-pc"):
+        action = "唤醒电脑"
+    if re.search("不要|别|不想|不用|假如|如果|引用|转发",text) and action not in ("工作","电脑状态","状态","在线","预算"):
         return None
     if action not in allowed:
         return None
-    if action == "唤醒电脑" and not re.fullmatch(r"(?:请|帮我|请帮我)?(?:唤醒|叫醒|打开)(?:我的|我)?(?:电脑|PC)[！。!]?", text,re.I):
+    if action == "唤醒电脑" and text not in ("wake-up","wake-pc") and not re.fullmatch(r"(?:请|帮我|请帮我)?(?:唤醒|叫醒|打开)(?:我的|我)?(?:电脑|PC)[！。!]?", text,re.I):
         return None
     if action == "工作":
-        return await handle(bot, uid, "Codex " + text)
+        from .owner_work import run_task
+        return await run_task(bot, uid, text)
     return await handle(bot, uid, action)
 
 def reserve(root, name, limit):
