@@ -8,6 +8,12 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import net.md_5.bungee.api.chat.ClickEvent;
+import net.md_5.bungee.api.dialog.ConfirmationDialog;
+import net.md_5.bungee.api.dialog.DialogBase;
+import net.md_5.bungee.api.dialog.action.ActionButton;
+import net.md_5.bungee.api.dialog.action.RunCommandAction;
+import net.md_5.bungee.api.dialog.body.PlainMessageBody;
+import net.md_5.bungee.protocol.ProtocolConstants;
 import net.md_5.bungee.api.chat.TextComponent;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.connection.Server;
@@ -87,6 +93,16 @@ final class PackSessions {
                 if(old!=null)return old;
                 Request prompt=new Request(null);
                 prompt.result="ASK";
+                if(p.getPendingConnection().getVersion()>=ProtocolConstants.MINECRAFT_1_21_6){
+                    DialogBase base=new DialogBase(new TextComponent("选择资源包加载方式"),null,
+                        Collections.emptyList(),Collections.singletonList(new PlainMessageBody(
+                            new TextComponent("已安装资源包？选择「自己加载」即可跳过下载。"),300)),
+                        true,false,DialogBase.AfterAction.CLOSE);
+                    p.showDialog(new ConfirmationDialog(base,
+                        new ActionButton(new TextComponent("从服务器下载"),new RunCommandAction("/galpack")),
+                        new ActionButton(new TextComponent("自己加载"),new RunCommandAction("/galpacklocal"))));
+                    return prompt;
+                }
                 TextComponent line=new TextComponent("资源包怎么加载？ ");
                 line.addExtra(choice("§a[从服务器下载]","/galpack"));
                 line.addExtra(choice("  §b[自己加载]","/galpacklocal"));

@@ -208,7 +208,7 @@ master.registerResourcePack(this, new java.io.File(getDataFolder(), "items.zip")
 master.requestResourcePack(player);
 ```
 
-LuoMaster 在发布机校验两份 ZIP、内容和 SHA-1，输出索引。BungeeMaster 按客户端协议分配，776 及以上接收现代包，连接内切服去重。Java 玩家首次进服可选择从服务器下载或自行加载，不操作时不下发。选择下载后 SpigotMaster 下发请求并回传状态。玩家可在模组菜单重试或执行 /galpack，冷却 10 秒。基岩版沿用 Geyser 的 mcpack 分发。保持子服原版资源包字段为空。
+LuoMaster 在发布机校验两份 ZIP、内容和 SHA-1，输出索引。BungeeMaster 按客户端协议分配，776 及以上接收现代包，连接内切服去重。Java 1.21.6 及以上首次进服显示原版确认弹窗，旧版使用聊天按钮。玩家可选择从服务器下载或自行加载，不操作时不下发。选择下载后 SpigotMaster 下发请求并回传状态。玩家可在模组菜单重试或执行 /galpack，冷却 10 秒。基岩版沿用 Geyser 的 mcpack 分发。保持子服原版资源包字段为空。
 
 ### 菜单与测试权限
 
