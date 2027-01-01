@@ -52,4 +52,5 @@ backups/
 /SpigotMaster-GAL/
 
 /.local/
+/.vpn-grants/
 !crossplay/forge/gradle/wrapper/gradle-wrapper.jar

@@ -63,3 +63,20 @@ class TestVpnGrant(unittest.TestCase):
         self.assertTrue(run.call_args.kwargs["check"])
         with self.assertRaises(ValueError):
             vpn_grant.issue(req + ".evil", "app", "g", "user")
+
+    def test_group_enrollment_scope(self):
+        cmd = "/组网授权 G2-" + "A" * 392
+        with patch.object(vpn_grant, "_enabled", return_value=False), patch.object(vpn_grant, "issue") as sign:
+            self.call(cmd=cmd)
+            sign.assert_not_called()
+            self.assertIn("尚未配置", self.bot.send_group_text.call_args.args[1])
+        with patch.object(vpn_grant, "_enabled", return_value=True), patch.object(vpn_grant, "KEY"), patch.object(vpn_grant, "issue", return_value="device grant") as sign:
+            self.call(group="b", cmd=cmd)
+            self.call(group="c", cmd=cmd)
+            sign.assert_not_called()
+            self.call(member="second", cmd=cmd)
+            sign.assert_called_once_with(cmd.split()[1], "app", "a", "second")
+
+    def test_invalid_device_key(self):
+        with self.assertRaises(ValueError):
+            vpn_grant.issue("G2-" + "A" * 392, "app", "group", "member")
