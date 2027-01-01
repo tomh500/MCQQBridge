@@ -20,7 +20,7 @@ TARGETS = {"代理": "proxy", "大厅": "lobby", "生存": "survival", "起床":
            "小游戏": "minigames", "接口": "qq-api", "机器人": "qq-bot"}
 ACTIONS = {"启动": "start", "停止": "stop", "重启": "restart", "备份": "backup"}
 HELP = ("总代超级管理员\n/cmd 状态 | 在线 | 诊断 生存 | 用量 | 审计 10\n"
-        "/cmd 唤醒电脑 | Codex 任务描述（只读）\n"
+        "/cmd wake-up（唤醒电脑，立即发送） | Codex 任务描述（只读）\n"
         "/cmd 提醒 状态 | 提醒 测试 文本 | 提醒 重载\n"
         "/cmd 日报 一群 昨天 | 公告 全服 内容 | 维护 开 15分钟 | 维护 关\n"
         "/cmd 启动/停止/重启/备份 目标\n目标 " + "、".join(TARGETS) +
@@ -186,6 +186,18 @@ async def handle(bot, uid, text):
         return "操作未完成，请检查服务状态和审计记录。"
 
 
+async def audited_execute(bot, uid, op, value, label):
+    cfg = bot.settings
+    audit(cfg, label, "开始")
+    try:
+        result = await execute(bot, uid, op, value)
+    except Exception:
+        audit(cfg, label, "失败")
+        raise
+    audit(cfg, label, "完成")
+    return result
+
+
 async def dispatch(bot, uid, text):
     cfg = bot.settings
     with connection(cfg) as db:
@@ -222,17 +234,12 @@ async def dispatch(bot, uid, text):
         if not pending or pending[0] != uid or pending[1] < time.monotonic() or pending[2] != text[3:]:
             return "验证码无效或过期，请重新发起"
         op, value, label = pending[3:]
-        audit(cfg, label, "开始")
-        try:
-            result = await execute(bot, uid, op, value)
-        except Exception:
-            audit(cfg, label, "失败")
-            raise
-        audit(cfg, label, "完成")
-        return result
+        return await audited_execute(bot, uid, op, value, label)
     change = parse_change(text)
     if change:
         op, value = change
+        if op == "wake":
+            return await audited_execute(bot, uid, op, value, text)
         note = ""
         if op == "report":
             group = group_for(bot, value[0])

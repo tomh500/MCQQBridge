@@ -44,15 +44,20 @@ class ConsoleTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("完成", await self.cmd("审计 10"))
         self.assertEqual(oc.parse_change("公告 全服 abc"), ("announce", "abc"))
 
-    async def test_wake_is_fixed_confirmed_once(self):
+    async def test_wake_is_immediate_and_audited(self):
         with patch("mcqq.owner_work.wake", new_callable=AsyncMock) as wake:
             self.assertIsNone(oc.parse_change("wake-up other"))
             self.assertIn("无总代", await oc.handle(self.bot, "unknown", "wake-up"))
-            code = (await self.cmd("唤醒电脑")).split()[-1]
+            await self.cmd("wake-up; id")
             wake.assert_not_called()
-            self.assertIn("唤醒包", await self.cmd("确认 "+code))
-            await self.cmd("确认 "+code)
+            self.assertIn("唤醒包", await self.cmd("wake-up"))
             wake.assert_awaited_once_with()
+            self.assertFalse(getattr(self.bot, "owner_pending", None))
+            wake.side_effect = RuntimeError()
+            self.assertIn("操作未完成", await self.cmd("唤醒电脑"))
+            with oc.connection(self.bot.settings) as db:
+                rows = db.execute("SELECT result FROM master_audit ORDER BY rowid").fetchall()
+            self.assertEqual([r[0] for r in rows], ["开始", "完成", "开始", "失败"])
 
     async def test_private_codex(self):
         self.bot.group_ai = SimpleNamespace(config={})
