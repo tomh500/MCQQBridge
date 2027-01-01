@@ -58,6 +58,10 @@ class PcStatus(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("未获得", await owner_work.run_task(bot,"primary","查一下"))
                 self.assertIn("未授权", await owner_work.run_task(bot,"other","查一下"))
                 self.assertEqual(planner.await_count,2)
+                planner.return_value = {"data":{"filename":"result.md","artifact":"17+25=42","text":"/tmp/test"}}
+                report = await owner_work.run_task(bot,"primary","做个文档")
+                self.assertEqual(report.body,"result.md\n17+25=42")
+                self.assertNotIn("/tmp",str(report))
 
     async def test_owner_natural_reply(self):
         from mcqq.bot import QQBot

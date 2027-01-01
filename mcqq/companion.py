@@ -17,28 +17,29 @@ log = logging.getLogger(__name__)
 log.setLevel(logging.INFO)
 
 
-def schedule(path, now, last, weights):
-    if not last or now.timestamp() - last < 10800 or now.hour*60+now.minute < 510:
+def schedule(path, now, last, weights, gaps=None):
+    stamp = now.timestamp()
+    if not last or stamp-last < 3600:
         return False
-    day = now.date().isoformat()
     with closing(sqlite3.connect(path)) as db, db:
         db.execute("BEGIN IMMEDIATE")
-        db.execute("CREATE TABLE IF NOT EXISTS openings(day TEXT PRIMARY KEY, due INTEGER, claimed INTEGER)")
-        row = db.execute("SELECT due,claimed FROM openings WHERE day=?", (day,)).fetchone()
-        minute = now.hour*60+now.minute
-        if not row:
-            slots = list(range(minute,1435))
-            if not slots:
+        db.execute("CREATE TABLE IF NOT EXISTS rhythm(id INTEGER PRIMARY KEY,last REAL,due REAL,claimed INTEGER)")
+        row = db.execute("SELECT last,due,claimed FROM rhythm WHERE id=1").fetchone()
+        if row and row[0] == last:
+            if row[2] or stamp < row[1]:
                 return False
-            w = weights if isinstance(weights,list) and len(weights)==24 else [1]*24
-            due = random.SystemRandom().choices(slots, weights=[max(.01,float(w[i//60])) for i in slots])[0]
-            db.execute("INSERT INTO openings VALUES(?,?,0)", (day,due))
-        elif row[1] or minute < row[0]:
-            return False
-        else:
-            db.execute("UPDATE openings SET claimed=1 WHERE day=?", (day,))
+            db.execute("UPDATE rhythm SET claimed=1 WHERE id=1")
             return True
-    return False
+        w = weights if isinstance(weights,list) and len(weights)==24 else [1]*24
+        gaps = gaps or {}
+        slots = [stamp+i*300 for i in range(1,73)]
+        def weight(t):
+            hours = (t-last)/3600
+            key = "one_to_three_hours" if hours < 3 else "three_to_eight_hours" if hours < 8 else "overnight"
+            return max(.001,float(w[datetime.fromtimestamp(t,ZONE).hour])*float(gaps.get(key,1)))
+        due = random.SystemRandom().choices(slots, weights=[weight(t) for t in slots])[0]
+        db.execute("INSERT OR REPLACE INTO rhythm VALUES(1,?,?,0)", (last,due))
+        return False
 
 
 async def tick(bot, uid, now):
@@ -56,7 +57,7 @@ async def tick(bot, uid, now):
     base = cfg["base_url"].rstrip("/")+"/v1/companion/proactive"
     headers = {"Authorization":"Bearer "+cfg["api_key"]}
     seen = getattr(bot,"owner_activity",0)
-    if now.timestamp()-seen < 10800:
+    if now.timestamp()-seen < 3600:
         return
     async with aiohttp.ClientSession(headers=headers,timeout=aiohttp.ClientTimeout(total=180)) as client:
         async with client.get(base+"/profile",allow_redirects=False) as resp:
@@ -64,7 +65,7 @@ async def tick(bot, uid, now):
             data = await resp.json()
         last = (data["user_activity_ms"].get(session) or 0)/1000
         weights = (data.get("profile") or {}).get("hour_weights")
-        if not await asyncio.to_thread(schedule,flag.with_suffix(".sqlite3"),now,last,weights):
+        if not await asyncio.to_thread(schedule,flag.with_suffix(".sqlite3"),now,last,weights,(data.get("profile") or {}).get("idle_gap_weights")):
             return
         async with client.post(base,json={"conversation_id":session,"reason":"learned_rhythm"},
                                allow_redirects=False) as resp:

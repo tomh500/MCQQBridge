@@ -1409,6 +1409,9 @@ class QQBot(botpy.Client):
         if text.lower().startswith("/cmd"):
             command = text[4:].strip()
             reply = await owner_console.handle(self, getattr(author, "user_openid", "") or "", command)
+            from .owner_work import Artifact
+            if isinstance(reply, Artifact):
+                reply = reply.body
             if getattr(reply, "details", ""):
                 reply = str(reply) + "\n" + reply.details
             await QQBot.reply_private_text(message, reply, "owner_console")
@@ -1420,12 +1423,15 @@ class QQBot(botpy.Client):
         if action and "60 秒内发送 /cmd 确认 " in action:
             confirmation = action.splitlines()[-1]
             action = "请求已登记，尚未执行，需要主人确认。"
-        from .owner_work import PlayerReport, Investigation
+        from .owner_work import PlayerReport, Investigation, Artifact
         report = isinstance(action, PlayerReport)
         reply = await self.afterglow.respond(user, text, memory_source=self.group_ai.history,
                                              observation=str(action) if report else action)
         if isinstance(action, Investigation):
             reply = action.reconcile(reply)
+        if isinstance(action, Artifact):
+            intro = reply[0] if isinstance(reply, tuple) else reply
+            reply = (intro + "\n" if intro and not intro.startswith("Afterglow ") else "") + action.body
         if report:
             body = reply[0] if isinstance(reply, tuple) else reply
             if body and body.startswith("Afterglow "):

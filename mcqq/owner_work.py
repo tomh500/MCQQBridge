@@ -158,6 +158,13 @@ async def consult(bot, prompt, selection=None):
     return "Codex（只读）\n" + result["data"]["text"]
 
 
+class Artifact(str):
+    def __new__(cls, filename, body):
+        value = super().__new__(cls, "工作已完成，文件正文将由系统附上。")
+        value.body = filename + "\n" + body
+        return value
+
+
 class Investigation(str):
     def reconcile(self, reply):
         body = reply[0] if isinstance(reply, tuple) else reply
@@ -186,6 +193,9 @@ async def run_task(bot, uid, text):
     try:
         result = (await call(bot.group_ai.config, "/complete", payload))["data"]
         count = result.get("queries", 0)
+        if result.get("artifact"):
+            console.audit(bot.settings, "Codex 工作", f"查询 {count} 次，生成 {result['filename']}")
+            return Artifact(result["filename"],result["artifact"])
         console.audit(bot.settings, "Codex 调查", f"查询 {count} 次")
         if count and result.get("text"):
             return Investigation(result["text"])
