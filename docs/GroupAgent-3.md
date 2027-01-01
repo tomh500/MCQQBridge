@@ -187,3 +187,9 @@ Python 共 285 项，270 项通过，15 项跳过。新表 agent_routes 按调�
 在运行目录的 data/owner-pc.ip 写入一行私有 IPv4。服务器用 ping 和邻居表核对现有 wake-pc 别名中的设备地址。没有回应时不能断定关机。设备地址和个人配置均留在服务器。
 
 直接问“我电脑开着吗”或“帮我看看电脑和服务器的状态”。用 /cmd 帮助 查看命令，用 /cmd Agent 查电脑和服务器状态 直接查看工具结果。自主调查只读本轮服务器快照。用 /cmd Agent 对比各服插件数量 验证，检查审计中的查询次数。唤醒使用单独的明确请求。需要确认的服务器操作仍需在 60 秒内发送确认命令。回滚自主调查时恢复同一批次的 private_route、owner_work、llm_worker、codex_executor，停用 luo_mcp 并重启 mcqq-bot 和 mcqq-llm-worker。
+
+## 私聊主动开场
+
+在 bridge.json 同目录的 data 下创建空文件 owner-proactive.enabled 启用，移除即可暂停。只针对已验证的主人和默认 Afterglow 档案。沿用同一 conversation_id，从原生画像获取时段权重和最近活动时间，调用 /v1/companion/proactive。北京时间 00:00–08:30 静默，空闲至少 3 小时，每日最多尝试一次。每日预定时间和领取状态保存在 owner-proactive.sqlite3。平台拒绝时不重复发送。回滚时先关闭开关，恢复 bot.py 并重启 mcqq-bot。群聊仍由独立 GroupAgent 处理。
+
+服务器调查要求 Codex CLI 与同版本 codex-code-mode-host 同目录部署。临时快照包含主机负载、内存、磁盘、插件和日志文件元数据、匿名游戏统计与绑定关系，以及近期模型计量。只开放内存库的只读查询，不提供原始聊天、系统终端或数据库文件访问。

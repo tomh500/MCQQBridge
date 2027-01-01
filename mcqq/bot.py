@@ -158,6 +158,9 @@ class QQBot(botpy.Client):
             uid = self.settings["bot_roles"]["owners"][0]
             try:
                 if owner_console.owner(self.settings, uid):
+                    if self.afterglow and (not getattr(self, "companion_task", None) or self.companion_task.done()):
+                        from . import companion
+                        self.companion_task = asyncio.create_task(companion.run(self, uid))
                     await owner_console.native(uid, "status", "qq-bot")
                     log.info("Private owner console verified")
             except Exception:
@@ -1390,6 +1393,8 @@ class QQBot(botpy.Client):
             return
         text = (getattr(message, "content", "") or "").strip()
         cfg = getattr(self, "settings", {})
+        if owner_console.owner(cfg, user):
+            self.owner_activity = time.time()
         if cfg.get("c2c_deputies") is True and not owner_console.owner(cfg, user):
             from . import deputy
             if text.lower().startswith("/cmd"):
