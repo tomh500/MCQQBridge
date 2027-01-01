@@ -104,7 +104,7 @@ limits:
 
 ## 控制面
 
-LuoMaster 36f63ce 提供独立 Linux 目标 luo-mcqq，复用 lifecycle 和 Node。安装到服务用户的 ~/.local/bin，examples 下对应的 service 和 timer 放入 ~/.config/systemd/user。将 mcqq/luo_lifecycle.py 设为 0700，运行 systemctl --user daemon-reload 和 systemctl --user enable --now luo-mcqq.timer。用 luo-mcqq check "$HOME/qqbot-mc/mcqq/luo_lifecycle.py" 检查状态。
+LuoMaster 6f4c8a6 提供独立 Linux 目标 luo-mcqq，复用 lifecycle 和 Node。安装到服务用户的 ~/.local/bin，examples 下对应的 service 和 timer 放入 ~/.config/systemd/user。将 mcqq/luo_lifecycle.py 设为 0700，运行 systemctl --user daemon-reload 和 systemctl --user enable --now luo-mcqq.timer。用 luo-mcqq check "$HOME/qqbot-mc/mcqq/luo_lifecycle.py" --afterglow 检查状态。
 
 每轮结束约两分钟后再次检查。状态 0 正常，3 人工停止，4 失败，2 未知。仅恢复失败单元，启动 Bot 前要求 API 和 Worker 都运行。通过 journalctl --user -u luo-mcqq.service 查看结果。业务就绪另查 QQ 连接与 Worker。游戏备份节点保持独立。
 
@@ -145,3 +145,9 @@ Python 共 285 项，270 项通过，15 项跳过。新表 agent_routes 按调�
 在 Afterglow 的 compose.override.yaml 给 backend 增加 env_file，引用 ~/.config/mcqq-afterglow-container.env 的绝对路径。设置 OPENAI_BASE_URL 为 http://网桥地址:18788/v1，CHAT_MODEL 为 mcqq-afterglow，OPENAI_API_KEY 仅使用上述内部随机值。两份环境文件权限 0600。不得将任何订阅凭据写入容器。使用 docker compose up -d --no-deps backend，显式指定 -f 时必须同时加载覆盖文件。原 .env 保留历史配置，禁止单独加载旧后端进行推理。回退时停用私聊推理和适配器，保留私聊数据及旧版配置备份 .backups/agent-gateway-20270101，恢复前核对官方路由。
 
 2027-01-01 Python 291 项中 276 通过、15 跳过。生产容器原生 LLMClient 在适配器重启前后分别返回指定数字 732 和 736。无鉴权请求返回 403。账本按 afterglow 任务记录 gpt-6-luna medium。未用真实 QQ 私聊触发，未验证私聊人格对话。
+
+### 适配器监管
+
+示例单元启用 --afterglow。未部署私聊适配器时移除此参数，仍按原有三个节点运行。私聊适配器仅依赖 Worker。其故障不会阻止群聊恢复。监管范围是用户服务，容器就绪仍需单独检查 healthz 和业务回执。
+
+2027-01-01 Python 292 项中 277 通过、15 跳过。WSL 编译并通过八组生命周期模拟用例。生产检查和定时器日志均显示四节点正常，未在生产制造故障。回退时停止 luo-mcqq.timer 和 luo-mcqq.service，从 backups/luo-private-20270101-114539 恢复二进制、用户单元和生命周期脚本至原位置，再执行用户级 daemon-reload 并启动定时器。

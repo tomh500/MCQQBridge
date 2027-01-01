@@ -180,6 +180,14 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(snow({})["statusCommand"],dict(enabled=False,swallow=False))
 
     @patch("mcqq.luo_lifecycle.subprocess.run")
+    def test_afterglow_recovery_respects_manual_stop(self, run):
+        run.return_value = SimpleNamespace(returncode=0, stdout="inactive")
+        self.assertEqual(control("recover", "mcqq-afterglow"), 2)
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0][-1], "mcqq-afterglow.service")
+        self.assertNotIn("start", run.call_args.args[0])
+
+    @patch("mcqq.luo_lifecycle.subprocess.run")
     def test_supervisor(self, run):
         self.assertEqual(control("start","other"),2)
         run.assert_not_called()

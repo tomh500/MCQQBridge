@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""LuoMaster lifecycle contract. Run as the owner of the three user units."""
+"""LuoMaster lifecycle contract. Run as the owner of the user units."""
 import logging
 import subprocess
 import sys
 import time
 
 UNITS = {"mcqq-api": "mcqq-api.service", "mcqq-worker": "mcqq-llm-worker.service",
-         "mcqq-bot": "mcqq-bot.service"}
+         "mcqq-bot": "mcqq-bot.service", "mcqq-afterglow": "mcqq-afterglow.service"}
 
 
 def control(action, node):
