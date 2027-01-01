@@ -25,7 +25,7 @@ def application(config, peer, key):
             body = await request.json()
         except ValueError:
             raise web.HTTPBadRequest() from None
-        if not isinstance(body, dict) or body.get("model") != "mcqq-afterglow" or body.get("tools"):
+        if not isinstance(body, dict) or body.get("model") not in ("mcqq-afterglow", "mcqq-deputy") or body.get("tools"):
             raise web.HTTPBadRequest()
         messages = body.get("messages")
         limit = body.get("max_completion_tokens") or body.get("max_tokens") or 2048
@@ -36,6 +36,8 @@ def application(config, peer, key):
         payload = {"mode": "chatgpt", "messages": [{"role": m["role"], "content": m["content"]} for m in messages],
                    "max_tokens": min(limit, 4096), "context": {"category": "chat", "role": "member",
                    "group": "__afterglow__", "task": "afterglow", "trigger": "private"}}
+        if body["model"] == "mcqq-deputy":
+            payload["context"].update(group="__deputy__", task="deputy_chat")
         try:
             result = (await call(config, "/complete", payload))["data"]
         except LLMUnavailable as exc:

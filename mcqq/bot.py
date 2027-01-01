@@ -1385,10 +1385,22 @@ class QQBot(botpy.Client):
         if self.duplicate("private", message.id):
             return
         author = getattr(message, "author", None)
-        user = str(getattr(author, "user_openid", "") or getattr(author, "id", "") or "")
-        if not user:
+        user = getattr(author, "user_openid", None)
+        if not isinstance(user, str) or not user.strip():
             return
         text = (getattr(message, "content", "") or "").strip()
+        cfg = getattr(self, "settings", {})
+        if cfg.get("c2c_deputies") is True and not owner_console.owner(cfg, user):
+            from . import deputy
+            if text.lower().startswith("/cmd"):
+                reply = await deputy.command(self, user, text[4:].strip())
+            elif self.afterglow is not None:
+                reply = await deputy.respond(user, text)
+            else:
+                return
+            if reply:
+                await QQBot.reply_private_text(message, reply, "deputy")
+            return
         if text.lower().startswith("/cmd"):
             command = text[4:].strip()
             reply = await owner_console.handle(self, getattr(author, "user_openid", "") or "", command)

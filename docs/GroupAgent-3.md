@@ -171,3 +171,11 @@ Python 共 285 项，270 项通过，15 项跳过。新表 agent_routes 按调�
 主人当前私信涉及服务器时，由 Luna Low 分类，只接受既有命令。服务更改仍需验证码，唤醒无需验证码。Afterglow 回复和导入记录不能调用操作。Windows 管理终端使用 deploy/luo-screen.ps1 -Server 用户@主机 -IdentityFile 密钥路径。Ctrl+A 再按数字切换窗口，Ctrl+A 再按 D 分离。
 
 导入原始聊天使用 Afterglow 的 qqexporter_v5 解析器、独立 LanceDB 和原生人格生成器。为每个档案分开配置人物、库、图片、表情与人格路径。切换前备份 compose.override.yaml，回退时恢复旧文件并重建 backend。QQ 适配器通过 /v1/stickers 获取已登记的表情，允许单独发送。回退代码时恢复同一批次的 Bot、Worker、私聊适配器与命令文件并重启两个服务。
+
+## 私聊次管
+
+默认关闭。部署时将 deploy/deputy_afterglow.py 与 deploy/deputy-compose.yml 放到 Bot 运行目录，创建权限 0700 的 data/deputy。使用 Afterglow 0.4.2 镜像，按宿主运行账号调整 Compose 的 UID/GID。deputy.env 仅放本地 EMBEDDING_* 配置、API_AUTH_REQUIRED=true 及独立随机 XUWEN_API_KEY，权限 0600。第二份 env_file 沿用指向本地计量网关的配置。不得挂载主人数据目录或主人角色配置。
+
+设置 AFTERGLOW_IMAGE 后执行 docker compose -p mcqq-deputy -f deputy-compose.yml up -d --wait。依赖 afterglow-backend 的网络命名空间，重建主容器时需同时重建次管容器。次管请求串行运行，每次从该用户的独立目录加载原生 Afterglow，使用 friend 模板。独立会话共享机器人总预算，避免并发占满内存。
+
+在 settings.yml 启用 c2c_deputies: true 并重启 Bot。该模式依赖 QQ 端限制能私信的人，所有具有有效 user_openid 的非主人私信用户均获得 /cmd 身份、状态、在线、提醒 状态。群角色不变。关闭时移除该配置并重启 Bot，停止独立容器，保留 data/deputy 以便恢复。
