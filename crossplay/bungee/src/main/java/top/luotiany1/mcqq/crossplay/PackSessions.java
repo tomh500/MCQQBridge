@@ -1,6 +1,7 @@
 package top.luotiany1.mcqq.crossplay;
 
 import java.io.InputStream;
+import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
@@ -29,8 +30,19 @@ final class PackSessions {
         modern=Integer.parseInt(index.getProperty("modernProtocol"));
         for(String name:new String[]{"base","full"})
             if(!index.getProperty(name,"").matches("[a-f0-9]{40}")) throw new java.io.IOException("Invalid pack hash");
-        if(!index.getProperty("origin","").matches("https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?"))
-            throw new java.io.IOException("Invalid pack origin");
+        for(String key:new String[]{"origin","origin.radmin","origin.ipv4","origin.ipv6"})
+            if((key.equals("origin") || index.containsKey(key)) &&
+               !index.getProperty(key,"").matches("https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?"))
+                throw new java.io.IOException("Invalid pack origin: "+key);
+    }
+    static String origin(Properties index, SocketAddress peer) {
+        String fallback=index.getProperty("origin");
+        if(!(peer instanceof InetSocketAddress)) return fallback;
+        InetAddress address=((InetSocketAddress)peer).getAddress();
+        if(address instanceof Inet6Address) return index.getProperty("origin.ipv6",fallback);
+        if(!(address instanceof Inet4Address)) return fallback;
+        String ipv4=index.getProperty("origin.ipv4",fallback);
+        return address.getAddress()[0]==26 ? index.getProperty("origin.radmin",ipv4) : ipv4;
     }
     void remove(ProxiedPlayer p){sessions.remove(p);}
     void handle(PluginMessageEvent e) {
@@ -64,7 +76,7 @@ final class PackSessions {
             }
             Request req=new Request(server);
             String hash=index.getProperty(p.getPendingConnection().getVersion()>=modern?"full":"base");
-            String url=index.getProperty("origin")+"/crossplay-"+hash+".zip";
+            String url=origin(index,p.getSocketAddress())+"/crossplay-"+hash+".zip";
             server.sendData(CHANNEL,(req.id+" "+url+" "+hash).getBytes(StandardCharsets.US_ASCII));
             return req;
         });
