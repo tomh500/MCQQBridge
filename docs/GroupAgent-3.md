@@ -117,3 +117,11 @@ LuoMaster 36f63ce 提供独立 Linux 目标 luo-mcqq，复用 lifecycle 和 Node
 2027-01-01 Python 284 项中 269 通过、15 跳过，前一阶段 Node 4 项通过。WSL 模拟生命周期通过恢复、只查、依赖停用及异常场景。生产三单元状态正常，重启后 QQ 重连。SDK 经真实订阅 Worker 调用 gpt-6-luna 返回指定数字，独立 Codex 未登录时拒绝。Afterglow 健康检查为 0.4.2。尚缺真实 QQ 群聊和私聊往返、关机唤醒、远程工作以及精确费用对比。
 
 回退本轮先停用并停止 luo-mcqq.timer 和对应 oneshot，停止 Bot 和 Worker。从运行目录 backups/supervisor-20270101-112641 还原四个原模块到 mcqq，撤下本轮新增的 sdk_agent.py、owner_work.py、Bot 的 95-agents.conf、监管单元与二进制，重载用户单元后依次启动 Worker、Bot。SDK 单独安装在 .agents-030，仅 Bot 通过 PYTHONPATH 加载。无需还原数据库。Afterglow 可单独从 .backups/mcqq3-20270101-111145 恢复 compose 配置，先核对数据兼容性，保留后续消息。
+
+### 2027-01-01 预算回归与实测
+
+Python 共 285 项，270 项通过，15 项跳过。新表 agent_routes 按调用 ID 保存请求别名与请求强度，实际模型仍由 agent_usage 记录。旧记录不推断强度。模型别名限流跨重启生效，尚未到期的预算不会因上游调整未来重置时间而提前清空。/cmd 预算 分列请求强度，Worker 的 /usage 另提供分档输入、缓存与输出。
+
+在生产 Worker 使用合成改约题，各调用一次 gpt-6-luna。Low 用时 5.0 秒，Medium 用时 3.1 秒，均正确回答周五下午三点。每档输入 61、缓存 0、输出 11。账号余量均为 94%，无法区分单次套餐费用，也不能推断聊天能力相同。保留北京时间 07–18 点 Medium，其余主动 Low。
+
+回退时停止 Bot 和 Worker，从 backups/routes-20270101-113036 还原 cycle_budget.py、llm_worker.py 和 owner_console.py 后依次启动 Worker 和 Bot。旧版本忽略新增表，保留线上用量数据。备份中的 usage.db 已检查完整性，仅供故障恢复。

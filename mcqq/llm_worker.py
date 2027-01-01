@@ -219,7 +219,7 @@ def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
                 model, effort = route(chatgpt, context)
                 reservation = budget.preflight(context, messages, limit, before)
                 try:
-                    ticket = cycle.begin(before, model, task, reservation)
+                    ticket = cycle.begin(before, model, task, reservation, effort=effort)
                 except Exception:
                     budget.cancel(reservation)
                     raise

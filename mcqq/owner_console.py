@@ -204,6 +204,8 @@ async def dispatch(bot, uid, text):
         for model, row in info["models"].items():
             stats = "/".join(str(row[k]) if row[k] is not None else "未知" for k in ("inputs", "cached", "outputs"))
             lines.append(f"{model} {row['calls']}次 输入/缓存/输出 {stats}")
+        for route in info.get("routes", []):
+            lines.append(f"{route['model']} 请求强度 {route['effort']} {route['calls']}次")
         return "\n".join(lines)
     if text == "取消":
         bot.owner_pending = None

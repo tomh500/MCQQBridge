@@ -135,10 +135,28 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     budget.begin(sample(end),"sol","proactive")
         with self.assertRaises(LLMUnavailable):
             budget.begin(sample(8),"luna","mention")
-        self.assertEqual(budget.report(sample(0,300))["observed"],0)
+        self.assertEqual(budget.report(sample(0,300))["level"], "stop")
+        renewed = CycleBudget(self.db, {}, clock=lambda: 201)
+        self.assertEqual(renewed.report(sample(0,300))["observed"],0)
         self.assertTrue(budget.report(None)["unverified"])
         with self.assertRaises(LLMUnavailable):
             budget.begin(None,"luna","mention")
+
+    def test_route_limit_survives_restart_and_model_resolution(self):
+        cfg = {"model_calls": {"auto-luna": 1}}
+        sample = dict(source="official-account-rateLimits", sampled_at=99, resets_at=200, used_percent=5)
+        budget = CycleBudget(self.db, cfg, clock=lambda: 100)
+        ticket = budget.begin(sample, "auto-luna", "mention", effort="medium")
+        budget.finish(ticket, sample, {"model":"gpt-6-luna", "usage":{"input_tokens":12}})
+        budget = CycleBudget(self.db, cfg, clock=lambda: 101)
+        with self.assertRaises(LLMUnavailable):
+            budget.begin(sample, "auto-luna", "mention")
+        ticket = budget.begin(sample, "gpt-6-luna", "proactive", effort="low")
+        budget.finish(ticket, sample, {"usage":{"input_tokens":7}})
+        routes = budget.report(sample)["routes"]
+        self.assertEqual([(r["effort"], r["inputs"]) for r in routes], [("low",7),("medium",12)])
+        for bad in ({"source":sample["source"]}, dict(sample, resets_at=float("inf"))):
+            self.assertTrue(budget.report(bad)["unverified"])
 
     def test_coarse_readings_cannot_be_treated_as_free(self):
         budget = CycleBudget(self.db, {"coarse_per_hour": 1}, clock=lambda: 100)
