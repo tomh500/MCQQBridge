@@ -234,6 +234,15 @@ class History:
             rows = db.execute("SELECT member_id,text,image_path,display_name FROM group_ai_history WHERE group_id=? ORDER BY id DESC LIMIT ?", (group, limit)).fetchall()
         return list(reversed(rows))
 
+    def alert_context(self, group, member, before, event_id):
+        with self.connect() as db:
+            query = """SELECT created,member_id,text,event_id FROM group_ai_history
+                       WHERE group_id=? AND created>=? AND created<=? AND event_id<>?"""
+            args = (group, before-1800, before, event_id)
+            own = db.execute(query + " AND member_id=? ORDER BY created DESC,id DESC LIMIT 8", (*args, member)).fetchall()
+            others = db.execute(query + " AND member_id<>? AND member_id<>'__bot__' ORDER BY created DESC,id DESC LIMIT 4", (*args, member)).fetchall()
+        return sorted(own + others)
+
     def all_recent(self, group):
         with self.connect() as db:
             return db.execute("""SELECT member_id,text,image_path,display_name FROM group_ai_history

@@ -1,5 +1,6 @@
 import json
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
@@ -112,6 +113,33 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         response = await client.post("/complete", json={"mode": "api", "messages": [{"role": "user", "content": "hello"}], "max_tokens": 50})
         self.assertEqual((await response.json())["error"]["code"], "configuration_mismatch")
         self.api.assert_not_awaited()
+        self.bridge.call.assert_not_awaited()
+
+    async def test_moderation_routes_to_sol_low_without_chat_exemption(self):
+        snapshot = {"plan": "prolite", "used_percent": 13, "resets_at": 1900000000,
+                    "sampled_at": time.time(), "source": "official-account-rateLimits", "email": "fixture@example.invalid"}
+        quota = AsyncMock()
+        quota.read.return_value = snapshot
+        self.bridge.call.return_value = {"status": "connected", "sharing": True, "text": "ok",
+                                         "identity": {"email": snapshot["email"]}}
+        client = await self.client(extra={"limits": {"enabled": False}, "chatgpt": {"instant_unmetered": True}}, quota=quota)
+        response = await client.post("/complete", json={"mode": "chatgpt", "messages": [{"role": "user", "content": "⏰"}],
+            "max_tokens": 128, "expires_at": time.time()+11,
+            "context": {"category": "moderation", "task": "chat_alert_review", "role": "owner"}})
+        self.assertEqual(response.status, 200)
+        args = self.bridge.call.await_args.kwargs
+        self.assertEqual(args["model"], "auto-sol")
+        self.assertEqual(args["effort"], "low")
+        self.assertFalse(args["instant_unmetered"])
+        self.assertEqual(quota.read.await_count, 2)
+        self.api.assert_not_awaited()
+
+    async def test_expired_moderation_never_reaches_model(self):
+        client = await self.client()
+        response = await client.post("/complete", json={"mode": "chatgpt", "messages": [{"role": "user", "content": "⏰"}],
+            "max_tokens": 128, "expires_at": time.time()-1,
+            "context": {"category": "moderation", "task": "chat_alert_review", "role": "member"}})
+        self.assertEqual((await response.json())["error"]["code"], "moderation_expired")
         self.bridge.call.assert_not_awaited()
 
     async def test_group_memory_and_reply_use_ipc_even_without_api_key(self):

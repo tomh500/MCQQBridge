@@ -64,6 +64,10 @@ quota:
 
 主人和 Bot 管理员豁免上述限制；自动星图总结完全豁免。API 计费不能折算为订阅周额度，启用套餐限制时普通成员的 API 调用会停止。管理员仍可用官方 API，相关 API 费用按其 API 账号计算。
 
+聊天提醒使用独立 `moderation` 桶，全天运行且不适用上述管理员豁免。仅官方 ChatGPT Sol low，
+限额、历史范围与失败回退见 [聊天提醒](ChatAlerts.md)。`auto-sol` 不受 `instant_unmetered` 影响；
+没有 Sol 时停止复核，不改用其他模型或计费渠道。
+
 服务器独立保存授权，关闭 Windows 电脑后可继续运行。部署时运行 `deploy/setup_chatgpt_credential.py ~/.config/mcqq-llm/chatgpt-key.cred`，为本服务创建独立的 systemd 用户加密凭据。worker 通过 `LoadCredentialEncrypted` 获得仅运行时可读的密钥，用于加密 SDK 授权存储。不需要输入密钥环密码，不改动已有系统密钥环；服务重启时由 systemd 自动载入。部署前需验证目标系统支持用户作用域加密凭据。已有加密凭据只校验，不覆盖或换钥。
 
 在 Ubuntu 桌面双击部署的“ChatGPT 授权”，或运行下面的 `browser-login`，在服务器 Chrome 的官方页面登录并确认授权。当前桌面有 DISPLAY 时使用其 Chrome；从 SSH 发起时复用服务器既有虚拟桌面的 Chrome。授权回调只监听服务器回环地址，无需 Windows 转发，也没有“回调密码”。如主动选择 Windows 浏览器，仍可使用 `deploy/chatgpt-login.ps1`，无需 `-UnlockKeyring`。

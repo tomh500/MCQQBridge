@@ -7,7 +7,7 @@ import uuid
 import aiohttp
 from aiohttp import web
 
-from .config import load
+from .config import load, read_mapping
 from .profiles import resolve
 from .store import BindingError, Store
 from . import launcher
@@ -45,6 +45,7 @@ def create_app(cfg, resolver=resolve, *, status_clock=None, status_monotonic=Non
 
     app = web.Application(middlewares=[auth], client_max_size=65536)
     alerts = chat_alerts.configured(cfg)
+    alert_llm = read_mapping(cfg["group_ai_config"]) if cfg.get("group_ai_config") else {}
     if cfg.get("private_master_sha256"):
         from . import owner_console
         with store.connect() as db:
@@ -61,15 +62,31 @@ def create_app(cfg, resolver=resolve, *, status_clock=None, status_monotonic=Non
     app.router.add_post("/v1/chat/reload", reload_alerts)
 
     async def check_chat(request):
-        text = (await request.json())["text"]
+        data = await request.json()
+        text = data["text"]
         if not isinstance(text, str) or len(text) > 2000:
             raise ValueError("text")
+        if not text.strip() or text.lstrip().startswith("/"):
+            return web.json_response({})
+        member = str(uuid.UUID(data["uuid"])) if data.get("uuid") else ""
+        group = "game:" + str(data.get("server") or "network")
+        if len(group) > 128:
+            raise ValueError("server")
+        created = time.time()
+        previous = alerts.reviewer.remember(group, member, text, "", created) if alerts else []
         if alerts and await asyncio.to_thread(alerts.matches, text):
+            verdict = await alerts.reviewer.review(alert_llm, group, member, text, previous, created=created)
+            if verdict == "normal":
+                return web.json_response({})
             with store.connect() as db:
                 rows = db.execute("SELECT DISTINCT game_uuid FROM bindings WHERE upper(member_openid)=upper(?)",
                                   (cfg["bot_roles"]["owners"][0],)).fetchall()
             if len(rows) == 1:
-                return web.json_response({"owner": str(uuid.UUID(rows[0][0]))})
+                from .chat_alert_review import ABUSE_NOTICE
+                result = {"owner": str(uuid.UUID(rows[0][0])), "notice": chat_alerts.NOTICE}
+                if verdict == "abuse":
+                    result.update(notice=ABUSE_NOTICE + "\n" + chat_alerts.NOTICE, warning=ABUSE_NOTICE)
+                return web.json_response(result)
         return web.json_response({})
 
     app.router.add_post("/v1/chat/check", check_chat)

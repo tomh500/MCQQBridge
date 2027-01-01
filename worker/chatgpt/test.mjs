@@ -33,6 +33,8 @@ test('chat fallback uses Sol 6.2 and summary uses Luna from the real catalog', (
   const models = [{ slug: 'available-instant', displayName: 'Instant' },
     { slug: 'gpt-6.2-sol', displayName: 'Sol 6.2' }, { slug: 'gpt-6-luna', displayName: 'Luna' }];
   assert.equal(chooseModel(models, 'auto-chat'), 'gpt-6.2-sol');
+  assert.equal(chooseModel(models, 'auto-sol', { instantUnmetered: true }), 'gpt-6.2-sol');
+  assert.throws(() => chooseModel([{ slug: 'only-instant', displayName: 'Instant' }], 'auto-sol'), /model_selection_required/);
   assert.equal(chooseModel(models, 'auto-chat', { instantUnmetered: true }), 'available-instant');
   assert.equal(chooseModel(models, 'auto-luna'), 'gpt-6-luna');
 });

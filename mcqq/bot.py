@@ -1053,15 +1053,27 @@ class QQBot(botpy.Client):
                 except Exception:
                     pass
 
-    async def notify_owner(self, group, text):
+    async def notify_owner(self, group, text, member="", event_id="", created=None):
         alerts = getattr(self, "chat_alerts", None)
         if not alerts or self.settings["chat_bridge"]["group_aliases"].get(group) not in alerts.groups:
             return
         try:
-            if await asyncio.to_thread(alerts.matches, GROUP_MENTION.sub("", text)):
+            text = GROUP_MENTION.sub("", text).strip()
+            if not text or text.startswith("/"):
+                return
+            created = time.time() if created is None else created
+            previous = alerts.reviewer.remember(group, member, text, event_id, created)
+            if await asyncio.to_thread(alerts.matches, text):
+                ai = getattr(self, "group_ai", None)
+                verdict = await alerts.reviewer.review(getattr(ai, "config", {}), group, member, text, previous,
+                    history=getattr(ai, "history", None), event_id=event_id, created=created)
+                if verdict == "normal":
+                    return
                 owner = self.settings["bot_roles"]["owners"][0]
+                from .chat_alert_review import ABUSE_NOTICE
+                warning = ABUSE_NOTICE + "\n" if verdict == "abuse" else ""
                 await self.api.post_group_message(group_openid=group, msg_type=2, markdown={
-                    "content": f'<qqbot-at-user id="{owner}" /> {chat_alerts.NOTICE}'})
+                    "content": warning + f'<qqbot-at-user id="{owner}" /> {chat_alerts.NOTICE}'})
         except Exception as exc:
             self.notice_errors = getattr(self, "notice_errors", 0) + 1
             log.warning("Owner notification failed (%s)", type(exc).__name__)
@@ -1097,7 +1109,8 @@ class QQBot(botpy.Client):
         llm_mention = explicit_at and text and not text.startswith("/")
         if not already_seen and member and group in authorized:
             if getattr(self, "chat_alerts", None):
-                asyncio.create_task(self.notify_owner(group, raw_text))
+                asyncio.create_task(self.notify_owner(group, raw_text, member, str(message.id),
+                    min(event_time(message, received), received).timestamp()))
             if cache := getattr(self, "recent_group_messages", None):
                 cache.remember(group, message.id, raw)
         if llm_mention and group in allowed and member and self.duplicate("group_llm", message.id):

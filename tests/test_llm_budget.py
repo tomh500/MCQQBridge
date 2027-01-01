@@ -77,3 +77,43 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(result["plan"], "prolite")
         with self.assertRaises(LLMUnavailable):
             weekly_snapshot({"rateLimits": {}}, {})
+
+    def test_moderation_is_all_day_metered_even_for_owner_and_disabled_chat_limits(self):
+        self.now = datetime(2026, 12, 29, 22, 0, tzinfo=BEIJING).timestamp()
+        self.budget.config["enabled"] = False
+        context = {"category": "moderation", "role": "owner", "task": "automatic_starmap"}
+        token = self.reserve(context=context)
+        self.assertIsNotNone(token)
+        self.budget.finish(token, self.snapshot(13.5))
+        self.now += 61
+        with self.assertRaisesRegex(LLMUnavailable, "hourly_weekly_limit"):
+            self.reserve(13.5, context)
+
+    def test_moderation_global_minute_hour_and_day_call_caps_survive_reopen(self):
+        context = {"category": "moderation", "role": "member"}
+        for hour in range(5):
+            for minute in range(3):
+                for group in range(4):
+                    self.budget.finish(self.reserve(context={**context, "group": str(group)}), self.snapshot())
+                with self.assertRaisesRegex(LLMUnavailable, "minute_message_limit"):
+                    self.reserve(context=context)
+                self.now += 61
+            with self.assertRaisesRegex(LLMUnavailable, "moderation_call_limit"):
+                self.reserve(context=context)
+            self.now += 3601
+        reopened = Budget(self.budget.database, {"enabled": False}, clock=lambda: self.now)
+        with self.assertRaisesRegex(LLMUnavailable, "moderation_call_limit"):
+            reopened.preflight(context, self.messages, 10, self.snapshot())
+
+    def test_moderation_daily_usage_cap_and_unsettled_reservations(self):
+        context = {"category": "moderation", "role": "member"}
+        token = self.reserve(context=context)
+        with self.assertRaisesRegex(LLMUnavailable, "quota_unavailable"):
+            self.reserve(context=context)
+        self.budget.finish(token, self.snapshot(13.5))
+        self.now += 3601
+        token = self.reserve(13.5, context)
+        self.budget.finish(token, self.snapshot(14))
+        self.now += 3601
+        with self.assertRaisesRegex(LLMUnavailable, "moderation_daily_limit"):
+            self.reserve(14, context)

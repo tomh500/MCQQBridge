@@ -1,5 +1,6 @@
 # UTF-8。修改后重启 QQ API 和 Bot。只提醒，不处罚。
 groups: [一群, 二群]
+llm_review: true
 words:
   - 共产
   - 共產

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import socket
+import time
 from urllib.parse import urlsplit
 
 import aiohttp
@@ -155,6 +156,17 @@ def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
         context = payload.get("context") or {"category": "batch", "role": "member"}
         if not isinstance(context, dict) or context.get("role", "member") not in ("owner", "admin", "member"):
             raise ValueError("invalid_context")
+        moderation = context.get("category") == "moderation"
+        if moderation:
+            if mode != "chatgpt":
+                raise LLMUnavailable("api_quota_unavailable")
+            if context.get("task") != "chat_alert_review" or limit > 128:
+                raise ValueError("invalid_context")
+            expires = payload.get("expires_at")
+            if not isinstance(expires, (int, float)) or not time.time() < expires <= time.time()+20:
+                raise LLMUnavailable("moderation_expired")
+            if slots.locked():
+                raise LLMUnavailable("moderation_busy")
         async with slots:
             state = None
             if mode == "chatgpt":
@@ -166,22 +178,24 @@ def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
             elif mode != "api":
                 raise ValueError("invalid_mode")
             before = None
-            if limits.get("enabled") and not budget.exempt(context):
+            if (moderation or limits.get("enabled")) and not budget.exempt(context):
                 if mode != "chatgpt":
                     raise LLMUnavailable("api_quota_unavailable")
                 before = await quota.read()
                 if not before.get("email") or before["email"] != (state.get("identity") or {}).get("email"):
                     raise LLMUnavailable("quota_account_mismatch")
+            if moderation and time.time() >= expires:
+                raise LLMUnavailable("moderation_expired")
             reservation = budget.preflight(context, messages, limit, before)
             try:
                 if mode == "chatgpt":
                     chatgpt = cfg.get("chatgpt") or {}
                     category = context.get("category", "batch")
                     data = await bridge.call("complete", messages=messages, max_tokens=limit,
-                        model=chatgpt.get("chat_model", chatgpt.get("model", "auto-chat")) if category == "chat"
+                        model="auto-sol" if moderation else chatgpt.get("chat_model", chatgpt.get("model", "auto-chat")) if category == "chat"
                               else chatgpt.get("summary_model", "auto-luna"),
-                        effort="low" if category == "chat" else "medium", category=category,
-                        instant_unmetered=chatgpt.get("instant_unmetered", False))
+                        effort="low" if category in ("chat", "moderation") else "medium", category=category,
+                        instant_unmetered=False if moderation else chatgpt.get("instant_unmetered", False))
                     return {"protocol": "chatgpt", "data": data}
                 protocol, url, headers, body = llm_transport.request(cfg, messages, limit)
                 target = urlsplit(url)

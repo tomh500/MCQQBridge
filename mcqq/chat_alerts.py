@@ -8,6 +8,7 @@ from pathlib import Path
 import regex
 import yaml
 from pypinyin import Style, pinyin
+from .chat_alert_review import Reviewer
 
 NOTICE = "可能有待处理事项"
 log = logging.getLogger(__name__)
@@ -54,6 +55,7 @@ class Alerts:
         data = yaml.safe_load(Path(path).read_text(encoding="utf-8-sig"))
         self.groups = set(data["groups"])
         self.words = [compact(str(w)) for w in data["words"]]
+        self.reviewer = Reviewer(enabled=data.get("llm_review", False) is True)
         self.sounds = [line.lower().split() for line in data["pinyin"]]
         self.patterns = [regex.compile(s) for s in data["regex"]]
         if not all(self.words) or not all(self.sounds) or any(p.search("") for p in self.patterns):
@@ -61,7 +63,10 @@ class Alerts:
 
     def matches(self, text):
         value = compact(text[:2000])
-        if any(w in value for w in self.words):
+        # Latin abbreviations must not match inside unrelated words or identifiers.
+        latin = unicodedata.normalize("NFKD", text[:2000].casefold())
+        if any((re.search(r"(?<![a-z0-9])" + r"[\W_]*".join(map(re.escape, w)) + r"(?![a-z0-9])", latin)
+                if w.isascii() and w.isalpha() else w in value) for w in self.words):
             return True
         try:
             if any(p.search(value, timeout=0.01) for p in self.patterns):

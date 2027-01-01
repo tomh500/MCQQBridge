@@ -220,6 +220,18 @@ class ExternalHistory:
         rows = self.raw.find({"group": group}).sort([("created", -1), ("order", -1)]).limit(limit)
         return list(reversed([(r["member"], r["text"], r.get("image"), r.get("name", "")) for r in rows]))
 
+    def alert_context(self, group, member, before, event_id):
+        if self.raw_sql is not None:
+            return self.raw_sql.alert_context(group, member, before, event_id)
+        if self.raw is None:
+            return self.local.alert_context(group, member, before, event_id)
+        query = {"group": group, "created": {"$gte": before-1800, "$lte": before}, "_id": {"$ne": event_id}}
+        rows = []
+        for sender, limit in ((member, 8), ({"$nin": [member, "__bot__"]}, 4)):
+            rows.extend(self.raw.find({**query, "member": sender}, {"created": 1, "member": 1, "text": 1})
+                        .sort([("created", -1), ("order", -1)]).limit(limit))
+        return sorted((r["created"], r["member"], r["text"], r["_id"]) for r in rows)
+
     def all_recent(self, group):
         if self.raw_sql is not None:
             return self.raw_sql.recent(group)

@@ -143,6 +143,14 @@ class MySQLGroupData:
             IF(image_path IS NULL,NULL,CONCAT('mysql:',event_id)),display_name
             FROM mcqq_group_ai_history WHERE group_id=%s ORDER BY created DESC,id DESC LIMIT %s""", (group, limit))))
 
+    def alert_context(self, group, member, before, event_id):
+        query = """SELECT created,member_id,message_text,event_id FROM mcqq_group_ai_history
+                   WHERE group_id=%s AND created>=%s AND created<=%s AND event_id<>%s"""
+        args = (group, before-1800, before, event_id, member)
+        own = self.rows(query + " AND member_id=%s ORDER BY created DESC,id DESC LIMIT 8", args)
+        others = self.rows(query + " AND member_id<>%s AND member_id<>'__bot__' ORDER BY created DESC,id DESC LIMIT 4", args)
+        return sorted(own + others)
+
     def lookup_message(self, group, event_id):
         rows = self.rows("""SELECT member_id,message_text,
             IF(image_path IS NULL,NULL,CONCAT('mysql:',event_id)),display_name

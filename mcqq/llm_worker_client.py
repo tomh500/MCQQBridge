@@ -1,5 +1,6 @@
 """Local IPC for an independently proxied LLM process."""
 import os
+import time
 from pathlib import Path
 
 import aiohttp
@@ -63,6 +64,10 @@ async def call(config, path, payload=None, *, timeout=200):
 
 async def complete(config, messages, max_tokens):
     from .llm_context import REQUEST_SCOPE
+    context = REQUEST_SCOPE.get()
+    moderation = context.get("category") == "moderation"
     return await call(config, "/complete", {"mode": config.get("mode", "api"),
                                             "messages": messages, "max_tokens": max_tokens,
-                                            "context": REQUEST_SCOPE.get()})
+                                            "context": context,
+                                            **({"expires_at": time.time()+11} if moderation else {})},
+                      timeout=12 if moderation else 200)

@@ -16,6 +16,13 @@ export function prepareInput(messages, limit) {
 }
 
 export function chooseModel(models, requested, options = {}) {
+  if (requested === 'auto-sol') {
+    const sol = models.filter(model => /sol/i.test(`${model.slug} ${model.displayName}`));
+    const selected = sol.find(model => /6[._-]?2/.test(`${model.slug} ${model.displayName}`))
+      ?? sol.find(model => /6[._-]?1/.test(`${model.slug} ${model.displayName}`)) ?? sol[0];
+    if (!selected) throw new Error('model_selection_required');
+    return selected.slug;
+  }
   if (requested && !requested.startsWith('auto-')) {
     if (models.some(model => model.slug === requested)) return requested;
     throw new Error('model_not_found');

@@ -62,21 +62,25 @@ class Budget:
 
     @staticmethod
     def exempt(context):
+        if context.get("category") == "moderation":
+            return False
         return context.get("role") in ("owner", "admin") or context.get("task") == "automatic_starmap"
 
     def preflight(self, context, messages, output_limit, snapshot):
-        if not self.config.get("enabled") or self.exempt(context):
+        moderation = context.get("category") == "moderation"
+        if (not moderation and not self.config.get("enabled")) or self.exempt(context):
             return None
         now = self.clock()
         category = context.get("category", "batch")
-        group = str(context.get("group") or "__scheduled__")
-        if category not in ("chat", "batch"):
+        group = "__moderation__" if moderation else str(context.get("group") or "__scheduled__")
+        if category not in ("chat", "batch", "moderation"):
             raise LLMUnavailable("invalid_request")
         hour = datetime.fromtimestamp(now, BEIJING).hour
-        if not 4 <= hour < 12:
+        if not moderation and not 4 <= hour < 12:
             raise LLMUnavailable("chat_hours_closed")
         tokens = estimate_tokens(messages) + output_limit
-        if tokens > self.config.get("tokens_per_minute", 2000):
+        minute_tokens = 16000 if moderation else self.config.get("tokens_per_minute", 2000)
+        if tokens > (9000 if moderation else minute_tokens):
             raise LLMUnavailable("minute_token_limit")
         if not snapshot or snapshot.get("source") != "official-account-rateLimits" or now - snapshot["sampled_at"] > 120:
             raise LLMUnavailable("quota_unavailable")
@@ -84,6 +88,8 @@ class Budget:
         cap = 5.0 if plan == "plus" else 1.0 if plan.startswith("pro") else None
         if cap is None:
             raise LLMUnavailable("quota_plan_unknown")
+        if moderation:
+            cap = 0.5
         if snapshot["used_percent"] >= 100:
             raise LLMUnavailable("weekly_limit")
         token = uuid.uuid4().hex
@@ -91,10 +97,26 @@ class Budget:
             db.execute("BEGIN IMMEDIATE")
             count, used_tokens = db.execute("""SELECT COUNT(*),COALESCE(SUM(tokens),0) FROM llm_reservations
                 WHERE group_id=? AND category=? AND created>? AND state<>'cancelled'""", (group, category, now-60)).fetchone()
-            if count >= 10:
+            if count >= (4 if moderation else 10):
                 raise LLMUnavailable("minute_message_limit")
-            if used_tokens + tokens > self.config.get("tokens_per_minute", 2000):
+            if used_tokens + tokens > minute_tokens:
                 raise LLMUnavailable("minute_token_limit")
+            if moderation:
+                hour_calls, day_calls = db.execute("""SELECT
+                    COALESCE(SUM(created>?),0),COUNT(*) FROM llm_reservations
+                    WHERE category='moderation' AND created>? AND state<>'cancelled'""", (now-3600, now-86400)).fetchone()
+                if hour_calls >= 12 or day_calls >= 60:
+                    raise LLMUnavailable("moderation_call_limit")
+                day = db.execute("""SELECT weekly_before,weekly_after,weekly_cost,uncertain FROM llm_reservations
+                    WHERE category='moderation' AND created>? AND reset_at=? AND state<>'cancelled'
+                    ORDER BY created""", (now-86400, snapshot["resets_at"])).fetchall()
+                if any(row[3] or row[1] is None for row in day):
+                    raise LLMUnavailable("quota_unavailable")
+                spent_day = sum(row[2] or 0 for row in day)
+                if day:
+                    spent_day += max(0, snapshot["used_percent"] - day[-1][1])
+                if spent_day >= 1.0:
+                    raise LLMUnavailable("moderation_daily_limit")
             rows = db.execute("""SELECT weekly_before,weekly_after,weekly_cost,uncertain FROM llm_reservations
                 WHERE category=? AND created>? AND reset_at=? AND state<>'cancelled' ORDER BY created""",
                 (category, now-3600, snapshot["resets_at"])).fetchall()
