@@ -43,6 +43,15 @@ class PrivateTests(unittest.IsolatedAsyncioTestCase):
             call.return_value={"data":{"text":"任意命令"}}
             self.assertIsNone(await route.intent(self.bot,"owner","看看服务器"))
 
+    async def test_incomplete_classification(self):
+        with patch.object(route, "call", side_effect=route.LLMUnavailable("response_incomplete")), \
+                patch("mcqq.owner_work.run_task", new_callable=AsyncMock, return_value="查询完成") as task:
+            for text in ("晚上好", "不用查服务器状态"):
+                self.assertIsNone(await route.intent(self.bot, "owner", text))
+            task.assert_not_awaited()
+            self.assertEqual(await route.intent(self.bot, "owner", "看看服务器和电脑"), "查询完成")
+            task.assert_awaited_once()
+
     def test_profiles(self):
         p=self.root/"private-api.json"
         cfg={"enabled":True,"model":"test","base_url":"https://api.openai.com/v1",
