@@ -63,6 +63,16 @@ class Budget:
         return sqlite3.connect(self.database, timeout=10)
 
     @staticmethod
+    def private_chat(context):
+        if context.get("category") != "chat" or context.get("trigger") != "private":
+            return False
+        task = context.get("task")
+        if task in ("owner_codex", "private_intent"):
+            return context.get("role") == "owner" and not context.get("group")
+        return (task, context.get("group")) in (("afterglow", "__afterglow__"),
+                                                ("deputy_chat", "__deputy__"))
+
+    @staticmethod
     def exempt(context):
         if context.get("category") == "moderation":
             return False
@@ -70,7 +80,7 @@ class Budget:
 
     def preflight(self, context, messages, output_limit, snapshot):
         moderation = context.get("category") == "moderation"
-        if (not moderation and not self.config.get("enabled")) or self.exempt(context):
+        if (not moderation and not self.config.get("enabled")) or self.exempt(context) or self.private_chat(context):
             return None
         now = self.clock()
         category = context.get("category", "batch")
