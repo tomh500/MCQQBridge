@@ -6,7 +6,6 @@ import hashlib
 import logging
 import random
 import sqlite3
-import time
 
 import aiohttp
 
@@ -15,6 +14,7 @@ from .owner_console import owner
 
 ZONE = timezone(timedelta(hours=8))
 log = logging.getLogger(__name__)
+log.setLevel(logging.INFO)
 
 
 def schedule(path, now, last, weights):
@@ -27,7 +27,9 @@ def schedule(path, now, last, weights):
         row = db.execute("SELECT due,claimed FROM openings WHERE day=?", (day,)).fetchone()
         minute = now.hour*60+now.minute
         if not row:
-            slots = list(range(minute,1440))
+            slots = list(range(minute,1435))
+            if not slots:
+                return False
             w = weights if isinstance(weights,list) and len(weights)==24 else [1]*24
             due = random.SystemRandom().choices(slots, weights=[max(.01,float(w[i//60])) for i in slots])[0]
             db.execute("INSERT INTO openings VALUES(?,?,0)", (day,due))

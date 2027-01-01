@@ -1420,10 +1420,12 @@ class QQBot(botpy.Client):
         if action and "60 秒内发送 /cmd 确认 " in action:
             confirmation = action.splitlines()[-1]
             action = "请求已登记，尚未执行，需要主人确认。"
-        from .owner_work import PlayerReport
+        from .owner_work import PlayerReport, Investigation
         report = isinstance(action, PlayerReport)
         reply = await self.afterglow.respond(user, text, memory_source=self.group_ai.history,
                                              observation=str(action) if report else action)
+        if isinstance(action, Investigation):
+            reply = action.reconcile(reply)
         if report:
             body = reply[0] if isinstance(reply, tuple) else reply
             if body and body.startswith("Afterglow "):
