@@ -545,7 +545,11 @@ class GroupAI:
                         if self.agent or row not in past:
                             quoted.append(row)
                 if self.context_cache:
-                    image_descriptions, images, image_owners = await visual_context(self, group, [*past, *quoted])
+                    visual_rows = [*past, *quoted]
+                    if REQUEST_SCOPE.get().get("pair_turn"):
+                        pair = self.agent.config(group)["flirt_pair"]
+                        visual_rows = [row for row in [*quoted, *past[-6:]] if row[0] in pair]
+                    image_descriptions, images, image_owners = await visual_context(self, group, visual_rows)
             messages = [{"role": "system", "content": self.config.get("system_prompt", "你是群聊助手，用简体中文自然回答。")[:8000]}]
             if self.agent:
                 messages[0]["content"] = self.agent.persona(group, messages[0]["content"])
@@ -574,8 +578,12 @@ class GroupAI:
                                          (name or "群友") + "：" + text})
             messages.append({"role": "user", "content": "[当前提问者 "+current["id"]+"] 当前消息："+prompt})
             if images:
+                attribution = ""
+                if REQUEST_SCOPE.get().get("pair_turn"):
+                    attribution = "图片发送者编号依次为" + "、".join(
+                        self.speaker_identity(group, owner, [])["id"] for owner, _ in image_owners) + "。"
                 messages.append({"role": "user", "content": [{"type": "input_text", "text":
-                    '理解这些群聊图片并回答当前问题。只返回 JSON {"reply":"完整回答",'
+                    attribution + '理解这些群聊图片并回答当前问题。只返回 JSON {"reply":"完整回答",'
                     '"images":["按图片顺序各写不超过80字、只含可见事实的描述"]}，不猜测人物身份。'}, *images]})
             try:
                 max_tokens = int(self.config.get("max_tokens", 500))
@@ -598,6 +606,8 @@ class GroupAI:
                     visual_answer = await save_visual_answer(self, group, visual_response or answer, image_owners)
                     if not self.astrbot_chat:
                         answer = visual_answer
+                    if REQUEST_SCOPE.get().get("trigger") == "proactive" and answer.strip() == "[SKIP]":
+                        return None
             except sqlite3.Error:
                 log.exception("Group chat rate limit check failed")
                 return "对话服务暂时无法回应，请稍后再试。"

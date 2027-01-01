@@ -13,7 +13,7 @@ import time
 
 from PIL import Image
 
-from .llm_context import request_scope
+from .llm_context import REQUEST_SCOPE, request_scope
 from .group_agent import quality
 
 
@@ -117,8 +117,17 @@ def image_part(ai, group, name):
     try:
         with Image.open(io.BytesIO(data)) as image:
             mime = {"PNG": "image/png", "JPEG": "image/jpeg", "WEBP": "image/webp", "GIF": "image/gif"}.get(image.format)
-            if not mime or getattr(image, "n_frames", 1) > 1:
+            if not mime:
                 return None
+            if getattr(image, "n_frames", 1) > 1:
+                if not REQUEST_SCOPE.get().get("pair_turn") or image.width * image.height > 4000000:
+                    return None
+                image.seek(min(image.n_frames // 2, 12))
+                frame = image.convert("RGB")
+                frame.thumbnail((768, 768))
+                buffer = io.BytesIO()
+                frame.save(buffer, format="JPEG")
+                data, mime = buffer.getvalue(), "image/jpeg"
     except (OSError, ValueError, Image.DecompressionBombError):
         return None
     return {"type": "input_image", "image_url": "data:" + mime + ";base64," + base64.b64encode(data).decode(), "detail": "low"}
@@ -133,7 +142,8 @@ async def visual_context(ai, group, rows):
             continue
         cached = await asyncio.to_thread(ai.context_cache.get, group, "image:"+image)
         if cached:
-            descriptions.append(str(cached["caption"]))
+            label = ai.speaker_identity(group, member, [])["id"] + "：" if REQUEST_SCOPE.get().get("pair_turn") else ""
+            descriptions.append(label + str(cached["caption"]))
             continue
         if len(images) >= ai.config.get("vision", {}).get("max_images", 2):
             continue

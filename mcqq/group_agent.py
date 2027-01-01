@@ -19,9 +19,8 @@ def quality(value):
         value, re.I)
 
 
-def mentions(message, settings):
+def mention_targets(message):
     raw = getattr(message, "raw_data", None) or {}
-    ids = {str(settings.get(key) or "").casefold() for key in ("group_ai_mention_openid", "app_id")} - {""}
     targets = re.findall(r"<@!?([^>]+)>", message.content or "")
     for items in (raw.get("mentions"), getattr(message, "mentions", None), raw.get("msg_elements")):
         for item in items or ():
@@ -33,9 +32,26 @@ def mentions(message, settings):
                 value = item.get(key) if isinstance(item, dict) else getattr(item, key, None)
                 if value:
                     targets.append(str(value))
-    return any(t.casefold() in ids for t in targets) or any(
+    return set(targets)
+
+
+def mentions(message, settings):
+    ids = {str(settings.get(key) or "").casefold() for key in ("group_ai_mention_openid", "app_id")} - {""}
+    return any(t.casefold() in ids for t in mention_targets(message)) or any(
         re.search(r"(?<!\S)@" + re.escape(str(name)) + r"(?=\s|$)", message.content or "")
         for name in settings.get("group_ai_mention_names", []) if name)
+
+
+AFFECTION = re.compile(r"亲亲|亲一[下口]|亲我|想[你妳]|喜欢[你妳]|爱[你妳]|我也爱|抱抱|抱我|贴贴|贴一下|"
+                       r"宝贝|宝宝|老婆|老公|心动|撒娇|么么|啵啵|摸摸头|想抱|想亲|晚安吻|[😘🥰😍💋💕❤💗💞🫂]")
+
+
+def affectionate(text):
+    text = re.sub(r"<@!?[^>]+>", "", text).strip()
+    return (0 < len(text) <= 120 and not text.startswith(("/", "#", "!", "！"))
+            and not re.search(r"别再|别碰|不要|不许|讨厌|分手|别亲|别抱|不想|不喜欢|不爱|想你[应会能需]|"
+                              r"歌词|台词|引用|转发|翻译|举例|指令|[“”「」]", text)
+            and bool(AFFECTION.search(text)))
 
 
 class GroupAgent:
@@ -69,7 +85,43 @@ class GroupAgent:
             row = db.execute("SELECT value FROM agent_switch WHERE gid=? AND name=?", (group, name)).fetchone()
             return bool(row[0]) if row else self.config(group).get(name, True) is True
 
-    def claim(self, group, event, kind, now):
+    def pair_exchange(self, group, member, prompt, quoted, now, targets):
+        pair = self.config(group).get("flirt_pair", [])
+        if not isinstance(pair, list) or len(pair) != 2 or member not in pair or pair[0] == pair[1]:
+            return False
+        other = pair[1] if member == pair[0] else pair[0]
+        if not other or (targets and targets != {other}):
+            return False
+        stamp = now.timestamp()
+        try:
+            rows = self.ai.history.day(group, stamp - 120, stamp + 0.001)
+            if not rows or rows[-1][1] != member:
+                return False
+            turns = []
+            for _, who, _, text, _ in reversed(rows[-6:]):
+                if who not in pair or set(re.findall(r"<@!?([^>]+)>", text)) - (set(pair) - {who}):
+                    break
+                turns.append((who, text))
+            if not turns or turns[0][0] != member:
+                return False
+            if quoted:
+                ref = self.ai.history.lookup_message(group, quoted[0])
+                if not ref or ref[0] != other or not any(r[1] == other and r[3] == ref[1] for r in rows[-6:]):
+                    return False
+                turns.append((other, ref[1]))
+            if not any(who == other for who, _ in turns):
+                return False
+            if prompt and not affectionate(prompt) and not targets and not quoted:
+                return False
+            if targets or quoted or not prompt:
+                return True
+            return any(who == other and (affectionate(text) or not text.strip()
+                       or re.fullmatch(r"\s*<@!?[^>]+>\s*", text)) for who, text in turns)
+        except Exception as error:
+            log.warning("Pair context unavailable (%s)", type(error).__name__)
+        return False
+
+    def claim(self, group, event, kind, now, *, pair_turn=False):
         if not event or not self.switch(group, "enabled"):
             return False
         proactive = kind == "proactive"
@@ -85,7 +137,7 @@ class GroupAgent:
                     (group, event)).rowcount:
                     return False
             if proactive:
-                if secrets.randbelow(1000) >= 15:
+                if secrets.randbelow(1000) >= (600 if pair_turn else 15):
                     return False
                 cooldown = max(0, int(self.config(group).get("cooldown_seconds", 60)))
                 if db.execute("SELECT 1 FROM agent_events WHERE gid=? AND selected=1 AND created>? LIMIT 1",
@@ -94,14 +146,22 @@ class GroupAgent:
             db.execute("UPDATE agent_events SET selected=1 WHERE gid=? AND event=?", (group, event))
             return True
 
-    async def handle(self, group, member, event, prompt, kind, quoted=(), now=None):
+    async def handle(self, group, member, event, prompt, kind, quoted=(), now=None, *, targets=None):
         if member in self.config(group).get("bot_ids", []):
             return
         now = now or datetime.now(ZONE)
-        if not await asyncio.to_thread(self.claim, group, event, kind, now):
+        pair_turn = False
+        if kind == "proactive" and member in (self.config(group).get("flirt_pair") or []):
+            pair_turn = await asyncio.to_thread(self.pair_exchange, group, member, prompt, quoted, now, targets)
+        if (targets is not None and (not targets or not pair_turn)) or (not prompt and not pair_turn):
+            return
+        if not await asyncio.to_thread(self.claim, group, event, kind, now, pair_turn=pair_turn):
             return
         successful = [False]
-        with request_scope(successful=successful, trigger=kind, quoted_ids=quoted, night=not 7 <= now.astimezone(ZONE).hour < 18):
+        if pair_turn and not prompt:
+            prompt = "（仅@了对方，请结合前文和可见表情）" if targets else "（非文字消息，请结合可见表情和前文）"
+        with request_scope(successful=successful, trigger=kind, quoted_ids=quoted, pair_turn=pair_turn,
+                           night=not 7 <= now.astimezone(ZONE).hour < 18):
             answer = await self.ai.reply(group, prompt, member)
         if not await asyncio.to_thread(self.switch, group, "enabled"):
             return
@@ -111,7 +171,15 @@ class GroupAgent:
     async def run(self, group, messages, limit, visual):
         cfg = self.config(group)
         scope = REQUEST_SCOPE.get()
-        if scope.get("trigger") == "proactive":
+        if scope.get("pair_turn"):
+            messages[0]["content"] += (
+                "\n只在最近双方确实在对彼此调情、且此刻适合接话时，用角色口吻接一句短而具体的俏皮话。"
+                "结合双方发言顺序、引用与可见表情的含义。单独的@、图片或关系设定都不能证明调情。"
+                "只可打趣主人，对另一方始终尊敬。不要起哄、争宠、公布关系或复述隐私。"
+                "普通闲聊、引用、谈论第三人、拒绝、不舒服、认真争执或拿不准时仅输出 [SKIP]。")
+            if visual:
+                messages[0]["content"] += "有图片时仍按 JSON 格式回复，不发言时将 reply 设为 [SKIP]。"
+        elif scope.get("trigger") == "proactive":
             messages[0]["content"] += "\n根据上下文自然插话。不适合参与时仅输出 [SKIP]。"
         tools = cfg.get("tools", {})
         clock = not visual and scope.get("role", "member") in tools.get("clock", [])

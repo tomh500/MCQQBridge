@@ -1113,7 +1113,7 @@ class QQBot(botpy.Client):
 
     async def on_group_message_create(self, message, explicit_at=False):
         received = datetime.now(BEIJING)
-        from .group_agent import mentions
+        from .group_agent import mentions, mention_targets
         from .llm_context import request_scope, quoted_message_ids
         event = (getattr(message, "group_openid", ""), message.id)
         already_seen = self.duplicate("group", event)
@@ -1131,7 +1131,7 @@ class QQBot(botpy.Client):
         # Commands remain available when QQ switches @ events to full-message events.
         has_content = text or getattr(message, "attachments", None) or raw.get("attachments") or raw.get("msg_elements")
         leading_mention = GROUP_MENTION.fullmatch(raw_text.strip())
-        if not (has_content or leading_mention):
+        if not (has_content or leading_mention or raw.get("mentions")):
             return
         group = str(getattr(message, "group_openid", "") or "")
         member = str(getattr(getattr(message, "author", None), "member_openid", "") or "")
@@ -1207,7 +1207,8 @@ class QQBot(botpy.Client):
                     if result:
                         await self.reply_group_text(message, result, translate=False)
                 return
-        if not has_content:
+        pair_member = agent and member in (agent.config(group).get("flirt_pair") or [])
+        if not has_content and not (pair_member and (leading_mention or raw.get("mentions"))):
             return
         shortcut = None
         group_intel = re.fullmatch(r"/群情报(?:\s+([\s\S]+))?", text)
@@ -1370,11 +1371,12 @@ class QQBot(botpy.Client):
                 await self.reply_group_text(message, answer, translate=not bool(preserve_output))
         else:
             await self.relay_group(message)
-            if (agent and member and group in allowed and text and not explicit_at and not shared_targets
-                    and not text.startswith(("/", "#", "!", "！")) and group_ai.configured()
-                    and "<@" not in raw_text and not raw.get("mentions")):
+            if (agent and member and group in allowed and (text or pair_member) and not explicit_at and not shared_targets
+                    and not text.startswith(("/", "#", "!", "！")) and group_ai.configured()):
+                targets = mention_targets(message)
+                directed = bool(targets or "<@" in raw_text or raw.get("mentions"))
                 answer = await agent.handle(group, member, message.id, checked, "proactive",
-                                            quoted_message_ids(message), received)
+                                            quoted_message_ids(message), received, targets=targets if directed else None)
                 if answer:
                     receipt = await self.reply_group_text(message, answer, translate=False)
                     self.log_llm_receipt(message, receipt, "proactive")
