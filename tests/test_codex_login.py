@@ -3,11 +3,20 @@ import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
-from mcqq.codex_executor import verify_login
+from mcqq.codex_executor import execution_env, verify_login
 from mcqq.llm_worker_client import LLMUnavailable
 
 
 class LoginTests(unittest.IsolatedAsyncioTestCase):
+    @patch.dict("os.environ", {}, clear=True)
+    def test_proxy_required_without_inheriting_keys(self):
+        with self.assertRaisesRegex(LLMUnavailable, "proxy_required"):
+            execution_env("/login", "/tmp")
+        with patch.dict("os.environ", HTTPS_PROXY="http://localhost:8080", OPENAI_API_KEY="unused"):
+            env = execution_env("/login", "/tmp")
+            self.assertEqual(env["HTTPS_PROXY"], "http://localhost:8080")
+            self.assertNotIn("OPENAI_API_KEY", env)
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
