@@ -190,6 +190,8 @@ Python 共 285 项，270 项通过，15 项跳过。新表 agent_routes 按调�
 
 ## 私聊主动开场
 
-在 bridge.json 同目录的 data 下创建空文件 owner-proactive.enabled 启用，移除即可暂停。只针对已验证的主人和默认 Afterglow 档案。沿用同一 conversation_id，从原生画像获取时段权重和最近活动时间，调用 /v1/companion/proactive。北京时间 00:00–08:30 静默，空闲至少 3 小时，每日最多尝试一次。每日预定时间和领取状态保存在 owner-proactive.sqlite3。平台拒绝时不重复发送。回滚时先关闭开关，恢复 bot.py 并重启 mcqq-bot。群聊仍由独立 GroupAgent 处理。
+在 bridge.json 同目录的 data 下创建空文件 owner-proactive.enabled 启用，移除即可暂停。只针对已验证的主人和默认 Afterglow 档案。沿用同一 conversation_id，从原生画像获取时段权重和最近活动时间，调用 /v1/companion/proactive。每次用户发言后空闲至少一小时，结合历史时段及间隔画像安排下一次尝试。没有新回复时不追发。预定时间和领取状态保存在 owner-proactive.sqlite3。平台拒绝时不重复发送。回滚时先关闭开关，恢复 bot.py 并重启 mcqq-bot。群聊仍由独立 GroupAgent 处理。
 
 服务器调查要求 Codex CLI 与同版本 codex-code-mode-host 同目录部署。临时快照包含主机负载、内存、磁盘、插件和日志文件元数据、匿名游戏统计与绑定关系，以及近期模型计量。只开放内存库的只读查询，不提供原始聊天、系统终端或数据库文件访问。
+
+主人工作会话使用 Codex CLI 的 --approve-for-me。只在本轮临时工作区编辑文件，result.md 或 result.csv 的 UTF-8 正文随私信返回，最多 12000 字节。不会发布临时路径。群聊及次管不进入该入口。服务器 Shell 保持关闭，生产服务变更由总代确认。

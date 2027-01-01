@@ -94,7 +94,7 @@ async def intent(bot, uid, text):
         result = await call(bot.group_ai.config, "/complete", {
             "mode":"chatgpt", "max_tokens":512,
             "messages":[{"role":"system","content":"分类当前主人直接要求的电脑、服务器、在线人数和预算查询或操作，闲聊、否定、转述和不明确返回无。"
-                         "需要查证实际数据、分析、计算、对比、调查原因、查询文件或要求用 Codex 时均输出工作，即使没有对应选项。"
+                         "需要查证实际数据、分析、计算、对比、调查原因、查询文件、制作文档和表格或要求用 Codex 时均输出工作，即使没有对应选项。"
                          "只问个人电脑是否在线选电脑状态。只有简单在线人数查询选在线。只输出一个选项："+"、".join(sorted(allowed))},
                         {"role":"user","content":text}],
             "context":{"category":"chat","task":"private_intent","trigger":"private","role":"owner"}}, timeout=40)
