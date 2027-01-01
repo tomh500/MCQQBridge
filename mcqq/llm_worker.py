@@ -124,6 +124,8 @@ def valid_content(content):
 
 
 def route(cfg, context):
+    if context.get("task") == "private_intent":
+        return "gpt-6-luna", "low"
     category = context.get("category", "batch")
     if category == "moderation":
         return "auto-sol", "low"
@@ -179,6 +181,32 @@ def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
                 raise ValueError("invalid_context")
             if not (cfg.get("chatgpt") or {}).get("codex"):
                 raise LLMUnavailable("sign_in_required")
+        if context.get("task") == "afterglow":
+            from .private_route import selected, profile
+            root = config_path.parent / "data"
+            choice = selected(root)
+            if choice and (context.get("group") != "__afterglow__" or context.get("trigger") != "private"):
+                raise ValueError("invalid_context")
+            if "api" in choice:
+                cfg = profile(root, choice["api"])
+                if cfg["model"] != choice["model"]:
+                    raise ValueError("changed private profile")
+                async with slots:
+                    from .private_route import reserve
+                    reserve(root, choice["api"], cfg["daily_calls"])
+                    protocol, url, headers, body = llm_transport.request(cfg, messages, limit)
+                    if api_complete:
+                        result = await api_complete(url, headers, body)
+                    else:
+                        async with aiohttp.ClientSession(trust_env=True, timeout=aiohttp.ClientTimeout(total=180)) as client:
+                            async with client.post(url, headers=headers, json=body, allow_redirects=False) as response:
+                                if response.status != 200:
+                                    raise LLMUnavailable("upstream_unavailable")
+                                result = await response.json()
+                    return {"protocol":"chatgpt","data":{"text":llm_transport.parse(protocol,result)}}
+            if choice:
+                private_codex = True
+                context = dict(context, work_model=choice["model"], work_effort=choice["effort"])
         moderation = context.get("category") == "moderation"
         if moderation:
             if mode != "chatgpt":
@@ -217,7 +245,7 @@ def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
                 category = context.get("category", "batch")
                 task = context.get("task", category)
                 model, effort = route(chatgpt, context)
-                use_codex = private_codex or (category == "chat" and chatgpt.get("executor") == "codex")
+                use_codex = private_codex or (task != "private_intent" and category == "chat" and chatgpt.get("executor") == "codex")
                 if use_codex:
                     from .codex_executor import verify_login
                     if not cycle.valid(before):

@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 import sqlite3
+import re
 from pathlib import Path
 
 import aiohttp
@@ -71,6 +72,17 @@ class Afterglow:
                 reply = data["choices"][0]["message"]["content"]
                 if not isinstance(reply, str) or not reply.strip() or reply.strip() == "[silent]":
                     return None
+                token = re.search(r"\[sticker[:=]([\w-]{1,32})\]", reply)
+                if token:
+                    clean = re.sub(r"\[sticker[:=][^\]]*\]", "", reply).strip()
+                    url = backend["base_url"].rstrip("/") + "/v1/stickers/" + token[1] + "/image"
+                    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as client:
+                        async with client.get(url, headers={"Authorization":"Bearer "+backend["api_key"]},
+                                              allow_redirects=False) as resp:
+                            if resp.status == 200 and resp.content_type in ("image/jpeg","image/png","image/gif"):
+                                if resp.content_length and resp.content_length <= 5*1024*1024:
+                                    return clean, await resp.read()
+                    return clean or None
                 return reply
             except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, IndexError, TypeError, ValueError):
                 log.warning("Afterglow private request failed")

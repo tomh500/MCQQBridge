@@ -19,12 +19,19 @@ from .group_reports import BEIJING, midnight
 TARGETS = {"代理": "proxy", "大厅": "lobby", "生存": "survival", "起床": "bw",
            "小游戏": "minigames", "接口": "qq-api", "机器人": "qq-bot"}
 ACTIONS = {"启动": "start", "停止": "stop", "重启": "restart", "备份": "backup"}
-HELP = ("总代超级管理员\n/cmd 状态 | 在线 | 诊断 生存 | 用量 | 审计 10\n"
-        "/cmd wake-up（唤醒电脑，立即发送） | Codex 任务描述（只读）\n"
-        "/cmd 提醒 状态 | 提醒 测试 文本 | 提醒 重载\n"
-        "/cmd 日报 一群 昨天 | 公告 全服 内容 | 维护 开 15分钟 | 维护 关\n"
-        "/cmd 启动/停止/重启/备份 目标\n目标 " + "、".join(TARGETS) +
-        "\n/cmd 确认 验证码 | 取消")
+HELP = (
+    "总代命令 · 每条命令以 /cmd 开头\n"
+    "【查询】状态 | 在线 | 诊断 生存 | 审计 10\n"
+    "【助手】模型 | Codex 任务描述（只读）| 用量 | 预算\n"
+    "【私聊】/cmd 私聊\n"
+    "【电脑】/cmd wake-up（立即发送唤醒包）\n"
+    "【提醒】提醒 状态 | 提醒 测试 文本 | 提醒 重载\n"
+    "【群务】日报 一群 昨天 | 公告 全服 内容\n"
+    "【维护】维护 开 15分钟 | 维护 关\n"
+    "【服务】启动、停止、重启或备份，例如 /cmd 重启 生存\n"
+    f"可选目标 {'、'.join(TARGETS)}\n"
+    "收到验证码后，60 秒内发 /cmd 确认 验证码 或 /cmd 取消"
+)
 log = logging.getLogger(__name__)
 
 
@@ -199,6 +206,11 @@ async def audited_execute(bot, uid, op, value, label):
 
 
 async def dispatch(bot, uid, text):
+    if text in ("帮助", "命令"):
+        return HELP
+    if text == "私聊" or text.startswith("私聊 "):
+        from .private_route import manage
+        return await manage(bot, uid, text[2:].strip())
     cfg = bot.settings
     with connection(cfg) as db:
         init(db)

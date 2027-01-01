@@ -1394,9 +1394,30 @@ class QQBot(botpy.Client):
             reply = await owner_console.handle(self, getattr(author, "user_openid", "") or "", command)
             await QQBot.reply_private_text(message, reply, "owner_console")
             return
+        from .private_route import intent
+        action = await intent(self, getattr(author, "user_openid", "") or "", text)
+        if action is not None:
+            await QQBot.reply_private_text(message, action, "owner_console")
+            return
         if self.afterglow is None: return
         reply = await self.afterglow.respond(user, text, memory_source=self.group_ai.history)
         if reply:
+            if isinstance(reply, tuple):
+                reply, image = reply
+                try:
+                    route = Route("POST", "/v2/users/{openid}/files", openid=user)
+                    async with asyncio.timeout(40):
+                        upload = await self.api._http.request(route, json={
+                            "file_type": 1, "file_data": base64.b64encode(image).decode("ascii"), "srv_send_msg": False})
+                        receipt = await self.api.post_c2c_message(openid=user, msg_type=7,
+                            media={"file_info": upload["file_info"]}, msg_id=message.id, msg_seq=1)
+                    QQBot.log_llm_receipt(message, [receipt], "afterglow_sticker")
+                except Exception as exc:
+                    logging.getLogger(__name__).warning("Sticker send failed (%s)", type(exc).__name__)
+                if reply:
+                    for seq, chunk in enumerate(reply_controls.chunks(plain_game_output(reply)), 2):
+                        await message.reply(content=chunk, msg_seq=seq)
+                return
             await QQBot.reply_private_text(message, plain_game_output(reply), "afterglow")
 
 

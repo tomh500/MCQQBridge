@@ -157,3 +157,17 @@ Python 共 285 项，270 项通过，15 项跳过。新表 agent_routes 按调�
 独立服务目录完成 ChatGPT 浏览器授权，已核对账号、套餐及重置时间。执行器继承 Worker 的代理环境，缺少 HTTPS 代理时拒绝调用。仅主人私聊 /cmd Codex 使用独立只读执行器。生产直接调用 consult 返回指定数字 827，账本 owner_codex 记录 gpt-6-luna，输入 7282、输出 5。此测试未经过 QQ 私聊。同期群聊平台接受 2 次提及回复和 4 次主动回复，尚未核对客户端显示。代理改动回归共 293 项，278 通过、15 跳过。
 
 回退时停止 Worker，核对 backups/private-codex-20270101-135056 的配置差异，仅撤回 chatgpt.codex 并恢复 codex_executor.py，再启动 Worker。不要复制或删除登录凭据。
+
+## 私聊与总代
+
+普通私聊交给 Afterglow。主人输入 /cmd 帮助 获取分类菜单。/cmd 模型 管理只读工作助手，/cmd 私聊 模型 单独列出 Afterglow 的订阅模型。五分钟内用 /cmd 私聊 模型 1 2 选择，/cmd 私聊 默认 恢复默认路由。单用户 Afterglow 实例共用一个私聊选择，不应用于多人共用实例。
+
+可选的独立 API 配置放在运行目录 data/private-api.json，权限 0600。以下示例默认关闭。仅允许 OpenAI 官方地址，protocol 选 chat 或 responses。开通计费并在服务器设置密钥及 enabled 后，主人用 /cmd 私聊 API personal 手动切换。不要把密钥发送给 QQ。独立调用按北京时间每日计数，失败也计一次。
+
+~~~json
+{"personal":{"enabled":false,"api_key":"","base_url":"https://api.openai.com/v1","protocol":"responses","model":"MODEL_ID","daily_calls":20}}
+~~~
+
+主人当前私信涉及服务器时，由 Luna Low 分类，只接受既有命令。服务更改仍需验证码，唤醒无需验证码。Afterglow 回复和导入记录不能调用操作。Windows 管理终端使用 deploy/luo-screen.ps1 -Server 用户@主机 -IdentityFile 密钥路径。Ctrl+A 再按数字切换窗口，Ctrl+A 再按 D 分离。
+
+导入原始聊天使用 Afterglow 的 qqexporter_v5 解析器、独立 LanceDB 和原生人格生成器。为每个档案分开配置人物、库、图片、表情与人格路径。切换前备份 compose.override.yaml，回退时恢复旧文件并重建 backend。QQ 适配器通过 /v1/stickers 获取已登记的表情，允许单独发送。回退代码时恢复同一批次的 Bot、Worker、私聊适配器与命令文件并重启两个服务。
