@@ -113,8 +113,6 @@ class Budget:
                 if any(row[3] or row[1] is None for row in day):
                     raise LLMUnavailable("quota_unavailable")
                 spent_day = sum(row[2] or 0 for row in day)
-                if day:
-                    spent_day += max(0, snapshot["used_percent"] - day[-1][1])
                 if spent_day >= 1.0:
                     raise LLMUnavailable("moderation_daily_limit")
             rows = db.execute("""SELECT weekly_before,weekly_after,weekly_cost,uncertain FROM llm_reservations
@@ -125,7 +123,7 @@ class Budget:
             spent = sum(row[2] or 0 for row in rows)
             # Charge delayed account updates to this bucket conservatively; parallel
             # activity elsewhere can overcount but cannot be silently called free.
-            if rows:
+            if rows and not moderation:
                 latest = next((row[1] for row in reversed(rows) if row[1] is not None), None)
                 if latest is not None:
                     spent += max(0, snapshot["used_percent"] - latest)

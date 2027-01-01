@@ -117,3 +117,11 @@ class BudgetTests(unittest.TestCase):
         self.now += 3601
         with self.assertRaisesRegex(LLMUnavailable, "moderation_daily_limit"):
             self.reserve(14, context)
+
+    def test_moderation_does_not_charge_other_sessions_between_reviews(self):
+        context = {"category": "moderation", "role": "member"}
+        self.budget.finish(self.reserve(context=context), self.snapshot(13))
+        self.now += 61
+        token = self.reserve(18, context)
+        self.assertIsNotNone(token)
+        self.budget.finish(token, self.snapshot(18))
