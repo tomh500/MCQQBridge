@@ -270,7 +270,10 @@ def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
                 if mode == "chatgpt":
                     if use_codex:
                         from .codex_executor import execute_turn
-                        data = await execute_turn(chatgpt["codex"], messages, model, effort, limit)
+                        investigate = (task == "owner_codex" and budget.private_chat(context)
+                                       and context.get("investigate") is True)
+                        data = await execute_turn(chatgpt["codex"], messages, model, effort, limit,
+                                                  investigate=investigate)
                     else:
                         data = await bridge.call("complete", messages=messages, max_tokens=limit,
                             model=model, effort=effort, category=category,
