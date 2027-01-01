@@ -18,6 +18,16 @@ public final class MasterGALMenusPlugin extends JavaPlugin {
         SpigotMasterGAL masterGal = (SpigotMasterGAL) masterGalPlugin;
         getServer().getPluginManager().registerEvents(new ChestCommandsMenuBridge(this, masterGal), this);
 
+        Plugin gadgets = getServer().getPluginManager().getPlugin("GadgetsMenu");
+        if (gadgets != null && gadgets.isEnabled()) {
+            try {
+                getServer().getPluginManager().registerEvents(new GadgetsMenuBridge(gadgets, masterGal), this);
+                getLogger().info("GadgetsMenu Bedrock main menu adapter registered.");
+            } catch (ReflectiveOperationException | LinkageError failure) {
+                getLogger().warning("GadgetsMenu Bedrock adapter unavailable; native menus remain enabled.");
+            }
+        }
+
         Plugin bedWars = getServer().getPluginManager().getPlugin("BedWars1058");
         if (bedWars != null) {
             try {
