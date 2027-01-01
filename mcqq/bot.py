@@ -102,7 +102,7 @@ class QQBot(botpy.Client):
     def __init__(self, settings, **kwargs):
         super().__init__(**kwargs)
         self.settings = settings
-        self.chat_alerts = chat_alerts.configured(settings)
+        self.chat_alerts = chat_alerts.configured(settings, qq=True)
         self.afterglow = Afterglow(settings["afterglow_connection"]) if settings.get("features", {}).get("private_ai", False) else None
         self.group_names = {}
         self.seen = OrderedDict()
@@ -1087,15 +1087,20 @@ class QQBot(botpy.Client):
                 return
             created = time.time() if created is None else created
             previous = alerts.reviewer.remember(group, member, text, event_id, created)
-            if await asyncio.to_thread(alerts.matches, text):
-                ai = getattr(self, "group_ai", None)
-                verdict = await alerts.reviewer.review(getattr(ai, "config", {}), group, member, text, previous,
-                    history=getattr(ai, "history", None), event_id=event_id, created=created)
+            if level := await asyncio.to_thread(alerts.level, text):
+                if level == "红线直报":
+                    verdict = "direct"
+                else:
+                    ai = getattr(self, "group_ai", None)
+                    verdict = await alerts.reviewer.review(getattr(ai, "config", {}), group, member, text, previous,
+                        history=getattr(ai, "history", None), event_id=event_id, created=created)
                 if verdict == "normal":
                     log.info("Owner notice suppressed decision=normal")
                     return
                 from .chat_alert_review import ABUSE_NOTICE
                 warning = ABUSE_NOTICE + "\n" if verdict == "abuse" else ""
+                if alerts.qq_filter:
+                    warning = f"【{level}】" + warning
                 identity = ""
                 if member and chat_mentions.OPENID.fullmatch(member):
                     name = chat_mentions.label(nickname) if isinstance(nickname, str) else ""

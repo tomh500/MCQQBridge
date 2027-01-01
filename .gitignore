@@ -53,3 +53,7 @@ backups/
 
 /.local/
 !crossplay/forge/gradle/wrapper/gradle-wrapper.jar
+
+/data/qq-red.txt
+/data/qq-pinyin.json
+/data/qq-direct.txt
