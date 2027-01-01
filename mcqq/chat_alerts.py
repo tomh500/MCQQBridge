@@ -79,7 +79,8 @@ class Alerts:
         if qq:
             from .qq_filter import QQFilter
             self.qq_filter = QQFilter(Path(path).parent / "data", data["words"])
-            log.info("QQ filter loaded red=%d direct=%d", self.qq_filter.red_count, len(self.qq_filter.direct))
+            log.info("QQ filter loaded red=%d direct=%d A=%d", self.qq_filter.red_count,
+                     len(self.qq_filter.direct), len(self.qq_filter.highest))
 
     def level(self, text):
         if self.qq_filter and (level := self.qq_filter.level(text)):

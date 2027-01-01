@@ -6,6 +6,7 @@ import re
 import hashlib
 import hmac
 import base64
+from urllib.parse import quote
 from botpy.http import Route
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -1079,11 +1080,27 @@ class QQBot(botpy.Client):
         if not alerts or self.settings["chat_bridge"]["group_aliases"].get(group) not in alerts.groups:
             return
         try:
-            text = GROUP_MENTION.sub("", text).strip()
-            if not text or text.startswith("/"):
-                return
             owner = self.settings["bot_roles"]["owners"][0]
-            if member.casefold() == owner.casefold() or chat_alerts.alarm_feedback(text):
+            if member.casefold() == owner.casefold():
+                return
+            # Never join text across mentions or normalize sounds for a deletion.
+            if alerts.qq_filter and alerts.qq_filter.highest_hit(text):
+                status = "无法自动处理"
+                if group and event_id not in ("", "None", ".", "..", None):
+                    try:
+                        route = Route("DELETE", "/v2/groups/{group_id}/messages/{message_id}",
+                                      group_id=quote(group, safe=""), message_id=quote(event_id, safe=""))
+                        await asyncio.wait_for(self.api._http.request(route), timeout=3)
+                        status = "已尝试自动处理"
+                    except Exception as error:
+                        log.warning("Group recall unconfirmed (%s)", type(error).__name__)
+                        status = "已尝试自动处理，撤回未确认"
+                speaker = f'<qqbot-at-user id="{member}" />' if chat_mentions.OPENID.fullmatch(member) else "该成员"
+                await self.api.post_group_message(group_openid=group, msg_type=2, markdown={
+                    "content": f'<qqbot-at-user id="{owner}" /> {speaker} 触发了A类违规，{status}，请复核'})
+                return
+            text = GROUP_MENTION.sub("", text).strip()
+            if not text or text.startswith("/") or chat_alerts.alarm_feedback(text):
                 return
             created = time.time() if created is None else created
             previous = alerts.reviewer.remember(group, member, text, event_id, created)

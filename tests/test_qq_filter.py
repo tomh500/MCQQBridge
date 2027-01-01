@@ -37,3 +37,21 @@ class QQFilterTest(IsolatedAsyncioTestCase):
             self.assertIn("红线直报", content)
             self.assertIn("a"*32, content)
             self.assertNotIn(word, content)
+
+            (data / "qq-a.txt").write_text(word, encoding="utf8")
+            bot.chat_alerts = Alerts(path, qq=True)
+            for error in (None, PermissionError()):
+                bot.api.reset_mock()
+                bot.api._http.request.side_effect = error
+                await QQBot.notify_owner(bot, "group", word, "b"*32, "message-id")
+                bot.api._http.request.assert_awaited_once()
+                route = bot.api._http.request.await_args.args[0]
+                self.assertEqual(route.method, "DELETE")
+                self.assertTrue(route.url.endswith("/groups/group/messages/message-id"))
+                bot.api.post_group_message.assert_awaited_once()
+                content = bot.api.post_group_message.await_args.kwargs["markdown"]["content"]
+                self.assertIn("A类违规，已尝试自动处理", content)
+                self.assertEqual("撤回未确认" in content, error is not None)
+                self.assertIn("a"*32, content)
+                self.assertIn("b"*32, content)
+                self.assertNotIn(word, content)

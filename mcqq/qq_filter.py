@@ -45,15 +45,22 @@ class QQFilter:
             if not self.red_count:
                 raise ValueError("empty QQ red list")
 
-        self.direct = set()
-        path = directory / "qq-direct.txt"
-        if path.exists():
-            self.files.add(path)
-            self.direct = set(path.read_text(encoding="utf-8-sig").splitlines())
-            if not self.direct or any(len(w.strip()) < 2 for w in self.direct):
-                raise ValueError("invalid QQ direct list")
-            for word in self.direct:
-                self.add(word, "红线")
+        self.highest = self.load_exact(directory / "qq-a.txt")
+        self.direct = self.load_exact(directory / "qq-direct.txt") - self.highest
+        for word in self.highest | self.direct:
+            self.add(word, "红线")
+
+    def load_exact(self, path):
+        if not path.exists():
+            return set()
+        self.files.add(path)
+        words = set(path.read_text(encoding="utf-8-sig").splitlines())
+        if not words or any(len(w.strip()) < 2 for w in words):
+            raise ValueError("invalid QQ exact list")
+        return words
+
+    def highest_hit(self, raw):
+        return any(word in raw for word in self.highest)
 
     def token(self, char):
         if self.readings is None:
