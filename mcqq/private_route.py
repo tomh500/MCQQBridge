@@ -1,5 +1,6 @@
 """Local owner preferences for the single-user Afterglow instance."""
 import json
+import logging
 import os
 import re
 import time
@@ -8,6 +9,7 @@ from pathlib import Path
 from .llm_worker_client import LLMUnavailable, call
 
 ROOT = Path("data")
+log = logging.getLogger(__name__)
 HELP = ("/cmd 私聊 模型 查看订阅模型\n/cmd 私聊 模型 1 2 选择模型和档位\n"
         "/cmd 私聊 API 配置名 启用单独计费的官方 API\n/cmd 私聊 默认 恢复订阅默认\n"
         "API 密钥只在服务器配置，不要发到 QQ。")
@@ -90,27 +92,33 @@ async def intent(bot, uid, text):
     allowed.update(f"{op} {target}" for op in ("启动","停止","重启","备份") for target in TARGETS)
     try:
         result = await call(bot.group_ai.config, "/complete", {
-            "mode":"chatgpt", "max_tokens":64,
+            "mode":"chatgpt", "max_tokens":512,
             "messages":[{"role":"system","content":"分类当前主人直接要求的电脑、服务器、在线人数和预算查询或操作，闲聊、否定、转述和不明确返回无。"
                          "询问个人电脑是否在线或开机输出电脑状态。多步骤任务或要求用 Codex 或 Harness 工作输出工作。只输出一个选项："+"、".join(sorted(allowed))},
                         {"role":"user","content":text}],
-            "context":{"category":"chat","task":"private_intent","trigger":"private","role":"owner"}}, timeout=20)
-        action = result["data"]["text"].strip()
-    except (LLMUnavailable,KeyError,TypeError,TimeoutError):
-        action = "无"
+            "context":{"category":"chat","task":"private_intent","trigger":"private","role":"owner"}}, timeout=40)
+        action = result["data"]["text"].strip().strip("。.")
+    except (LLMUnavailable,KeyError,TypeError,TimeoutError,AttributeError) as exc:
+        log.warning("Private classifier failed (%s)", getattr(exc, "code", type(exc).__name__))
+        action = ""
+    if not action:
+        if re.search(r"查|看看|状态|在线|电脑|服务器|codex|harness|执行|唤醒", text, re.I):
+            action = "工作"
     if pc_query:
         action = "电脑状态"
     if text in ("wake-up", "wake-pc"):
         action = "唤醒电脑"
-    if re.search("不要|别|不想|不用|假如|如果|引用|转发",text) and action not in ("工作","电脑状态","状态","在线","预算"):
+    if re.search("不要|别查|别帮|别看|别执行|不想|不用|假如|如果|引用|转发",text):
         return None
     if action not in allowed:
         return None
     if action == "唤醒电脑" and text not in ("wake-up","wake-pc") and not re.fullmatch(r"(?:请|帮我|请帮我)?(?:唤醒|叫醒|打开)(?:我的|我)?(?:电脑|PC)[！。!]?", text,re.I):
         return None
     if action == "工作":
+        log.info("Private route: owner_codex")
         from .owner_work import run_task
         return await run_task(bot, uid, text)
+    log.info("Private route: owner_console")
     return await handle(bot, uid, action)
 
 def reserve(root, name, limit):
