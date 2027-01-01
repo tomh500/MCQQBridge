@@ -21,10 +21,12 @@ flowchart TD
   Units --> QQ[QQ Gateway]
   Units --> API[MCQQ API]
   Units --> W[LLM Worker]
-  QQ --> Agent[GroupAgent / OpenAI Agents SDK]
+  QQ --> Agent[GroupAgent / DSH AgentLoop]
   QQ --> Direct[日报 / 成员分析 / 提醒复核]
   QQ --> Services[GitHub / 娱乐 / 其他插件]
-  QQ --> Private[Afterglow 私聊] --> Adapter[mcqq-afterglow] --> W
+  QQ --> Private[Afterglow 私聊] --> Adapter[mcqq-afterglow / DSH AgentLoop] --> W
+  QQ --> Owner[服主任务鉴权] --> Codex
+  Owner -->|执行结果| Private
   QQ --> API --> MC[BungeeCord / Spigot / Crossplay]
   Agent <--> History[短期历史 / 资料 / 长期记忆]
   Agent --> G[LLM Gateway]
@@ -35,6 +37,14 @@ flowchart TD
   Budget --> Subscription[授权 ChatGPT]
   Budget -. 独立授权 .-> Codex[Codex 文本执行器]
 ```
+
+## 陪伴会话与服主任务
+
+在仓库根目录运行 `npm ci --prefix dsh --ignore-scripts`，确保 Bot 与 Afterglow 网关能找到 Node 22.22.1 或已验证的兼容版本。运行 `python -m unittest discover -s tests -p test_dsh.py` 确认三项测试实际执行。重启 mcqq-bot 和 mcqq-afterglow。无需 DeepSeek API Key 或数据库迁移。
+
+DSH 0.4.0-rc.2 每轮启动独立 AgentLoop，进程内会话随本轮结束释放。GroupAI 和 Afterglow 分别维护跨轮历史、人格和记忆。原始角色、图片、计费上下文留在 Python 网关。群聊仅授权角色可请求一次时钟，二次推理单独计量。私聊不注册工具，服主工作继续由原有 Codex 路由执行。主动消息仍由现有调度与抽样策略触发。
+
+在上述两个服务中设置环境变量 `MCQQ_DSH=0` 并重启即可回退至群聊 SDK 与私聊原网关。未安装 Node 或 DSH 时也走兼容路径。已开始的推理失败不会自动转另一后端重复请求。
 
 ## 依赖审计与取舍
 
@@ -48,7 +58,7 @@ flowchart TD
 | afterglow.py、afterglow_profiles.py | 仅私聊授权用户及其人格、会话和显式导入，不把群上下文自动送往私聊。私聊独立服务的外部调用不在本 Worker 账本内。 |
 | owner_console.py、group_reports.py、plugins/member_intel.py | 私聊身份校验后查询预算。日报、摘要和分析继续用 Direct，保留批处理、图表和降级逻辑。 |
 
-OpenAI Agents SDK 0.30.0 执行 Runner 和白名单工具，最多两轮，关闭追踪。GatewayModel 通过原有网关推理，保留异步历史层。LangGraph 的检查点适合可恢复的多步骤工作流，现有只读工具最多追加一次推理。Mem0 的模型提取和独立向量存储会引入额外调用及数据副本。本次沿用 SQLite、MySQL 和现有检索，未新增托管记忆服务。维护性评估限于接口和项目依赖，未对三个候选做实机性能比较。
+兼容路径由 OpenAI Agents SDK 0.30.0 执行 Runner 和白名单工具，最多两轮，关闭追踪。GatewayModel 通过原有网关推理，保留异步历史层。LangGraph 的检查点适合可恢复的多步骤工作流，现有只读工具最多追加一次推理。Mem0 的模型提取和独立向量存储会引入额外调用及数据副本。本次沿用 SQLite、MySQL 和现有检索，未新增托管记忆服务。维护性评估限于接口和项目依赖，未对三个候选做实机性能比较。
 
 ## 配置与行为
 

@@ -185,7 +185,11 @@ class GroupAgent:
         clock = not visual and scope.get("role", "member") in tools.get("clock", [])
         if clock:
             messages[0]["content"] += '\n如需查询北京时间，仅输出 {"tool":"clock"}。'
-        from .sdk_agent import run_turn
+        from . import dsh
+        if dsh.enabled():
+            run_turn = dsh.run_turn
+        else:
+            from .sdk_agent import run_turn
         answer = await run_turn(self.ai, messages, limit, visual, clock)
         if answer.strip() == "[SKIP]" and scope.get("trigger") == "proactive":
             return None
