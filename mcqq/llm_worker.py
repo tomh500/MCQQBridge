@@ -259,7 +259,8 @@ def create_app(config_path, *, bridge=None, api_complete=None, quota=None):
                             raise LLMUnavailable("model_selection_required")
                 reservation = budget.preflight(context, messages, limit, before)
                 try:
-                    ticket = cycle.begin(before, model, task, reservation, effort=effort)
+                    ticket = cycle.begin(before, model, task, reservation, effort=effort,
+                                         private=budget.private_chat(context))
                 except Exception:
                     budget.cancel(reservation)
                     raise

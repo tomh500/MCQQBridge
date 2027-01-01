@@ -158,6 +158,45 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         for bad in ({"source":sample["source"]}, dict(sample, resets_at=float("inf"))):
             self.assertTrue(budget.report(bad)["unverified"])
 
+    def test_finished_gap_recovers_only_with_same_cycle_reading(self):
+        budget = CycleBudget(self.db, {"unverified_per_hour":1}, clock=lambda: 100)
+        sample = dict(source="official-account-rateLimits",sampled_at=99,resets_at=200,used_percent=17)
+        ticket = budget.begin(sample, "luna", "automatic_starmap")
+        budget.finish(ticket, None, {"usage":{"output_tokens":10}})
+        budget.clock = lambda: 110
+        fresh = dict(sample, sampled_at=109)
+        for bad in (sample, None, dict(fresh, resets_at=300), dict(fresh, used_percent=16),
+                    dict(fresh, used_percent=25)):
+            with self.assertRaises(LLMUnavailable):
+                budget.begin(bad, "sol", "afterglow")
+        self.assertTrue(budget.report(fresh)["unverified"])
+        budget.begin(fresh, "sol", "afterglow")
+        self.assertEqual(budget.report(fresh)["uncertain_calls"],1)
+        self.assertEqual(budget.report(dict(fresh,used_percent=20))["observed"],0)
+
+    def test_private_chat_keeps_global_budget(self):
+        from mcqq.llm_budget import Budget
+        cfg = {"enabled":True, "tokens_per_minute":1, "coarse_per_hour":1,
+               "model_calls":{"sol":1}, "task_calls":{"afterglow":1}}
+        local = Budget(self.db, cfg)
+        cycle = CycleBudget(self.db, cfg, clock=lambda:100)
+        sample = dict(source="official-account-rateLimits",sampled_at=99,resets_at=200,used_percent=5)
+        for task, group in [("afterglow","__afterglow__"),("deputy_chat","__deputy__"),
+                            ("private_intent",None),("owner_codex",None),("afterglow","__afterglow__")]:
+            ctx = dict(category="chat", trigger="private", task=task, group=group,
+                       role="member" if group else "owner")
+            self.assertTrue(local.private_chat(ctx))
+            self.assertFalse(local.private_chat(dict(ctx,group="real-group")))
+            self.assertIsNone(local.preflight(ctx, [], 4096, sample))
+            ticket = cycle.begin(sample,"sol",task,private=True)
+            cycle.finish(ticket,sample,{})
+        with self.assertRaises(LLMUnavailable):
+            cycle.begin(sample,"sol","mention")
+        ticket = cycle.begin(sample,"sol","afterglow",private=True)
+        cycle.finish(ticket,dict(sample,used_percent=13),{})
+        with self.assertRaises(LLMUnavailable):
+            cycle.begin(dict(sample,used_percent=13),"sol","afterglow",private=True)
+
     def test_coarse_readings_cannot_be_treated_as_free(self):
         budget = CycleBudget(self.db, {"coarse_per_hour": 1}, clock=lambda: 100)
         sample = dict(source="official-account-rateLimits",sampled_at=99,resets_at=200,used_percent=5)

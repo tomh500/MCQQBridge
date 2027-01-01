@@ -54,10 +54,25 @@ class CycleBudget:
             GROUP BY model,effort ORDER BY model,effort""", (now, now-604800)).fetchall()
         spent = round(sum(r[2] or 0 for r in rows), 6)
         missing = sum(r[3] for r in rows)
+        recovered = 0
+        if known and missing:
+            # Bound a finished call with the next account reading. Keep the
+            # original gap visible and never infer subscription cost from tokens.
+            gaps = db.execute("""SELECT a.before, a.created,
+                (SELECT b.before FROM agent_usage b WHERE b.reset=a.reset
+                 AND b.created>a.created AND b.before IS NOT NULL ORDER BY b.created LIMIT 1)
+                FROM agent_usage a WHERE a.reset=? AND a.cost IS NULL AND a.after IS NULL
+                AND a.before IS NOT NULL AND a.outputs IS NOT NULL""", (reset,))
+            for start, created, following in gaps:
+                end = following if following is not None else sample["used_percent"]
+                if created < sample["sampled_at"] and 0 <= start <= end <= sample["used_percent"]:
+                    spent = round(spent + end - start, 6)
+                    recovered += 1
         coarse = db.execute("""SELECT COUNT(*) FROM agent_usage
             WHERE reset>? AND cost=0 AND model!='legacy'""", (now,)).fetchone()[0]
         return dict(coarse_calls=coarse, reset=reset, account_remaining=100-sample["used_percent"] if known else None,
-                    observed=spent, unverified=not known or bool(missing or coarse), uncertain_calls=missing,
+                    observed=spent, unverified=not known or bool(missing or coarse),
+                    uncertain_calls=missing-recovered, recovered_calls=recovered,
                     level="stop" if spent >= 8 else "restricted" if spent >= 7.5 else "warning" if spent >= 6 else "normal",
                     routes=[dict(model=m, effort=e, calls=n, inputs=i, cached=c, outputs=o)
                             for m,e,n,i,c,o in routes],
@@ -67,27 +82,27 @@ class CycleBudget:
         with closing(self.connect()) as db:
             return self.status(db, sample)
 
-    def begin(self, sample, model, task, reservation=None, *, effort=None):
+    def begin(self, sample, model, task, reservation=None, *, effort=None, private=False):
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             state = self.status(db, sample)
             if state["level"] == "stop" or state["account_remaining"] == 0:
                 raise LLMUnavailable("cycle_stop")
-            if state["level"] == "restricted" and task not in ("mention", "chat_alert_review"):
+            if state["level"] == "restricted" and not private and task not in ("mention", "chat_alert_review"):
                 raise LLMUnavailable("cycle_restricted")
             if state["unverified"]:
                 count = db.execute("SELECT COUNT(*) FROM agent_usage WHERE created>?", (self.clock()-3600,)).fetchone()[0]
                 cap = self.cfg.get("unverified_per_hour", 3)
                 if self.valid(sample) and not state["uncertain_calls"]:
                     cap = self.cfg.get("coarse_per_hour", 60)
-                if count >= cap:
+                if count >= cap and not (private and self.valid(sample) and not state["uncertain_calls"]):
                     raise LLMUnavailable("quota_unavailable")
             if state["level"] != "normal":
                 log.warning("Subscription budget %s %.2f", state["level"], state["observed"])
             for condition, key, value in (("(model=:v OR requested=:v)","model_calls",model),
                                           ("task=:v","task_calls",task)):
                 limit = self.cfg.get(key, {}).get(value)
-                if limit is not None and db.execute(
+                if not private and limit is not None and db.execute(
                     f"""SELECT COUNT(*) FROM agent_usage LEFT JOIN agent_routes USING(id)
                         WHERE {condition} AND (reset>:now OR reset IS NULL AND created>:since)""",
                     dict(v=value, now=self.clock(), since=self.clock()-604800)).fetchone()[0] >= limit:
