@@ -94,7 +94,8 @@ async def intent(bot, uid, text):
         result = await call(bot.group_ai.config, "/complete", {
             "mode":"chatgpt", "max_tokens":512,
             "messages":[{"role":"system","content":"分类当前主人直接要求的电脑、服务器、在线人数和预算查询或操作，闲聊、否定、转述和不明确返回无。"
-                         "进过服的人数选历史玩家，绑定名单选白名单，两者都问选玩家概况。询问个人电脑是否在线或开机输出电脑状态。多步骤任务或要求用 Codex 或 Harness 工作输出工作。只输出一个选项："+"、".join(sorted(allowed))},
+                         "需要查证实际数据、分析、计算、对比、调查原因、查询文件或要求用 Codex 时均输出工作，即使没有对应选项。"
+                         "只问个人电脑是否在线选电脑状态。只有简单在线人数查询选在线。只输出一个选项："+"、".join(sorted(allowed))},
                         {"role":"user","content":text}],
             "context":{"category":"chat","task":"private_intent","trigger":"private","role":"owner"}}, timeout=40)
         action = result["data"]["text"].strip().strip("。.")
@@ -111,7 +112,10 @@ async def intent(bot, uid, text):
     if re.search("不要|别查|别帮|别看|别执行|不想|不用|假如|如果|引用|转发",text):
         return None
     from .owner_work import player_query
-    action = player_query(text) or action
+    if re.search(r"codex|harness|分析|比较|对比|统计|分别|原因|占用|排行|多少次|哪些|平均", text, re.I):
+        action = "工作"
+    elif action != "工作":
+        action = player_query(text) or action
     if action not in allowed:
         return None
     if action == "唤醒电脑" and text not in ("wake-up","wake-pc") and not re.fullmatch(r"(?:请|帮我|请帮我)?(?:唤醒|叫醒|打开)(?:我的|我)?(?:电脑|PC)[！。!]?", text,re.I):

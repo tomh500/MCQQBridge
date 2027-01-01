@@ -43,13 +43,15 @@ class PcStatus(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmp:
             bot=SimpleNamespace(group_ai=SimpleNamespace(config={}),settings={"database":str(Path(tmp)/"x.db"),
                 "bot_roles":{"owners":["primary"]},"private_master_sha256":hashlib.sha256(b"primary").hexdigest()})
-            with patch.object(owner_work,"call",new_callable=AsyncMock) as planner, patch.object(owner_console,"handle",new_callable=AsyncMock) as tool:
-                planner.side_effect=[{"data":{"text":s}} for s in ('{"query":"电脑状态"}','{"query":"状态"}','{"query":"重启 生存"}')]
-                tool.side_effect=["PC在线","SMP可用"]
-                result=await owner_work.run_task(bot,"primary","看看电脑和服务器")
-                self.assertEqual(tool.await_count,2)
-                self.assertIn("SMP可用",result)
-                self.assertIn("PC在线",planner.await_args_list[1].args[2]["messages"][1]["content"])
+            with patch.object(owner_work,"call",new_callable=AsyncMock) as planner:
+                planner.return_value = {"data":{"queries":5,"text":"已核实"}}
+                result=await owner_work.run_task(bot,"primary","查一下存档增长")
+                self.assertEqual(result,"已核实")
+                self.assertTrue(planner.await_args.args[2]["context"]["investigate"])
+                planner.return_value = {"data":{"queries":0,"text":"猜测"}}
+                self.assertIn("未获得", await owner_work.run_task(bot,"primary","查一下"))
+                self.assertIn("未授权", await owner_work.run_task(bot,"other","查一下"))
+                self.assertEqual(planner.await_count,2)
 
     async def test_owner_natural_reply(self):
         from mcqq.bot import QQBot

@@ -182,8 +182,8 @@ Python 共 285 项，270 项通过，15 项跳过。新表 agent_routes 按调�
 
 ## 主人私聊与工具调用
 
-普通私信先由 Luna Low 判断意图。闲聊直接交给 Afterglow，单项查询由总代执行，复杂查询由 Codex 根据前一步结果选择下一项，最多三轮。工具数据随当轮请求交给 Afterglow，不改人格文件。次管不进入主人工作流程。
+普通私信先由 Luna Low 判断意图。闲聊直接交给 Afterglow，单项查询由总代执行，复杂调查使用独立 Codex CLI 会话和临时 stdio MCP 服务。Codex 可在本轮超时内自行编写多条只读 SQL，按查询结果调整下一步。工具数据随当轮请求交给 Afterglow，不改人格文件。次管不进入主人工作流程。
 
 在运行目录的 data/owner-pc.ip 写入一行私有 IPv4。服务器用 ping 和邻居表核对现有 wake-pc 别名中的设备地址。没有回应时不能断定关机。设备地址和个人配置均留在服务器。
 
-直接问“我电脑开着吗”或“帮我看看电脑和服务器的状态”。用 /cmd 帮助 查看命令，用 /cmd Agent 查电脑和服务器状态 直接查看工具结果。多步查询仅允许状态、在线、预算、用量、提醒状态和已注册服务诊断。唤醒使用单独的明确请求。需要确认的服务器操作仍需在 60 秒内发送确认命令。回滚时一并恢复 bot、afterglow、private_route、owner_work、owner_console 和 deputy 六个 Python 模块并重启 mcqq-bot。
+直接问“我电脑开着吗”或“帮我看看电脑和服务器的状态”。用 /cmd 帮助 查看命令，用 /cmd Agent 查电脑和服务器状态 直接查看工具结果。自主调查只读本轮服务器快照。用 /cmd Agent 对比各服插件数量 验证，检查审计中的查询次数。唤醒使用单独的明确请求。需要确认的服务器操作仍需在 60 秒内发送确认命令。回滚自主调查时恢复同一批次的 private_route、owner_work、llm_worker、codex_executor，停用 luo_mcp 并重启 mcqq-bot 和 mcqq-llm-worker。
