@@ -5,8 +5,8 @@
 | 组 | 继承 | 权重 | 职责 |
 | --- | --- | --- | --- |
 | default | 无 | 0 | 未验证访客，可打开导航、查看帮助和返回出生点 |
-| builder | default | 5 | 大厅 Essentials 建造权限，限定 `server=lobby` |
-| player | builder | 10 | 原 default 权限、正常玩法、传送、家园、邮件、统计和经济 |
+| builder | default | 5 | 生存服建造组，限定 `server=survival`，生存服不安装 AntiBuild |
+| player | default，生存服另继承 builder | 10 | 原 default 权限、正常玩法、传送、家园、邮件、统计和经济 |
 | admin2 | player | 20 | 踢出、禁言、临时封禁、玩家查询 |
 | admin3 | admin2 | 30 | 封禁、管理传送、查看背包、游戏模式、物品及时间天气管理 |
 
