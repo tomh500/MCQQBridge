@@ -52,6 +52,35 @@ class PrivateTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await route.intent(self.bot, "owner", "看看服务器和电脑"), "查询完成")
             task.assert_awaited_once()
 
+    async def test_player_reports(self):
+        from mcqq.store import Store
+        from mcqq.bot import QQBot
+        from unittest.mock import Mock
+        folder = self.root / "players/data"
+        folder.mkdir(parents=True)
+        for ext in ("dat", "dat_old"):
+            (folder / ("12345678-1234-1234-1234-123456789abc."+ext)).touch()
+        self.bot.settings["survival_world"] = str(self.root)
+        with Store(self.bot.settings["database"]).connect() as db:
+            db.execute("INSERT INTO bindings VALUES ('s','g','secretABCDEF','java','u','Alex',0)")
+        self.bot.group_ai.history = None
+        self.bot.duplicate = Mock(return_value=False)
+        self.bot.afterglow = AsyncMock()
+        self.bot.afterglow.respond.return_value = None
+        with patch.object(route,"call",new_callable=AsyncMock,return_value={"data":{"text":"在线"}}):
+            self.assertIsNone(await route.intent(self.bot,"other","白名单"))
+            for text, expected in [("目前SMP有几个玩家进入过","1 个不同玩家"),
+                                   ("你看看白名单有几个人 都叫啥 绑定的QQ呢","Alex")]:
+                msg = SimpleNamespace(author=SimpleNamespace(user_openid="owner"), content=text,
+                                      id=text, reply=AsyncMock(return_value={"id":"ok"}))
+                await QQBot.on_c2c_message_create(self.bot,msg)
+                result = msg.reply.await_args.kwargs["content"]
+                self.assertIn(expected,result)
+                self.assertNotIn("secret",result)
+                obs = self.bot.afterglow.respond.await_args.kwargs["observation"]
+                self.assertNotIn("ABCDEF",obs)
+                self.assertNotIn("Alex",obs)
+
     def test_profiles(self):
         p=self.root/"private-api.json"
         cfg={"enabled":True,"model":"test","base_url":"https://api.openai.com/v1",

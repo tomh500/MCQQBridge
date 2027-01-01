@@ -8,6 +8,59 @@ from pathlib import Path
 from .llm_worker_client import LLMUnavailable, call
 
 
+class PlayerReport(str):
+    """Only the summary may be sent to a model."""
+    def __new__(cls, summary, details=""):
+        value = super().__new__(cls, summary)
+        value.details = details
+        return value
+
+
+def player_query(text):
+    roster = re.search(r"白名单|绑定的?[ ]*QQ|QQ绑定", text, re.I)
+    history = re.search(r"进过|进入过|来过|玩过|登录过|历史玩家|累计玩家|进服人数|进过服", text)
+    if roster and history:
+        return "玩家概况"
+    if roster:
+        return "白名单"
+    if history and re.search(r"SMP|玩家|服务器|生存服|进服|进过服", text, re.I):
+        return "历史玩家"
+
+
+def player_report(settings, query):
+    import sqlite3
+    import uuid
+    from contextlib import closing
+    summary, details = [], []
+    if query in ("历史玩家", "玩家概况"):
+        world = Path(settings.get("survival_world", Path.home()/"mcserver/server/survival/world"))
+        folder = world/"players/data"
+        if not folder.is_dir():
+            folder = world/"playerdata"
+        try:
+            saves = set()
+            for p in folder.iterdir():
+                if p.suffix == ".dat" and p.is_file():
+                    try:
+                        saves.add(uuid.UUID(p.stem))
+                    except ValueError:
+                        continue
+            summary.append(f"生存服当前存档有 {len(saves)} 个不同玩家 UUID，已删除的存档不计。")
+        except OSError:
+            summary.append("无法读取生存服玩家存档。")
+    if query in ("白名单", "玩家概况"):
+        uri = Path(settings["database"]).resolve().as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as db:
+            rows = db.execute("""SELECT game_name,platform,member_openid,bedrock_name
+                FROM bindings LEFT JOIN links USING(subject) ORDER BY game_name COLLATE NOCASE""").fetchall()
+        summary.append(f"白名单有 {len(rows)} 个主账号，另有 {sum(bool(r[3]) for r in rows)} 个关联基岩账号。"
+                       "绑定表只记录 QQ OpenID，没有数字 QQ 号。明细由系统单独附上。")
+        for name, platform, member, linked in rows:
+            suffix = "，关联基岩 " + linked if linked else ""
+            details.append(f"{name}（{platform}{suffix}） · QQ OpenID 尾号 {member[-6:]}")
+    return PlayerReport("\n".join(summary), "\n".join(details))
+
+
 def wake_target():
     matches = re.findall(r"^alias wake-pc='wakeonlan ((?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2})'$",
                          (Path.home()/".bashrc").read_text(), re.M)
@@ -114,7 +167,8 @@ async def run_task(bot, uid, text):
     with console.connection(bot.settings) as db:
         console.init(db)
         selection = db.execute("SELECT model,effort FROM owner_work_model WHERE owner=?", (uid,)).fetchone()
-    allowed = {"电脑状态","状态","在线","预算","用量","提醒 状态"}
+    allowed = {"电脑状态","状态","在线","预算","用量","提醒 状态","历史玩家","白名单","玩家概况"}
+    reports = []
     allowed.update("诊断 "+name for name in console.TARGETS)
     observations = {}
     for _ in range(3):
@@ -141,5 +195,9 @@ async def run_task(bot, uid, text):
         if set(step)!={"query"} or not isinstance(name,str) or name not in allowed or name in observations:
             break
         console.audit(bot.settings, "Agent "+name, "查询")
-        observations[name] = (await console.handle(bot,uid,name))[:700]
-    return "\n".join(k+" "+v for k,v in observations.items()) or "本次任务未获得可验证的工具结果。"
+        result = await console.handle(bot,uid,name)
+        if isinstance(result, PlayerReport):
+            reports.append(result)
+        observations[name] = result[:700]
+    summary = "\n".join(k+" "+v for k,v in observations.items()) or "本次任务未获得可验证的工具结果。"
+    return PlayerReport(summary, "\n".join(r.details for r in reports)) if reports else summary
