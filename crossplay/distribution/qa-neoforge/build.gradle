@@ -8,6 +8,8 @@ group = 'top.luotiany1'
 version = '1.0.0'
 repositories { mavenCentral() }
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+sourceSets.main.java.srcDir('../qa-common')
+if (game == '1.21.11') sourceSets.main.java.srcDir('src/1.21.11/java')
 dependencies {
     runtimeOnly(game == '1.21.11' ? files('build/artifacts/master.jar')
             : files(fileTree('build/artifacts') { include '*.jar' }))
@@ -22,4 +24,5 @@ tasks.named('runClient', JavaExec) {
     maxHeapSize = '2G'
     timeout = java.time.Duration.ofMinutes(4)
     systemProperty 'crossplay.qa.basic', game == '1.21.11'
+    if (providers.gradleProperty('qaServer').isPresent()) systemProperty 'crossplay.qa.server', providers.gradleProperty('qaServer').get()
 }

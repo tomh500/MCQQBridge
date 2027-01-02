@@ -19,6 +19,11 @@ public final class BasicClientCheck implements ClientModInitializer {
     }
     private void check() {
         Minecraft client = Minecraft.getInstance();
+        if (System.getProperty("crossplay.qa.server") != null) {
+            try { Class.forName("top.luotiany1.mcqq.qa.ConnectProbe").getMethod("start", Minecraft.class).invoke(null, client); }
+            catch (Exception failure) { failure.printStackTrace(); client.stop(); }
+            return;
+        }
         try {
             Class<?> facade = Class.forName("top.luotiany1.mcqq.crossplay.FabricMaster");
             Object api = facade.getMethod("api").invoke(null);

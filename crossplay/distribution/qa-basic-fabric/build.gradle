@@ -7,6 +7,8 @@ def target = games[game]
 if (target == null) throw new GradleException("Unsupported QA target: ${game}")
 layout.buildDirectory.set(layout.projectDirectory.dir("build/${game}"))
 java.toolchain.languageVersion = JavaLanguageVersion.of(target.java)
+sourceSets.main.java.srcDir('../qa-common')
+if (game == '1.19.4') sourceSets.main.java.srcDir('src/1.19.4/java')
 repositories { mavenCentral() }
 configurations { productionMods { extendsFrom modImplementation } }
 def loaderJar = fileTree(gradle.gradleUserHomeDir.toPath().resolve('caches/modules-2/files-2.1/net.fabricmc/fabric-loader/0.20.1')) {
@@ -38,6 +40,7 @@ tasks.register('runPackagedClient', JavaExec) {
     // Gradle may shorten a Windows classpath to a manifest JAR; identify the real game explicitly.
     systemProperty 'fabric.gameJarPath', gameJar.absolutePath
     systemProperty 'crossplay.qa.loaderOnly', providers.gradleProperty('loaderOnly').orElse('false').get()
+    if (providers.gradleProperty('qaServer').isPresent()) systemProperty 'crossplay.qa.server', providers.gradleProperty('qaServer').get()
     maxHeapSize = '2G'
     def run = file("build/production-${game}")
     workingDir run
