@@ -1,0 +1,11 @@
+name: PluginControl
+main: top.luotiany1.plugincontrol.SpigotControl
+version: 1.0.1
+api-version: '1.13'
+commands:
+  pluginctl:
+    description: Local console plugin lifecycle management
+    permission: plugincontrol.console
+permissions:
+  plugincontrol.console:
+    default: op
