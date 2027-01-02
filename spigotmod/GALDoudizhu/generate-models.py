@@ -26,8 +26,8 @@ for kind, count, base in [('card', 45, 600000), ('button', 7, 600100)]:
             'ambientocclusion': False,
             'textures': {'card': texture, 'particle': texture},
             'elements': [{'from': [x, y, 7.99], 'to': [16-x, 16-y, 8.01], 'light_emission': 15,
-                          'faces': {'north': {'uv': [0, 0, 16, 16], 'texture': '#card'},
-                                    'south': {'uv': [16, 0, 0, 16], 'texture': '#card'}}}],
+                          'faces': {'north': {'uv': [16, 0, 0, 16], 'texture': '#card'},
+                                    'south': {'uv': [0, 0, 16, 16], 'texture': '#card'}}}],
             'display': {'head': {'rotation': [0, 0, 0], 'translation': [0, 0, 0], 'scale': [scale*.5]*3}}
         })
         entries.append({'threshold': base+i, 'model': {'type': 'minecraft:model', 'model': model}})

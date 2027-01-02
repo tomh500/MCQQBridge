@@ -45,7 +45,8 @@ final class Rack {
       Vector center = eye.clone().add(forward.clone().multiply(DEPTH)).add(right.clone().multiply(slot.x())).add(new Vector(0, slot.y(), 0));
       if (i >= markers.size()) {
         EntityArmorStand marker = new EntityArmorStand(viewer.world, center.getX(), center.getY() - HEAD_OFFSET, center.getZ());
-        marker.setMarker(true); marker.setSmall(false); marker.setNoGravity(true); marker.setInvisible(true); marker.setCustomNameVisible(false);
+        // Keep a full render bound: a zero-size marker at the feet gets culled below the floor.
+        marker.setMarker(false); marker.setSmall(false); marker.setNoGravity(true); marker.setInvisible(true); marker.setCustomNameVisible(false);
         marker.setPositionRotation(center.getX(), center.getY() - HEAD_OFFSET, center.getZ(), yaw, 0);
         marker.setHeadPose(new Vector3f(0, 0, 0));
         markers.add(marker); models.add(-1); slots.add(slot);
