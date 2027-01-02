@@ -219,7 +219,8 @@ public final class Forge1214Images {
         return result;
     }
     private static void loadMediaConfig() throws IOException {
-        var path=java.nio.file.Path.of(System.getProperty("user.home"), ".minecraft", "config", "mcqq-images.properties");
+        var path=net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get().resolve("mcqq-images.properties");
+        java.nio.file.Files.createDirectories(path.getParent());
         if(!java.nio.file.Files.exists(path)) java.nio.file.Files.writeString(path,"# Trusted media URL prefixes, comma-separated; each must end in /\ntrusted-media-bases=\n");
         Properties config=new Properties();
         try(var in=java.nio.file.Files.newBufferedReader(path)) { config.load(in); }

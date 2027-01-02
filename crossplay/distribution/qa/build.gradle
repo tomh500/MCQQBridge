@@ -1,0 +1,24 @@
+plugins { id 'net.fabricmc.fabric-loom' version '1.19.7' }
+
+def game = providers.gradleProperty('minecraftTarget').orElse('26.3').get()
+def apis = new groovy.json.JsonSlurper().parse(file('../../fabric/versions.json'))
+layout.buildDirectory.set(layout.projectDirectory.dir("build/${game}"))
+version = '1.0.0'
+group = 'top.luotiany1'
+repositories { mavenCentral() }
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+dependencies {
+    minecraft "com.mojang:minecraft:${game}"
+    implementation "net.fabricmc:fabric-loader:${game.startsWith('26.4') ? '0.20.0' : '0.19.5'}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${apis[game]}"
+    runtimeOnly files(fileTree('build/artifacts') { include '*.jar' })
+}
+loom { runs { client { runDir("build/run-${game}") } } }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = 'crossplay-client-qa'
+        enableGameTests = false
+    }
+}

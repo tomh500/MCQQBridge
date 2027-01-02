@@ -1,0 +1,7 @@
+modLoader="javafml"
+loaderVersion="[66,)"
+license="MIT"
+[[mods]]
+modId="crossplay_qa"
+version="1.0.0"
+displayName="Crossplay packaged client QA"

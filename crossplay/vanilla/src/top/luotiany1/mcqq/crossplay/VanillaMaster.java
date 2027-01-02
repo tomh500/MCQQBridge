@@ -8,8 +8,14 @@ import net.minecraft.client.Minecraft;
 
 /** Register from the local entrypoint; handlers run on the Minecraft game thread. */
 public final class VanillaMaster {
-    public static final String VERSION = "0.4.2";
+    public static final String VERSION = "0.4.3";
     private VanillaMaster() {}
+
+    /** Opens the current Java display and its permission controls from a local entrypoint. */
+    public static void openDisplay() {
+        Minecraft.getInstance().execute(VanillaHooks::openDisplay);
+    }
+    public static void openModules() { Minecraft.getInstance().execute(VanillaHooks::openModules); }
 
     public static void listenForEvent(String action, Consumer<byte[]> handler) {
         VanillaHooks.requireRegistration();

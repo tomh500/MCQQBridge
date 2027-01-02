@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit;
 
 public final class AttachProbe {
     public static void main(String[] args) throws Exception {
+        boolean javaAgent = args.length == 3 && args[2].equals("java");
         var java = Path.of(System.getProperty("java.home"), "bin", "java.exe");
         var child = new ProcessBuilder(java.toString(), "-Xverify:all", "-Xcheck:jni", "-cp", System.getProperty("java.class.path"),
                 AttachFixture.class.getName(), args[0]).redirectErrorStream(true).start();
@@ -22,6 +23,7 @@ public final class AttachProbe {
                 }
                 throw new AssertionError("Fixture exited before ready");
             }).get(20, TimeUnit.SECONDS);
+            if (!javaAgent) {
             Path helper = Path.of(args[1]).toAbsolutePath().getParent().resolve("VanillaAttach.jar");
             var rejected = new ProcessBuilder(java.toString(), "--add-modules", "jdk.attach", "-cp", helper.toString(),
                     "top.luotiany1.mcqq.vanilla.AttachMain", "attach", Long.toString(child.pid()), "0")
@@ -33,9 +35,13 @@ public final class AttachProbe {
             String reason = new String(rejected.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
             if (rejected.exitValue() != 1 || !reason.contains("ERROR\tSecurityException"))
                 throw new AssertionError("Helper accepted a non-game JVM");
+            }
             // Only this probe's own child PID is attached; no external target PID is accepted.
             var vm = VirtualMachine.attach(Long.toString(child.pid()));
-            try { vm.loadAgentPath(Path.of(args[1]).toAbsolutePath().toString(), "voice=0"); }
+            try {
+                if (javaAgent) vm.loadAgent(Path.of(args[1]).toAbsolutePath().toString(), "java");
+                else vm.loadAgentPath(Path.of(args[1]).toAbsolutePath().toString(), "voice=0");
+            }
             finally { vm.detach(); }
             child.getOutputStream().write('G');
             child.getOutputStream().flush();

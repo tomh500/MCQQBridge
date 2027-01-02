@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
-/** Adapts the shared display/consent protocol to the local C++ renderer. Game thread only. */
+/** Adapts the shared display/consent protocol to the selected renderer. Game thread only. */
 final class VanillaDisplay<P> {
     private static final String PREFIX = "vanillamaster:display:";
     private final GalTrust<P> trust;
@@ -104,7 +104,7 @@ final class VanillaDisplay<P> {
         model.addProperty("width", 640);
         model.addProperty("height", 500);
         model.addProperty("ttl_ms", 1500);
-        model.addProperty("interactive", true);
+        model.addProperty("interactive", !"hud".equals(mode));
         JsonArray items = new JsonArray();
         if ("consent".equals(mode)) {
             model.addProperty("title", batch ? "是否允许整批显示扩展？" : "是否信任此服务器的显示扩展？");

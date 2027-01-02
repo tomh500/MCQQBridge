@@ -15,12 +15,18 @@ final class Bridge {
     private final Map<String, Field> fields = new HashMap<>();
 
     Bridge(String version) throws Exception {
-        this.version=version; modern=version.startsWith("26.");
+        var semantic=net.fabricmc.loader.api.SemanticVersion.parse(version);
+        modern=semantic.getVersionComponent(0)>=26;
         String bindingVersion = version.replaceFirst("-(rc|pre)\\.(\\d+)$", "-$1-$2");
-        try (InputStream input=Bridge.class.getResourceAsStream("/bindings/"+bindingVersion+".properties")) {
-            if (input==null) throw new IllegalArgumentException("Unsupported Minecraft: "+version);
-            names.load(input);
+        InputStream input=Bridge.class.getResourceAsStream("/bindings/"+bindingVersion+".properties");
+        if(input==null && semantic.compareTo(net.fabricmc.loader.api.SemanticVersion.parse("26.4.1"))>0) {
+            bindingVersion="26.4.1";
+            input=Bridge.class.getResourceAsStream("/bindings/"+bindingVersion+".properties");
+            System.err.println("[MCQQ Images] Trying 26.4.1 adapter on unverified Minecraft "+version);
         }
+        this.version=bindingVersion;
+        if(input==null) throw new IllegalArgumentException("Unsupported Minecraft: "+version);
+        try(InputStream stream=input) { names.load(stream); }
     }
     Class<?> type(String name) throws Exception {
         Class<?> result=classes.get(name);

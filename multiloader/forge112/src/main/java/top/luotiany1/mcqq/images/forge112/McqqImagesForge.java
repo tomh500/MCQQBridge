@@ -6,9 +6,21 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 
-@Mod(modid = "mcqq_images", name = "MCQQ Images", version = "1.2.4",
+@Mod(modid = "mcqq_images", name = "MCQQ Images", version = "1.2.5",
     acceptedMinecraftVersions = "[1.8],[1.8.8],[1.8.9],[1.12.2]", acceptableRemoteVersions = "*", clientSideOnly = true)
 public final class McqqImagesForge {
+    public McqqImagesForge() {
+        try {
+            Class<?> forge = Class.forName("net.minecraftforge.versions.forge.ForgeVersion");
+            String version = (String) forge.getMethod("getVersion").invoke(null);
+            Class.forName("top.luotiany1.mcqq.images.bootstrap.ForgeEntrypoint")
+                    .getMethod("initialize", String.class).invoke(null, version);
+        } catch (ClassNotFoundException legacy) {
+            // Old FML initializes the adapter through preInit.
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Could not initialize Forge QQ image adapter", failure);
+        }
+    }
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
         try {

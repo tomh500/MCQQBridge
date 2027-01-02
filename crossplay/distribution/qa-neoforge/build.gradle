@@ -1,0 +1,25 @@
+plugins { id 'net.neoforged.moddev' version '2.0.148' }
+
+def game = providers.gradleProperty('minecraftTarget').orElse('26.3').get()
+def versions = ['1.21.11':'21.11.49', '26.2':'26.2.0.93', '26.3':'26.3.0.101',
+                '26.4':'26.4.0.34-beta', '26.4.1':'26.4.1.7-beta']
+layout.buildDirectory.set(layout.projectDirectory.dir("build/${game}"))
+group = 'top.luotiany1'
+version = '1.0.0'
+repositories { mavenCentral() }
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+dependencies {
+    runtimeOnly(game == '1.21.11' ? files('build/artifacts/master.jar')
+            : files(fileTree('build/artifacts') { include '*.jar' }))
+}
+neoForge {
+    version = versions[game]
+    mods { crossplay_qa { sourceSet sourceSets.main } }
+    runs { client { client(); gameDirectory = file("build/run-${game}") } }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.named('runClient', JavaExec) {
+    maxHeapSize = '2G'
+    timeout = java.time.Duration.ofMinutes(4)
+    systemProperty 'crossplay.qa.basic', game == '1.21.11'
+}

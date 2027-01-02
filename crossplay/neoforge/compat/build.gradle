@@ -1,0 +1,50 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+group = 'top.luotiany1'
+version = '1.0.0'
+base.archivesName = 'NeoForgeMaster-basic-1.21.11'
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+neoForge { version = '21.11.49' }
+def rootApi = layout.projectDirectory.file('../../forge/build/libs/ForgeMaster-1.0.0-universal.jar')
+dependencies { compileOnly files(rootApi); testImplementation files(rootApi) }
+def common = layout.projectDirectory.dir('../../common/src/main/java/top/luotiany1/mcqq/crossplay')
+def generatedProtocol = layout.buildDirectory.dir('generated/protocol')
+tasks.register('generateProtocol') {
+    def names = ['GalPacket', 'GalEndpoint', 'GalRegistry', 'GalRegistrySync']
+    inputs.files(names.collect { common.file(it + '.java') })
+    outputs.dir(generatedProtocol)
+    doLast {
+        names.each { name ->
+            def source = common.file(name + '.java').asFile.getText('UTF-8')
+            source = source.replace('package top.luotiany1.mcqq.crossplay;',
+                'package top.luotiany1.mcqq.crossplay.neocompat;')
+            if (name == 'GalEndpoint') source = source.replace('import java.io.ByteArrayOutputStream;',
+                'import top.luotiany1.mcqq.crossplay.GalApi;\nimport java.io.ByteArrayOutputStream;')
+            def target = generatedProtocol.get().file('top/luotiany1/mcqq/crossplay/neocompat/' + name + '.java').asFile
+            target.parentFile.mkdirs()
+            target.setText(source, 'UTF-8')
+        }
+    }
+}
+sourceSets.main.java.srcDir(generatedProtocol)
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.compileClasspath
+tasks.named('compileJava') { dependsOn 'generateProtocol' }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = 21 }
+tasks.withType(JavaExec).configureEach {
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}
+tasks.register('protocolCheck', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'top.luotiany1.mcqq.crossplay.neocompat.ProtocolCheck'
+}
+tasks.register('registrationCheck', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'top.luotiany1.mcqq.crossplay.neocompat.RegistrationCheck'
+}
+tasks.named('check') { dependsOn 'protocolCheck', 'registrationCheck' }
+jar { preserveFileTimestamps = false; reproducibleFileOrder = true }

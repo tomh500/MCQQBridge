@@ -15,7 +15,7 @@ BUILD = ROOT / "build"
 COMMON = ROOT.parent / "common/src/main/java"
 PACKAGE = "top/luotiany1/mcqq/crossplay/"
 REPO = ROOT.parent.parent
-VERSION = "0.4.25"
+VERSION = "1.0.0"
 LATEST = "26.4.1"
 LOADER_VERSION = "0.19.5"
 LOADER_SHA256 = "93044e4dd46de5d8136701292f05e868da096d2c9fddb4793e4fdbcc63efc695"
@@ -105,7 +105,7 @@ def sdk_entries(adapters):
     return result
 
 
-def package(targets, gradle, offline, sdk_adapters):
+def package(targets, gradle, offline, sdk_adapters, skip_build=False):
     sdks = sdk_entries(sdk_adapters)
     BUILD.mkdir(exist_ok=True)
     index = {}
@@ -120,11 +120,12 @@ def package(targets, gradle, offline, sdk_adapters):
             name = f"FabricClientV{number:03d}"
             legacy = version.startswith("1.")
             task = "remapJar" if legacy else "jar"
-            subprocess.run(
-                [gradle, "-p", str(ROOT), f"-PminecraftTarget={version}", f"-PadapterClass={name}",
-                 task, "--console=plain", *(["--offline"] if offline else [])],
-                check=True,
-            )
+            if not skip_build:
+                subprocess.run(
+                    [gradle, "-p", str(ROOT), f"-PminecraftTarget={version}", f"-PadapterClass={name}",
+                     task, "--console=plain", *(["--offline"] if offline else [])],
+                    check=True,
+                )
             archive = BUILD / version / "libs" / f"FabricMaster-adapter-{VERSION}+{version}.jar"
             raw_channels = version in {"1.20", "1.20.1", "1.20.2", "1.20.3", "1.20.4"}
             variant = adapter_classes(archive, name, 61 if raw_channels else 65 if legacy else 69)
@@ -153,13 +154,22 @@ def package(targets, gradle, offline, sdk_adapters):
                 index[spelling] = name
             print(f"{version}: {name}", flush=True)
 
+        basic_jar = ROOT / "compat/build/libs/FabricMaster-basic-1.19.4-1.0.0.jar"
+        with zipfile.ZipFile(basic_jar) as basic:
+            entries = {name: basic.read(name) for name in basic.namelist()
+                       if name.startswith(PACKAGE + "fabriccompat/") and name.endswith(".class")}
+        if not entries or any(int.from_bytes(data[6:8], "big") != 61 for data in entries.values()):
+            raise ValueError("Fabric 1.19.4 basic adapter must retain Java 17 bytecode")
+        classes.update(entries)
+        index["1.19.4"] = "basic1194"
+
         metadata = json.loads(
             (ROOT / "src/main/resources/fabric.mod.json").read_text(encoding="utf-8")
         )
         metadata["version"] = VERSION
         metadata["entrypoints"] = {"client": [PACKAGE.replace("/", ".") + "FabricMaster"]}
         metadata["depends"]["java"] = ">=17"
-        metadata["depends"]["fabricloader"] = ">=0.20.0"
+        metadata["depends"]["fabricloader"] = ">=0.19.5"
         # Fabric checks the union; only the adapter for the running game is loaded.
         metadata["depends"]["minecraft"] = [f"={version}" for version in index if version != LATEST] + [">=" + LATEST]
         index["latest"] = LATEST
@@ -196,6 +206,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gradle", default="gradle", help="Gradle executable or wrapper")
     parser.add_argument("--offline", action="store_true", help="Only use Gradle's existing dependency cache")
+    parser.add_argument("--skip-build", action="store_true", help="Package already compiled adapters after verifying every target")
     parser.add_argument("--sdk-adapter", nargs=4, type=Path, required=True, help="26.2, 26.3, 26.4 and 26.4.1 adapters, in order")
     args = parser.parse_args()
-    package(json.loads((ROOT / "versions.json").read_text()), args.gradle, args.offline, args.sdk_adapter)
+    package(json.loads((ROOT / "versions.json").read_text()), args.gradle, args.offline, args.sdk_adapter, args.skip_build)

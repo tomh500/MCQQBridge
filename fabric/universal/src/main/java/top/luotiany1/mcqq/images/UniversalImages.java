@@ -302,6 +302,7 @@ public final class UniversalImages implements ClientModInitializer {
     }
     private static void loadMediaConfig() throws IOException {
         var path=FabricLoader.getInstance().getConfigDir().resolve("mcqq-images.properties");
+        java.nio.file.Files.createDirectories(path.getParent());
         if(!java.nio.file.Files.exists(path)) java.nio.file.Files.writeString(path,"# Trusted media URL prefixes, comma-separated; each must end in /\ntrusted-media-bases=\n");
         Properties config=new Properties();
         try(var in=java.nio.file.Files.newBufferedReader(path)) { config.load(in); }

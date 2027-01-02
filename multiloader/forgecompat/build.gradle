@@ -1,0 +1,93 @@
+plugins {
+    id 'java'
+    id 'net.minecraftforge.gradle' version '7.0.41'
+    id 'net.minecraftforge.renamer' version '1.1.2'
+}
+def versions = ['1.20.1': '47.4.29', '1.21.11': '61.2.5']
+def game = providers.gradleProperty('minecraftTarget').orElse('1.20.1').get()
+if (!versions.containsKey(game)) throw new GradleException("Unsupported compatibility target: ${game}")
+def adapter = game == '1.20.1' ? 'forge1201' : 'forge12111'
+group = 'top.luotiany1'
+version = '1.2.5+' + game
+base { archivesName = 'mcqq-images-' + adapter }
+layout.buildDirectory.set(layout.projectDirectory.dir('build/' + game))
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+    sourceCompatibility = targetCompatibility = JavaVersion.VERSION_1_8
+}
+minecraft { mappings channel: 'official', version: game }
+repositories { minecraft.mavenizer(it); maven fg.forgeMaven; maven fg.minecraftLibsMaven; mavenCentral() }
+sourceSets.create('hookProbe') { java { srcDir 'tools'; include 'VerifyCompatibilityHooks.java', '**/ImagePipelineProbe.java' } }
+configurations.configureEach {
+    if (canBeResolved) attributes.attribute(org.gradle.api.attributes.java.TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
+}
+dependencies {
+    implementation minecraft.dependency("net.minecraftforge:forge:${game}-${versions[game]}")
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+    hookProbeImplementation 'org.ow2.asm:asm-tree:9.9.1'
+    hookProbeImplementation 'com.google.code.gson:gson:2.10.1'
+}
+def generated = layout.buildDirectory.dir('generated/adapter-sources')
+def resources = layout.buildDirectory.dir('generated/resources')
+def mapping = layout.buildDirectory.file('generated/mappings/official-to-srg.srg')
+tasks.register('generateAdapter', Exec) {
+    inputs.dir('../forge1214/src/main/java')
+    inputs.files('../src/main/java/top/luotiany1/mcqq/images/ImageFrames.java', '../src/main/java/top/luotiany1/mcqq/images/ImageDownload.java', 'tools/generate_sources.py')
+    outputs.dirs(generated, resources)
+    outputs.dir(layout.buildDirectory.dir('generated/pipeline-probe'))
+    inputs.file('../tools/ImagePipelineProbe.java')
+    commandLine 'python', file('tools/generate_sources.py'), game, generated.get().asFile, resources.get().asFile
+}
+tasks.register('generateAdapterMappings', Exec) {
+    def source = files(minecraft.dependency.toSrgFile).singleFile
+    inputs.files(source, '../forge1214/tools/generate_mappings.py')
+    outputs.files(resources.map { it.file(adapter + '-reflection.properties') }, mapping)
+    commandLine 'python', file('../forge1214/tools/generate_mappings.py'), source, resources.get().asFile, mapping.get().asFile,
+        '--resource-name', adapter + '-reflection.properties', '--runtime-label', 'Forge ' + versions[game]
+}
+sourceSets.main.java.setSrcDirs([generated])
+sourceSets.main.resources.setSrcDirs([resources])
+sourceSets.hookProbe.java.srcDir(layout.buildDirectory.dir('generated/pipeline-probe'))
+sourceSets.hookProbe.compileClasspath += sourceSets.main.output
+sourceSets.hookProbe.runtimeClasspath += sourceSets.main.output
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = game == '1.20.1' ? 17 : 21
+}
+tasks.named('compileJava') {
+    dependsOn 'generateAdapter', 'generateAdapterMappings'
+    options.compilerArgs += ['-AoutRefMapFile=' + layout.buildDirectory.file('tmp/mixins/' + adapter + '-refmap.json').get().asFile,
+        '-AdefaultObfuscationEnv=searge', '-AreobfSrgFile=' + mapping.get().asFile]
+}
+tasks.named('compileHookProbeJava') { dependsOn 'generateAdapter'; options.release = 21 }
+tasks.named('processResources') { dependsOn 'generateAdapter', 'generateAdapterMappings' }
+tasks.named('jar', Jar) {
+    from(layout.buildDirectory.file('tmp/mixins/' + adapter + '-refmap.json'))
+    manifest { attributes 'MixinConfigs': 'mcqq-images-' + adapter + '.mixins.json' }
+}
+renamer.classes(tasks.named('jar', Jar)) { map.from minecraft.dependency.toSrgFile; archiveClassifier = 'srg' }
+tasks.register('verifyCompatibilityHooks', JavaExec) {
+    dependsOn 'jar', 'renameJar', 'hookProbeClasses'
+    classpath = sourceSets.hookProbe.runtimeClasspath
+    mainClass = 'VerifyCompatibilityHooks'
+    doFirst {
+        def client = configurations.compileClasspath.files.find { candidate ->
+            if (!candidate.name.endsWith('.jar')) return false
+            new java.util.zip.ZipFile(candidate).withCloseable { it.getEntry('net/minecraft/client/gui/components/ChatComponent.class') != null }
+        }
+        if (client == null) throw new GradleException('Actual Forge client classes not found')
+        args tasks.named('jar', Jar).get().archiveFile.get().asFile.absolutePath, client.absolutePath, adapter,
+            resources.get().file(adapter + '-reflection.properties').asFile.absolutePath,
+            layout.buildDirectory.file('tmp/mixins/' + adapter + '-refmap.json').get().asFile.absolutePath
+    }
+}
+tasks.named('check') { dependsOn 'verifyCompatibilityHooks' }
+tasks.register('verifyImagePipeline', JavaExec) {
+    dependsOn 'jar', 'hookProbeClasses'
+    classpath = sourceSets.hookProbe.runtimeClasspath
+    mainClass = 'top.luotiany1.mcqq.images.' + adapter + '.ImagePipelineProbe'
+    systemProperty 'java.awt.headless', 'true'
+    doFirst { args tasks.named('jar', Jar).get().archiveFile.get().asFile.absolutePath }
+}
+tasks.named('check') { dependsOn 'verifyImagePipeline' }
+tasks.named('build') { dependsOn 'renameJar' }

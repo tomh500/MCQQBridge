@@ -45,33 +45,41 @@ public final class NeoForgeMaster {
     private static final GalEventApi<Minecraft> EVENTS = new GalEventApi<>(GAL);
     private static final List<Consumer<Minecraft>> SESSION_CLOSED = new ArrayList<>();
 
-    private final ServerContent content = new ServerContent(GAL);
+    private final ServerContent content;
     private MenuScreen openMenu;
     private ClientPacketListener connection;
     private boolean available;
     private long lastHello;
 
     public NeoForgeMaster(IEventBus modBus) {
-        NeoForgeNative.install(modBus, GAL);
+        boolean maintained = java.util.Arrays.asList("26.2", "26.3", "26.4", "26.4.1")
+                .contains(SharedConstants.getCurrentVersion().id());
+        content = maintained ? new ServerContent(GAL) : null;
         modBus.addListener(this::registerPayload);
-        content.onCatalog(top.luotiany1.mcqq.clientsdk.ClientContent::update);
         GAL.onRequest("mastergal:sdk_profile_v1", (client, payload) -> payload.length == 0
                 ? ("neoforge|" + SharedConstants.getCurrentVersion().id() + "|"
                     + net.neoforged.fml.ModList.get().getModContainerById("neoforge")
                         .map(mod -> mod.getModInfo().getVersion().toString()).orElse("unknown")
-                    + "|" + top.luotiany1.mcqq.clientsdk.ClientContent.viewers()).getBytes(StandardCharsets.US_ASCII)
+                    + "|" + (maintained ? top.luotiany1.mcqq.clientsdk.ClientContent.viewers() : "compatibility")).getBytes(StandardCharsets.US_ASCII)
                 : null);
-        try {
-            String hud = GalGeneration.latest(SharedConstants.getCurrentVersion().id()) ? "NeoForgeHud264" : "NeoForgeHud262";
-            Class.forName("top.luotiany1.mcqq.crossplay." + hud)
-                    .getMethod("install", IEventBus.class, Consumer.class).invoke(null, modBus,
-                            (Consumer<GuiGraphicsExtractor>) content::render);
-        } catch (ReflectiveOperationException failure) {
-            throw new IllegalStateException("Cannot register MasterGAL HUD", failure);
+        // TODO Lazy maintenance: unknown releases keep transport without advertising optional rendering.
+        if (maintained) {
+            NeoForgeNative.install(modBus, GAL);
+            content.onCatalog(top.luotiany1.mcqq.clientsdk.ClientContent::update);
+            try {
+                String hud = GalGeneration.latest(SharedConstants.getCurrentVersion().id()) ? "NeoForgeHud264" : "NeoForgeHud262";
+                Class.forName("top.luotiany1.mcqq.crossplay." + hud)
+                        .getMethod("install", IEventBus.class, Consumer.class).invoke(null, modBus,
+                                (Consumer<GuiGraphicsExtractor>) content::render);
+            } catch (ReflectiveOperationException failure) {
+                throw new IllegalStateException("Cannot register MasterGAL HUD", failure);
+            }
+            GAL.onRequest("mastergal:menu_render_version", (client, bytes) -> bytes.length == 0 ? new byte[] {2} : null);
+            GAL.onEvent("mastergal:menu_open", this::showMenu);
+            GAL.onEvent("mastergal:canvas_open", this::showMenu);
+        } else {
+            LOG.warn("Unverified Minecraft {}; enabling communication only", SharedConstants.getCurrentVersion().id());
         }
-        GAL.onRequest("mastergal:menu_render_version", (client, bytes) -> bytes.length == 0 ? new byte[] {2} : null);
-        GAL.onEvent("mastergal:menu_open", this::showMenu);
-        GAL.onEvent("mastergal:canvas_open", this::showMenu);
         modBus.addListener(this::registerClientHandler);
         NeoForge.EVENT_BUS.addListener(this::tick);
         NeoForge.EVENT_BUS.addListener(this::registerCommands);
@@ -150,7 +158,7 @@ public final class NeoForgeMaster {
         boolean ready = GAL.isReady(client);
         lastHello = 0;
         GAL.close(client);
-        content.reset(client);
+        if (content != null) content.reset(client);
         if (openMenu != null) client.gui.setScreen(null);
         if (ready) {
             for (Consumer<Minecraft> listener : List.copyOf(SESSION_CLOSED)) {
@@ -341,7 +349,7 @@ public final class NeoForgeMaster {
     }
 
     private void registerCommands(RegisterClientCommandsEvent event) {
-        event.getDispatcher().register(LiteralArgumentBuilder.<CommandSourceStack>literal("galcontent")
+        if (content != null) event.getDispatcher().register(LiteralArgumentBuilder.<CommandSourceStack>literal("galcontent")
                 .executes(context -> content.open()));
         event.getDispatcher().register(LiteralArgumentBuilder.<CommandSourceStack>literal("crossplayprobe")
                 .executes(context -> {

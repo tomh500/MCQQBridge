@@ -84,6 +84,21 @@ public final class FabricMaster implements ClientModInitializer {
                 future = !adapters.containsKey(version);
                 if (future) System.getLogger("FabricMaster").log(System.Logger.Level.WARNING,
                         "Trying latest adapter on unverified Minecraft " + version);
+                if (name.equals("basic1194")) {
+                    Class<?> basic = Class.forName(FabricMaster.class.getPackageName()
+                            + ".fabriccompat.FabricClientBasic1194");
+                    return new MasterClient() {
+                        private Object call(String method) {
+                            try { return basic.getMethod(method).invoke(null); }
+                            catch (ReflectiveOperationException failure) {
+                                throw new IllegalStateException("Fabric basic adapter failed", failure);
+                            }
+                        }
+                        public GalApi<?> getApi() { return (GalApi<?>) call("api"); }
+                        public Object getPeer() { return call("peer"); }
+                        public void onInitializeClient() { call("initialize"); }
+                    };
+                }
                 Class<?> type = Class.forName(FabricMaster.class.getPackageName() + "." + name);
                 return type.asSubclass(MasterClient.class).getDeclaredConstructor().newInstance();
             } catch (IOException | ReflectiveOperationException | LinkageError failure) {

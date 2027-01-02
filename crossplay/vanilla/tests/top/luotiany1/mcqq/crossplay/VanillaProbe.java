@@ -26,6 +26,11 @@ public final class VanillaProbe {
         try (var jar = new JarFile(args[0])) {
             for (String name : new String[] {"net/minecraft/client/Minecraft",
                     "net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl",
+                    "net/minecraft/client/gui/GuiGraphicsExtractor",
+                    "net/minecraft/client/gui/components/ChatComponent",
+                    "net/minecraft/client/gui/screens/ChatScreen",
+                    "net/minecraft/client/gui/components/events/ContainerEventHandler",
+                    "net/minecraft/client/resources/language/ClientLanguage",
                     "net/minecraft/network/protocol/common/custom/DiscardedPayload"}) {
                 byte[] original;
                 try (var input = jar.getInputStream(jar.getJarEntry(name + ".class"))) { original = input.readAllBytes(); }
@@ -59,9 +64,11 @@ public final class VanillaProbe {
             var metadata = new com.google.gson.Gson().fromJson(new java.io.InputStreamReader(input), com.google.gson.JsonObject.class);
             version = metadata.get("id").getAsString();
         }
-        check(NativeOverlay.poll() == null, "Unexpected overlay connection in isolated fixture");
-        NativeOverlay.close();
-        System.out.println("PASS: three native classes/four hooks, verified bytecode, packet codecs/limits/fallback, event/RPC/reset, idle overlay IPC");
+        if (!"java".equals(System.getProperty("vanillamaster.agent"))) {
+            check(NativeOverlay.poll() == null, "Unexpected overlay connection in isolated fixture");
+            NativeOverlay.close();
+        }
+        System.out.println("PASS: game/GUI/image/input/language hooks, verified bytecode, packet codecs/limits/fallback, event/RPC/reset");
     }
 
     private static void packetCodecs() {

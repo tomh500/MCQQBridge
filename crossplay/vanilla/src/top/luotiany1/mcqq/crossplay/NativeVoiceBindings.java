@@ -23,8 +23,13 @@ public final class NativeVoiceBindings {
         api = endpoint;
         var category = KeyMapping.Category.register(Identifier.parse("galvoice:voice"));
         talk = VanillaVoiceSupport.register(new KeyMapping("key.galvoice.push_to_talk", InputConstants.Type.MOUSE,
-                InputConstants.MOUSE_BUTTON_4, category));
-        settings = VanillaVoiceSupport.register(new KeyMapping("key.galvoice.settings", InputConstants.KEY_V, category));
+                inputConstant("MOUSE_BUTTON_4"), category));
+        settings = VanillaVoiceSupport.register(new KeyMapping("key.galvoice.settings", inputConstant("KEY_V"), category));
+    }
+
+    static int inputConstant(String name) {
+        try { return InputConstants.class.getField(name).getInt(null); }
+        catch (ReflectiveOperationException failure) { throw new IllegalStateException("Unknown mouse button mapping", failure); }
     }
 
     static void tick() {

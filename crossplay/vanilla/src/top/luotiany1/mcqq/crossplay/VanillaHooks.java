@@ -18,12 +18,15 @@ public final class VanillaHooks {
             (client, bytes) -> send(client, new VanillaPayload(VanillaPayload.GAL, bytes)),
             failure -> LOG.log(System.Logger.Level.WARNING, "Event handler failed", failure));
     private static final GalEventApi<Minecraft> EVENTS = new GalEventApi<>(API);
-    private static final VanillaDisplay<Minecraft> DISPLAY = new VanillaDisplay<>(API, NativeOverlay::send);
+    private static final boolean CPP_UI = "cpp".equals(System.getProperty("vanillamaster.ui", "java"));
+    private static final VanillaDisplay<Minecraft> DISPLAY = new VanillaDisplay<>(API, VanillaHooks::display);
     private static ClientPacketListener session;
     private static boolean initialized;
     private static boolean registering;
     private static boolean enabled;
     private static long nextHello;
+    private static VanillaVoiceAdapter voice;
+    private static net.minecraft.client.KeyMapping modulesKey;
 
     static GalEventApi<Minecraft> events() { return EVENTS; }
     static GalApi<Minecraft> api() { return API; }
@@ -35,8 +38,9 @@ public final class VanillaHooks {
     private static void initialize() {
         initialized = true;
         String version = SharedConstants.getCurrentVersion().id();
-        if (!Set.of("26.2", "26.3", "26.4", "26.4.1").contains(version)) {
+        if (!modernVersion(version)) {
             LOG.log(System.Logger.Level.ERROR, "Unsupported Minecraft version: " + version);
+            System.setProperty("vanillamaster.status", "failed:unsupported Minecraft version");
             return;
         }
         registerProtocol(API, version);
@@ -48,11 +52,27 @@ public final class VanillaHooks {
         String entrypoint = System.getProperty("vanillamaster.entrypoint", "");
         registering = true;
         try {
+            modulesKey = VanillaVoiceSupport.register(new net.minecraft.client.KeyMapping("key.vanillamaster.modules",
+                    NativeVoiceBindings.inputConstant("KEY_F8"), net.minecraft.client.KeyMapping.Category.register(Identifier.parse("mastergal:modules"))));
+            try {
+                VanillaNativeModules.load("GalVoice-0.3.4.dll");
+                var module = new NativeVoiceClient();
+                module.initialize(API);
+                voice = module;
+                VanillaModules.installed("galvoice", "0.3.4", "jni");
+                System.setProperty("vanillamaster.voice", "true");
+            } catch (Exception | LinkageError unavailable) {
+                System.setProperty("vanillamaster.voice", "false");
+                LOG.log(System.Logger.Level.WARNING, "Voice module unavailable", unavailable);
+            }
+            try { VanillaImages.initialize(); }
+            catch (Exception | LinkageError unavailable) { LOG.log(System.Logger.Level.WARNING, "Image module unavailable", unavailable); }
             if (!entrypoint.isBlank()) {
                 Class<?> type = Class.forName(entrypoint, true, ClassLoader.getSystemClassLoader());
                 type.getMethod("initialize").invoke(null);
             }
             enabled = true;
+            if (!"java".equals(System.getProperty("vanillamaster.agent"))) VanillaModules.agentInstalled("jvmti-bridge", VanillaMaster.VERSION);
             System.setProperty("vanillamaster.version", VanillaMaster.VERSION);
             System.setProperty("vanillamaster.mods", "");
             System.setProperty("vanillamaster.status", "ready");
@@ -67,15 +87,19 @@ public final class VanillaHooks {
         api.onRequest("mastergal:client_info", (client, payload) -> version.getBytes(StandardCharsets.UTF_8));
         api.onRequest("mastergal:sdk_profile_v1", (client, payload) -> payload.length == 0
                 ? ("vanilla|" + version + "|" + VanillaMaster.VERSION + "|").getBytes(StandardCharsets.US_ASCII) : null);
+        api.onRequest("mastergal:modules_v1", (client, payload) -> payload.length == 0
+                ? VanillaModules.json().getBytes(StandardCharsets.US_ASCII) : null);
     }
 
     public static void tick() {
         if (!Boolean.getBoolean("vanillamaster.native.ready")) {
             if (enabled) {
                 enabled = false;
+                if (voice != null) { voice.close(); voice=null; VanillaModules.uninstalled("galvoice"); }
+                VanillaImages.reset();
                 API.close(Minecraft.getInstance());
                 DISPLAY.reset();
-                NativeOverlay.close();
+                closeDisplay();
             }
             return;
         }
@@ -87,8 +111,10 @@ public final class VanillaHooks {
                 && current.getConnection().getPacketListener() == current;
         if (!playing) current = null;
         if (session != current) {
+            if (voice != null) voice.reset();
+            VanillaImages.reset();
             DISPLAY.reset();
-            NativeOverlay.close();
+            closeDisplay();
             API.close(client);
             session = current;
             nextHello = 0;
@@ -101,8 +127,11 @@ public final class VanillaHooks {
             API.begin(client);
         }
         API.expire();
+        if (modulesKey.consumeClick() && !(client.gui.screen() instanceof VanillaModuleScreen)) openModules();
+        if (voice != null) voice.tick(client);
+        if (!CPP_UI) JavaOverlay.tick();
         for (int count = 0; count < 8; ++count) {
-            byte[] response = NativeOverlay.poll();
+            byte[] response = CPP_UI ? NativeOverlay.poll() : JavaOverlay.poll();
             if (response == null) break;
             if (DISPLAY.reply(response)) continue;
             if (session != null && API.canSendEvent(client, "galclient:overlay_result_v1"))
@@ -116,15 +145,21 @@ public final class VanillaHooks {
     }
 
     public static void draw(Object graphics) {
+        if (enabled && voice != null) voice.draw((net.minecraft.client.gui.GuiGraphicsExtractor) graphics);
+        if (enabled && !CPP_UI) JavaOverlay.draw(graphics);
     }
 
     public static String translation(String key) {
-        return null;
+        if (key.equals("key.vanillamaster.modules")) return "VanillaMaster 模块列表";
+        if (key.equals("key.category.mastergal.modules") || key.equals("key.categories.mastergal.modules")) return "VanillaMaster";
+        return VanillaVoiceSupport.translation(key);
     }
 
     public static void close() {
+        if (voice != null) voice.close();
+        VanillaImages.reset();
         DISPLAY.reset();
-        NativeOverlay.close();
+        closeDisplay();
     }
 
     private static void send(Minecraft client, VanillaPayload payload) {
@@ -149,11 +184,27 @@ public final class VanillaHooks {
             if (!enabled || source != session || source != client.getConnection()) return;
             if (Arrays.equals(payload.bytes(), GalPacket.reset())) {
                 DISPLAY.reset();
-                NativeOverlay.close();
+                closeDisplay();
                 API.close(client);
                 nextHello = 0;
             } else API.receive(client, payload.bytes());
         });
         return true;
+    }
+
+    private static void display(byte[] bytes) {
+        if (CPP_UI) {
+            var model = com.google.gson.JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
+            model.addProperty("interactive", true);
+            NativeOverlay.send(model.toString().getBytes(StandardCharsets.UTF_8));
+        } else JavaOverlay.send(bytes);
+    }
+    private static void closeDisplay() {
+        if (CPP_UI) NativeOverlay.close(); else JavaOverlay.close();
+    }
+    static void openDisplay() { if (!CPP_UI) JavaOverlay.open(); }
+    static void openModules() { var client=Minecraft.getInstance(); client.gui.setScreen(new VanillaModuleScreen(client.gui.screen())); }
+    static boolean modernVersion(String version) {
+        return VanillaLauncher.modernVersion(version);
     }
 }
