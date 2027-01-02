@@ -2,6 +2,7 @@ package top.luotiany1.mcqq;
 
 import com.google.gson.*;
 import dev.aura.bungeechat.api.account.AccountManager;
+import dev.aura.bungeechat.api.enums.ChannelType;
 import dev.aura.bungeechat.api.account.BungeeChatAccount;
 import dev.aura.bungeechat.api.placeholder.BungeeChatContext;
 import dev.aura.bungeechat.api.placeholder.PlaceHolder;
@@ -336,7 +337,13 @@ public final class ChatBridge implements Listener {
         } finally { commandBusy = false; }
     }
 
-    // After filtering, before BungeeChat consumes global chat at priority 32.
+    static boolean publicChannel(ChannelType channel, java.util.function.BooleanSupplier local,
+                                 java.util.function.BooleanSupplier global) {
+        return channel == ChannelType.LOCAL ? local.getAsBoolean()
+                : channel == ChannelType.GLOBAL && global.getAsBoolean();
+    }
+
+    // BungeeChat consumes GLOBAL at 32 and LOCAL at 64.
     @EventHandler(priority = 31)
     public void publicChat(ChatEvent event) {
         if (!enabled() || !(event.getSender() instanceof ProxiedPlayer) || event.isCommand()) return;
@@ -345,8 +352,9 @@ public final class ChatBridge implements Listener {
         if (!event.isCancelled() && server!=null && plugin.routesToMc(player)
                 && servers().contains(server.getInfo().getName())
                 && AccountManager.getAccount(player.getUniqueId()).filter(account ->
-                    account.getChannelType()==dev.aura.bungeechat.api.enums.ChannelType.GLOBAL
-                    && MessagesService.getGlobalPredicate().test(account)).isPresent()) {
+                    publicChannel(account.getChannelType(),
+                        () -> MessagesService.getLocalPredicate().test(account),
+                        () -> MessagesService.getGlobalPredicate().test(account))).isPresent()) {
             byte[] text=event.getMessage().getBytes(java.nio.charset.StandardCharsets.UTF_8);
             byte[] payload=java.nio.ByteBuffer.allocate(text.length+1).put((byte)4).put(text).array();
             event.setCancelled(true);
