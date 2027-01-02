@@ -4,6 +4,22 @@ import java.util.*;
 
 public final class HubTest {
     public static void main(String[] ignored) throws Exception {
+        AfkPackets.Idle idle=new AfkPackets.Idle(new org.bukkit.Location(null,10,64,10));
+        assert idle.drop(10,64,10);
+        assert !idle.drop(10.3,64,10);
+        idle.beginWake();
+        assert !idle.drop(10,64,10) : "return packet must survive while the first move is queued";
+        assert !idle.drop(10.1,64,10);
+        assert !idle.drop(Double.NaN,64,10);
+        AfkPackets.Idle next=new AfkPackets.Idle(new org.bukkit.Location(null,10,64,10));
+        assert next.drop(10,64,10) : "a later AFK session filters idle packets again";
+        assert !AfkPackets.moved(1,2,3,1,2,3);
+        assert !AfkPackets.moved(1,2,3,1+1.0E-8,2,3);
+        assert AfkPackets.moved(1,2,3,1.001,2,3);
+        assert AfkPackets.moved(1,2,3,1,2.001,3);
+        assert AfkPackets.moved(1,2,3,1,2,3.001);
+        assert !AfkPackets.moved(1,2,3,Double.NaN,2,3);
+        assert !AfkPackets.moved(1,2,3,Double.POSITIVE_INFINITY,2,3);
         assert Rules.normalizeMenu("/MeNu").equals("/cd");
         assert Rules.normalizeMenu("/LOBBYMENU   servers  ").equals("/cd servers");
         assert Rules.normalizeMenu("/CD    ").equals("/cd");
