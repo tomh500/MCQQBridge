@@ -331,7 +331,7 @@ public final class Hub extends JavaPlugin implements Listener {
         if (balance!=null && balance.isEnabled()) {
             try {
                 boolean active=(boolean)balance.getClass().getMethod("phantomsEnabled",Player.class).invoke(balance,p);
-                page.add("个人幻翼 · "+(active?"已开启":"已关闭"),FEATHER,()->phantoms(p,balance,active));
+                page.add("个人幻翼 · "+(active?"已开启":"已关闭"),FEATHER,()->phantoms(p,balance));
             } catch (NoSuchMethodException olderVersion) {
                 show(p,page.back(()->mods(p))); return;
             } catch (ReflectiveOperationException error) {
@@ -340,21 +340,42 @@ public final class Hub extends JavaPlugin implements Listener {
         }
         show(p,page.back(()->mods(p)));
     }
-    private void phantoms(Player p,Plugin balance,boolean active) {
-        show(p,new Page("个人幻翼 · "+(active?"已开启":"已关闭"),"关闭后不再为你生成幻翼，其他幻翼也会隐藏且不会攻击你。")
-                .add(active?"关闭我的幻翼":"开启我的幻翼",FEATHER,()->{
-                    if (!balance.isEnabled()) { mods(p); return; }
-                    try {
-                        balance.getClass().getMethod("setPhantoms",Player.class,boolean.class).invoke(balance,p,!active);
-                        phantoms(p,balance,!active);
-                    } catch (ReflectiveOperationException error) {
-                        getLogger().warning(error.toString());
-                        p.sendMessage("幻翼设置未能保存，请稍后重试。");
-                    }
-                })
-                .add("幻翼膜 · 查看配方",PAPER,()->show(p,new Page("幻翼膜 · 无序合成","皮革 ×1、羽毛 ×2、线 ×1，各放一格，任意排列可合成 1 张幻翼膜。")
-                        .back(()->phantoms(p,balance,active))))
-                .back(()->balance(p)));
+    private void phantoms(Player p,Plugin balance) {
+        if (!balance.isEnabled()) { mods(p); return; }
+        try {
+            PhantomSettings.State state=PhantomSettings.read(balance,p);
+            show(p,new Page("个人幻翼 · "+(state.active?"已开启":"已关闭"),state.hint())
+                    .add(state.active?"关闭我的幻翼":"开启我的幻翼",FEATHER,()->{
+                        if (!balance.isEnabled()) { mods(p); return; }
+                        try {
+                            PhantomSettings.toggle(balance,p);
+                            phantoms(p,balance);
+                        } catch (ReflectiveOperationException error) {
+                            getLogger().warning(error.toString());
+                            p.sendMessage("幻翼设置未能保存，请稍后重试。");
+                            phantoms(p,balance);
+                        }
+                    })
+                    .add("幻翼膜 · 查看配方",PAPER,()->phantomRecipe(p,balance))
+                    .back(()->balance(p)));
+        } catch (ReflectiveOperationException error) {
+            getLogger().warning(error.toString());
+            p.sendMessage("幻翼状态暂不可用，请稍后重试。");
+            balance(p);
+        }
+    }
+    private void phantomRecipe(Player p,Plugin balance) {
+        if (!balance.isEnabled()) { mods(p); return; }
+        try {
+            PhantomSettings.State state=PhantomSettings.read(balance,p);
+            show(p,new Page("幻翼膜 · 无序合成",(state.active?"当前幻翼已开启，关闭后才能合成。":"当前幻翼已关闭，可合成。")
+                    +"皮革 ×1、羽毛 ×2、线 ×1，各放一格，任意排列可合成 1 张幻翼膜。开启幻翼时禁用此替代配方。")
+                    .back(()->phantoms(p,balance)));
+        } catch (ReflectiveOperationException error) {
+            getLogger().warning(error.toString());
+            p.sendMessage("幻翼状态暂不可用，请稍后重试。");
+            balance(p);
+        }
     }
     private void balanceInfo(Player p,String title,String content) {
         show(p,new Page(title,content).back(()->balance(p)));
