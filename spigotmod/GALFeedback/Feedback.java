@@ -41,6 +41,7 @@ public final class Feedback extends JavaPlugin {
         set(next);
         original=delegate;
         adapter=next;
+        getLogger().info("Essentials direct Spigot feedback enabled");
     }
 
     private void deliver(AdventureFacet delegate,CommandSender sender,ComponentHolder holder) {
