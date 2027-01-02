@@ -1,11 +1,11 @@
 package top.luotiany1.mcqq.images.routing;
 
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.MixinEnvironment;
+import org.spongepowered.asm.mixin.Mixins;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
@@ -21,17 +21,14 @@ public final class VersionMixinPlugin implements IMixinConfigPlugin {
         if(!adapter.isEmpty()) {
             String level=adapter.equals("forge1201") ? "JAVA_17" : "JAVA_21";
             MixinEnvironment.setCompatibilityLevel(MixinEnvironment.CompatibilityLevel.valueOf(level));
+            Mixins.addConfiguration("mcqq-images-forge-"+adapter+".mixins.json");
         }
     }
     @Override public String getRefMapperConfig() {
-        if(adapter.isEmpty() || adapter.equals("modern")) return null;
-        return adapter.equals("forge1214") ? "mcqq-images-forge1214-refmap.json" : adapter+"-refmap.json";
+        return null;
     }
     @Override public List<String> getMixins() {
-        if(adapter.isEmpty()) return Collections.emptyList();
-        String prefix=adapter.equals("modern") ? "mixin." : adapter+".mixin.";
-        return adapter.equals("modern") ? Arrays.asList(prefix+"ChatComponentMixin",prefix+"ChatScreenMixin",prefix+"MinecraftMixin")
-                : Arrays.asList(prefix+"ChatComponentMixin",prefix+"ChatScreenMixin");
+        return Collections.emptyList();
     }
     @Override public boolean shouldApplyMixin(String targetClassName,String mixinClassName) { return !adapter.isEmpty(); }
     @Override public void acceptTargets(Set<String> myTargets,Set<String> otherTargets) { }

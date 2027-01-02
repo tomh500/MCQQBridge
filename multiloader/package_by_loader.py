@@ -49,12 +49,18 @@ def forge_release(legacy, modern):
     check_class_versions(modern, 65)
     modern = dict(modern)
     modern.pop("top/luotiany1/mcqq/images/VersionMixinPlugin.class", None)
+    config = json.loads(modern["mcqq-images.mixins.json"])
+    config.pop("plugin", None)
+    modern["mcqq-images-forge-modern.mixins.json"] = json.dumps(config).encode()
     for adapter, game, major in (("forge1201", "1.20.1", 61), ("forge1214", "1.21.4", 65), ("forge12111", "1.21.11", 65)):
         folder = ROOT / "multiloader" / ("forge1214/build" if adapter == "forge1214" else f"forgecompat/build/{game}")
         entries = jar_entries(folder / "libs" / f"mcqq-images-{adapter}-{VERSION}+{game}-srg.jar")
         check_class_versions(entries, major)
         selected = {name: data for name, data in entries.items()
                     if name.endswith(".class") or name.endswith("refmap.json") or name.endswith(".properties")}
+        config = json.loads(entries[f"mcqq-images-{adapter}.mixins.json"])
+        config.pop("plugin", None)
+        selected[f"mcqq-images-forge-{adapter}.mixins.json"] = json.dumps(config).encode()
         overlap = modern.keys() & selected.keys()
         if overlap:
             raise ValueError(f"Duplicate {adapter} entries: {sorted(overlap)}")
@@ -70,7 +76,7 @@ def forge_release(legacy, modern):
             legacy[name] = data
     plugin = runpy.run_path(str(ROOT / "multiloader/compile-routing.py"))["compile_plugin"]()
     legacy["top/luotiany1/mcqq/images/routing/VersionMixinPlugin.class"] = plugin.read_bytes()
-    routing = json.dumps({"required": True, "minVersion": "0.8", "package": "top.luotiany1.mcqq.images",
+    routing = json.dumps({"required": True, "minVersion": "0.8", "package": "top.luotiany1.mcqq.images.routingmixins",
             "compatibilityLevel": "JAVA_8", "plugin": "top.luotiany1.mcqq.images.routing.VersionMixinPlugin",
             "injectors": {"defaultRequire": 1}}).encode()
     legacy["mcqq-images-routing.mixins.json"] = routing

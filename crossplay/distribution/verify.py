@@ -46,6 +46,11 @@ def main():
                 module.write_bytes(payload)
                 modules.append(module)
                 for entry, data in classes.items():
+                    if entry.endswith('.mixins.json') and component == 'images':
+                        config = json.loads(data)
+                        namespace = config.get('package', '')
+                        if 'top.luotiany1.mcqq.images.forge112.McqqImagesForge'.startswith(namespace + '.'):
+                            raise ValueError('Mixin package excludes the ordinary image entrypoint: ' + entry)
                     if not entry.endswith('.class'):
                         continue
                     if number == 0 and int.from_bytes(data[6:8], 'big') != 52:
