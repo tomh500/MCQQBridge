@@ -9,7 +9,7 @@ try {
         $cp = if ($target -eq 'Spigot') { $spigot } else { $proxy }
         $descriptor = if ($target -eq 'Spigot') { 'plugin.yml' } else { 'bungee.yml' }
         $output = "build/$target"
-        $version = if ($target -eq 'Spigot') { '1.0.1' } else { '1.0.0' }
+        $version = if ($target -eq 'Spigot') { '1.0.2' } else { '1.0.0' }
         $release = if ($target -eq 'Spigot') { 8 } else { 17 }
         $jar = "build/PluginControl-$target-$version.jar"
         javac -proc:none -Xlint:-options --release $release -cp $cp -d $output Control.java "$($target)Control.java"

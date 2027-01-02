@@ -112,7 +112,11 @@ public final class SpigotControl extends JavaPlugin {
             getServer().getMessenger().unregisterIncomingPluginChannel(plugin);
             getServer().getMessenger().unregisterOutgoingPluginChannel(plugin);
             for (org.bukkit.permissions.Permission permission : plugin.getDescription().getPermissions())
-                if (manager.getPermission(permission.getName()) == permission) manager.removePermission(permission);
+                if (manager.getPermission(permission.getName()) == permission) {
+                    // Spigot rebuilds default sets only while the node is registered.
+                    permission.setDefault(org.bukkit.permissions.PermissionDefault.FALSE);
+                    manager.removePermission(permission);
+                }
             Set<Command> owned = new HashSet<Command>();
             for (Object value : commands.values()) {
                 if (!(value instanceof Command)) continue;
@@ -137,7 +141,26 @@ public final class SpigotControl extends JavaPlugin {
                 dependencies(manager, d.getName(), d.getDepend(), d.getSoftDepend());
                 plugin.onLoad();
                 for (org.bukkit.permissions.Permission permission : plugin.getDescription().getPermissions()) manager.addPermission(permission);
-                manager.enablePlugin(plugin);
+                // JavaPluginLoader logs onEnable failures and can leave isEnabled true.
+                java.util.logging.Logger logger = getServer().getLogger();
+                Throwable[] error = new Throwable[1];
+                String prefix = "Error occurred while enabling " + d.getFullName() + " ";
+                java.util.logging.Handler watcher = new java.util.logging.Handler() {
+                    public void publish(java.util.logging.LogRecord record) {
+                        if (record.getThrown() != null && record.getMessage() != null
+                                && (record.getMessage() + " ").startsWith(prefix))
+                            error[0] = record.getThrown();
+                    }
+                    public void flush() {}
+                    public void close() {}
+                };
+                logger.addHandler(watcher);
+                try {
+                    manager.enablePlugin(plugin);
+                } finally {
+                    logger.removeHandler(watcher);
+                }
+                if (error[0] != null) throw new IllegalStateException("Enable failed", error[0]);
                 require(plugin.isEnabled(), "Enable failed");
                 sync();
                 return plugin;
