@@ -11,6 +11,9 @@ public interface GalApi<Peer> {
 
     void onRequest(String action, BiFunction<Peer, byte[], byte[]> handler);
 
+    /** Remove only the request handler owned by this registration. */
+    default boolean removeRequest(String action, BiFunction<Peer, byte[], byte[]> handler) { return false; }
+
     void onReady(Consumer<Peer> handler);
 
     boolean canSendEvent(Peer peer, String action);

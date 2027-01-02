@@ -23,6 +23,16 @@ public final class GalEndpointTest {
     }
 
     public static void main(String[] args) {
+        GalEndpoint<String> scoped = new GalEndpoint<>(false, (peer, bytes) -> {}, error -> { throw error; });
+        java.util.function.BiFunction<String, byte[], byte[]> owned = (peer, bytes) -> bytes;
+        scoped.onRequest("test:reload", owned);
+        scoped.onEvent("test:reload", (peer, bytes) -> {});
+        check(!scoped.removeRequest("test:reload", (peer, bytes) -> bytes));
+        check(scoped.removeRequest("test:reload", owned));
+        check(!scoped.removeRequest("test:reload", owned));
+        scoped.onRequest("test:reload", owned);
+        check(scoped.removeRequest("test:reload", owned));
+
         AtomicReference<GalEndpoint<String>> client = new AtomicReference<>();
         AtomicBoolean drop = new AtomicBoolean();
         GalEndpoint<String> server = new GalEndpoint<>(false,
