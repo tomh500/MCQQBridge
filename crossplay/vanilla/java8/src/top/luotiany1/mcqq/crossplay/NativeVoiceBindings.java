@@ -26,6 +26,9 @@ public final class NativeVoiceBindings {
         Minecraft client=Minecraft.getMinecraft();
         List<KeyBinding> keys=new ArrayList<KeyBinding>(Arrays.asList(client.gameSettings.keyBindings));
         for(KeyBinding key:keys) if(key.getKeyDescription().equals(talk.getKeyDescription())) throw new IllegalStateException("Duplicate voice controls");
+        java.nio.file.Path options=client.mcDataDir.toPath().resolve("options.txt");
+        talk.setKeyCode(LegacyKeyOptions.savedCode(options,talk.getKeyDescription(),talk.getKeyCode()));
+        settings.setKeyCode(LegacyKeyOptions.savedCode(options,settings.getKeyDescription(),settings.getKeyCode()));
         keys.add(talk); keys.add(settings);
         client.gameSettings.keyBindings=keys.toArray(new KeyBinding[keys.size()]);
         KeyBinding.resetKeyBindingArrayAndHash();

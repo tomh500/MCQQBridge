@@ -4,17 +4,23 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.fml.common.Mod;
 
 /** Title-screen check; never creates a world or connects to a server. */
 @Mod("crossplay_qa")
 public final class PackagedClientCheck {
-    private int ticks;
-    public PackagedClientCheck() { TickEvent.RenderTickEvent.Post.BUS.addListener(this::tick); }
-    private void tick(TickEvent.RenderTickEvent.Post event) {
+    public PackagedClientCheck() {
+        System.out.println("CROSSPLAY_QA_CONSTRUCTED");
+        Thread worker = new Thread(() -> {
+            try { Thread.sleep(15000); }
+            catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); return; }
+            Minecraft.getInstance().execute(this::check);
+        }, "crossplay-qa");
+        worker.setDaemon(true);
+        worker.start();
+    }
+    private void check() {
         Minecraft client = Minecraft.getInstance();
-        if (client.gui.overlay() != null || ++ticks != 150) return;
         try {
             Class<?> facade = Class.forName("top.luotiany1.mcqq.crossplay.ForgeMaster");
             Object api = facade.getMethod("api").invoke(null);

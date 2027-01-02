@@ -12,6 +12,7 @@ minecraft {
 }
 dependencies { minecraft 'net.minecraftforge:forge:1.12.2-14.23.5.2860' }
 tasks.withType(JavaCompile) { options.encoding = 'UTF-8' }
+jar.finalizedBy 'reobfJar'
 task stageProduction(type: Copy) {
     from '../qa/build/artifacts'
     include '*.jar'

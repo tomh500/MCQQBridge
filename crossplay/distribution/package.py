@@ -109,7 +109,9 @@ def compile_facades(component, outer, java_home, stage):
     for path in output.rglob('*.class'):
         name = path.relative_to(output).as_posix()
         if name in outer:
-            raise ValueError(f'Facade duplicates outer class {name}')
+            if outer[name] != path.read_bytes():
+                raise ValueError(f'Facade duplicates outer class {name}')
+            continue
         outer[name] = path.read_bytes()
 
 
@@ -149,7 +151,8 @@ def package(args):
             nested = json.loads(outer['META-INF/jarjar/metadata.json'])['jars']
             forge_path = next(row['path'] for row in nested if row['path'].endswith('mcqq-images-forge-26x.jar'))
             forge_impl = read(io.BytesIO(outer[forge_path]))
-            outer['META-INF/mods.toml'] = forge_impl['META-INF/mods.toml']
+            if 'META-INF/mods.toml' in forge_impl:
+                outer['META-INF/mods.toml'] = forge_impl['META-INF/mods.toml']
             outer['pack.mcmeta'] = forge_impl['pack.mcmeta']
             for name, data in forge_impl.items():
                 if name.endswith('.mixins.json') or name.endswith('refmap.json'):

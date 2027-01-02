@@ -37,6 +37,8 @@ public final class LegacyHooks {
         registering = true;
         try {
             modulesKey=new net.minecraft.client.settings.KeyBinding("VanillaMaster 模块列表",org.lwjgl.input.Keyboard.KEY_F8,"VanillaMaster");
+            modulesKey.setKeyCode(LegacyKeyOptions.savedCode(client.mcDataDir.toPath().resolve("options.txt"),
+                    modulesKey.getKeyDescription(),modulesKey.getKeyCode()));
             net.minecraft.client.settings.KeyBinding[] keys=java.util.Arrays.copyOf(client.gameSettings.keyBindings,client.gameSettings.keyBindings.length+1);
             keys[keys.length-1]=modulesKey; client.gameSettings.keyBindings=keys;
             net.minecraft.client.settings.KeyBinding.resetKeyBindingArrayAndHash();

@@ -4,7 +4,10 @@ import argparse
 import hashlib
 import io
 import json
+import os
 import runpy
+import subprocess
+import tempfile
 from pathlib import Path
 import zipfile
 
@@ -44,23 +47,31 @@ def encoded_jar(entries):
     return result.getvalue()
 
 
+def mixin_adapter(path, adapter):
+    # One narrow Mixin namespace prevents Mixin from banning ordinary mod classes.
+    tools = runpy.run_path(str(ROOT / "crossplay/distribution/package.py"))
+    build = ROOT / "crossplay/distribution/build"
+    build.mkdir(parents=True, exist_ok=True)
+    java = Path(os.environ.get("JAVA_HOME", "C:/Program Files/Java/jdk-25"))
+    with tempfile.TemporaryDirectory(dir=build) as folder:
+        stage = Path(folder)
+        compiler = tools["compile_tools"](java, stage)
+        return tools["relocate"](path, [
+            (f"top/luotiany1/mcqq/images/{adapter}/mixin/",
+             f"top/luotiany1/mcqq/images/mixin/{adapter}/")], java, compiler, stage, adapter)
+
+
 def forge_release(legacy, modern):
     check_class_versions(legacy, 52)
     check_class_versions(modern, 65)
     modern = dict(modern)
     modern.pop("top/luotiany1/mcqq/images/VersionMixinPlugin.class", None)
-    config = json.loads(modern["mcqq-images.mixins.json"])
-    config.pop("plugin", None)
-    modern["mcqq-images-forge-modern.mixins.json"] = json.dumps(config).encode()
     for adapter, game, major in (("forge1201", "1.20.1", 61), ("forge1214", "1.21.4", 65), ("forge12111", "1.21.11", 65)):
         folder = ROOT / "multiloader" / ("forge1214/build" if adapter == "forge1214" else f"forgecompat/build/{game}")
-        entries = jar_entries(folder / "libs" / f"mcqq-images-{adapter}-{VERSION}+{game}-srg.jar")
+        entries = mixin_adapter(folder / "libs" / f"mcqq-images-{adapter}-{VERSION}+{game}-srg.jar", adapter)
         check_class_versions(entries, major)
         selected = {name: data for name, data in entries.items()
                     if name.endswith(".class") or name.endswith("refmap.json") or name.endswith(".properties")}
-        config = json.loads(entries[f"mcqq-images-{adapter}.mixins.json"])
-        config.pop("plugin", None)
-        selected[f"mcqq-images-forge-{adapter}.mixins.json"] = json.dumps(config).encode()
         overlap = modern.keys() & selected.keys()
         if overlap:
             raise ValueError(f"Duplicate {adapter} entries: {sorted(overlap)}")
@@ -76,7 +87,7 @@ def forge_release(legacy, modern):
             legacy[name] = data
     plugin = runpy.run_path(str(ROOT / "multiloader/compile-routing.py"))["compile_plugin"]()
     legacy["top/luotiany1/mcqq/images/routing/VersionMixinPlugin.class"] = plugin.read_bytes()
-    routing = json.dumps({"required": True, "minVersion": "0.8", "package": "top.luotiany1.mcqq.images.routingmixins",
+    routing = json.dumps({"required": True, "minVersion": "0.8", "package": "top.luotiany1.mcqq.images.mixin",
             "compatibilityLevel": "JAVA_8", "plugin": "top.luotiany1.mcqq.images.routing.VersionMixinPlugin",
             "injectors": {"defaultRequire": 1}}).encode()
     legacy["mcqq-images-routing.mixins.json"] = routing
@@ -86,11 +97,27 @@ def forge_release(legacy, modern):
     if ranges.encode() not in modern["META-INF/mods.toml"]:
         raise ValueError("Unexpected Forge Minecraft range")
     result = legacy
-    result["META-INF/MANIFEST.MF"] = b"Manifest-Version: 1.0\r\nFMLModType: GAMELIBRARY\r\nAutomatic-Module-Name: top.luotiany1.mcqq.images.legacy\r\n\r\n"
+    result["META-INF/MANIFEST.MF"] = b"Manifest-Version: 1.0\r\nAutomatic-Module-Name: top.luotiany1.mcqq.images.legacy\r\nMixinConfigs: mcqq-images-routing.mixins.json\r\n\r\n"
+    result["META-INF/mods.toml"] = modern["META-INF/mods.toml"]
+    result["pack.mcmeta"] = modern["pack.mcmeta"]
+    for name, data in modern.items():
+        if name.endswith("refmap.json"):
+            result[name] = data
+    tools = runpy.run_path(str(ROOT / "crossplay/distribution/package.py"))
+    java = Path(os.environ.get("JAVA_HOME", "C:/Program Files/Java/jdk-25"))
+    with tempfile.TemporaryDirectory(dir=ROOT / "crossplay/distribution/build") as folder:
+        stage = Path(folder)
+        tools["compile_facades"]("images", result, java, stage)
+        name = "top/luotiany1/mcqq/images/forge112/McqqImagesForge.class"
+        entrypoint = stage / "McqqImagesForge.class"
+        entrypoint.write_bytes(result[name])
+        subprocess.run([str(java / "bin/java"), str(ROOT / "crossplay/forge/tools/AddModernModId.java"),
+                        str(entrypoint), "mcqq_images"], check=True)
+        result[name] = entrypoint.read_bytes()
     result["META-INF/jarjar/metadata.json"] = json.dumps({"jars": [{
         "identifier": {"group": "top.luotiany1", "artifact": "mcqq-images-forge-26x"},
         "version": {"range": f"[{VERSION}]", "artifactVersion": VERSION}, "path": NESTED_FORGE_PATH}]}).encode()
-    result[NESTED_FORGE_PATH] = encoded_jar(modern)
+    result[NESTED_FORGE_PATH] = tools["library"](modern, "top.luotiany1.mcqq.images.forge.implementation")
     result["LICENSE"] = (ROOT / "LICENSE").read_bytes()
     return result
 

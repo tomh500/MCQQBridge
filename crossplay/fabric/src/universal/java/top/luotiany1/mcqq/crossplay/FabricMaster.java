@@ -31,8 +31,9 @@ public final class FabricMaster implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        MasterClient client = RuntimeClient.INSTANCE;
         try {
-            RuntimeClient.INSTANCE.onInitializeClient();
+            client.onInitializeClient();
         } catch (LinkageError incompatible) {
             if (!RuntimeClient.future) throw incompatible;
             RuntimeClient.disable(incompatible);

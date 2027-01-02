@@ -12,6 +12,8 @@ $argfile = Join-Path $build 'test.args'
     ForEach-Object { '"' + $_.Replace('\','\\').Replace('"','\"') + '"' } | Set-Content -LiteralPath $argfile -Encoding ascii
 & "$JdkHome/bin/javac.exe" "@$argfile"
 if ($LASTEXITCODE) { throw 'Java8 probe compilation failed' }
+& "$JdkHome/bin/java.exe" -Xverify:all -cp "$tests;$classpath" top.luotiany1.mcqq.crossplay.LegacyKeyOptionsProbe
+if ($LASTEXITCODE) { throw 'Java8 saved key bindings regression failed' }
 & "$JdkHome/bin/java.exe" -Xverify:all "-javaagent:$jar=java" -cp "$tests;$classpath" top.luotiany1.mcqq.crossplay.LegacyProbe $runtime[0] $jar
 if ($LASTEXITCODE) { throw 'Java8 vanilla integration failed' }
 & "$JdkHome/bin/java.exe" -Xverify:all -cp "$tests;$classpath" top.luotiany1.mcqq.crossplay.LegacyAttachProbe $runtime[0] $jar
