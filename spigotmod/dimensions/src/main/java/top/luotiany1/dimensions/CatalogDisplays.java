@@ -1,6 +1,9 @@
 package top.luotiany1.dimensions;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -21,6 +24,7 @@ import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.scheduler.BukkitTask;
 import org.joml.Matrix4f;
 
 /** Chunk markers are authoritative. Displays are temporary and never saved to the world. */
@@ -61,6 +65,30 @@ final class CatalogDisplays implements Listener {
     private final Map<ChunkId, Map<NamespacedKey, ItemDisplay>> active = new HashMap<>();
     // Include hidden markers: their only exposed face may be in a chunk that loads later.
     private final Map<ChunkId, Map<NamespacedKey, Edge>> edges = new HashMap<>();
+    private final ArrayDeque<ChunkId> refreshQueue = new ArrayDeque<>();
+    private final ArrayDeque<ChunkId> nearbyQueue = new ArrayDeque<>();
+    private final Set<ChunkId> priorityQueued = new HashSet<>();
+    private final Map<ChunkId, Scan> pending = new HashMap<>();
+    private List<DisplayRangePolicy.Observer> observers = List.of();
+    private BukkitTask refreshTask;
+    private int refreshTick;
+    private boolean scanning;
+    private int spawned;
+    private int removed;
+    private int queueTurn;
+    private List<OreMarker> collectingOres;
+
+    private record OreMarker(int x, int y, int z) {}
+
+    private static final class Scan {
+        boolean full;
+        List<NamespacedKey> keys;
+        int position;
+        List<OreMarker> ores = List.of();
+        int orePosition;
+
+        Scan(boolean full) { this.full = full; }
+    }
 
     CatalogDisplays(DimensionPlugin plugin, String namespace) {
         this.plugin = plugin;
@@ -72,6 +100,8 @@ final class CatalogDisplays implements Listener {
         materials.displays(this);
         BuildingShapes.register(plugin, this);
         Bukkit.getPluginManager().registerEvents(this, plugin);
+        refreshObservers();
+        refreshTask = Bukkit.getScheduler().runTaskTimer(plugin, this::refresh, 1L, 1L);
         for (var world : Bukkit.getWorlds()) {
             for (Chunk chunk : world.getLoadedChunks()) restore(chunk);
         }
@@ -80,6 +110,13 @@ final class CatalogDisplays implements Listener {
     void unregister() {
         materials.displays(null);
         HandlerList.unregisterAll(this);
+        if (refreshTask != null) refreshTask.cancel();
+        refreshTask = null;
+        refreshQueue.clear();
+        nearbyQueue.clear();
+        priorityQueued.clear();
+        pending.clear();
+        observers = List.of();
         active.values().forEach(displays -> displays.values().forEach(ItemDisplay::remove));
         active.clear();
         edges.clear();
@@ -129,32 +166,144 @@ final class CatalogDisplays implements Listener {
     public void onUnload(ChunkUnloadEvent event) {
         var owner = new ChunkId(event.getChunk());
         edges.remove(owner);
+        pending.remove(owner);
+        refreshQueue.remove(owner);
+        nearbyQueue.remove(owner);
+        priorityQueued.remove(owner);
         var displays = active.remove(owner);
         if (displays != null) displays.values().forEach(ItemDisplay::remove);
         refreshAfterChange(event.getChunk(), false);
     }
 
     private void restore(Chunk chunk) {
+        enqueue(chunk, true);
+    }
+
+    private void enqueue(Chunk chunk, boolean full) {
+        if (!chunk.isLoaded() || chunk.getPersistentDataContainer().isEmpty()) return;
+        enqueue(new ChunkId(chunk), full);
+    }
+
+    private void enqueue(ChunkId owner, boolean full) {
+        var scan = pending.get(owner);
+        if (scan != null) {
+            if (full && !scan.full) {
+                scan.full = true;
+                scan.keys = null;
+                scan.position = 0;
+                scan.orePosition = 0;
+            }
+            return;
+        }
+        pending.put(owner, new Scan(full));
+        refreshQueue.add(owner);
+    }
+
+    private void refreshObservers() {
+        var next = new ArrayList<DisplayRangePolicy.Observer>();
+        var nearby = new HashSet<ChunkId>();
+        for (var player : Bukkit.getOnlinePlayers()) {
+            var location = player.getLocation();
+            var world = player.getWorld();
+            next.add(new DisplayRangePolicy.Observer(world.getUID(), location.getX(), location.getY(), location.getZ()));
+            int minX = (int) Math.floor((location.getX() - DisplayRangePolicy.RADIUS) / 16);
+            int maxX = (int) Math.floor((location.getX() + DisplayRangePolicy.RADIUS) / 16);
+            int minZ = (int) Math.floor((location.getZ() - DisplayRangePolicy.RADIUS) / 16);
+            int maxZ = (int) Math.floor((location.getZ() + DisplayRangePolicy.RADIUS) / 16);
+            for (int x = minX; x <= maxX; x++) for (int z = minZ; z <= maxZ; z++) {
+                if (world.isChunkLoaded(x, z)) nearby.add(new ChunkId(world.getUID(), x, z));
+            }
+        }
+        observers = List.copyOf(next);
+        // Keep nearby restores ahead of cold chunks without starving the initial full restore.
+        for (var owner : nearby) {
+            enqueue(owner, false);
+            if (priorityQueued.add(owner)) nearbyQueue.add(owner);
+        }
+        // Revisit former player areas too, so logout and teleport release their displays.
+        for (var owner : active.keySet()) enqueue(owner, false);
+    }
+
+    private void refresh() {
+        if (++refreshTick % 10 == 0) refreshObservers();
+        long deadline = System.nanoTime() + 1_000_000;
+        int budget = 256;
+        spawned = 0;
+        removed = 0;
+        scanning = true;
+        try {
+            while ((!refreshQueue.isEmpty() || !nearbyQueue.isEmpty()) && budget-- > 0 && spawned < 16 && removed < 64
+                    && System.nanoTime() < deadline) {
+                boolean priority = !nearbyQueue.isEmpty() && (++queueTurn % 5 != 0 || refreshQueue.isEmpty());
+                var owner = priority ? nearbyQueue.peek() : refreshQueue.peek();
+                if (!priority && priorityQueued.contains(owner)) {
+                    refreshQueue.remove();
+                    continue;
+                }
+                var scan = pending.get(owner);
+                var world = Bukkit.getWorld(owner.world);
+                if (scan == null || world == null || !world.isChunkLoaded(owner.x, owner.z)) {
+                    finishScan(owner, priority);
+                    pending.remove(owner);
+                    continue;
+                }
+                var chunk = world.getChunkAt(owner.x, owner.z);
+                if (scan.keys == null) {
+                    scan.keys = List.copyOf(chunk.getPersistentDataContainer().getKeys());
+                    if (scan.full) {
+                        collectingOres = new ArrayList<>();
+                        try {
+                            materials.restoreOres(chunk);
+                            scan.ores = List.copyOf(collectingOres);
+                        } finally {
+                            collectingOres = null;
+                        }
+                    }
+                }
+                if (scan.orePosition < scan.ores.size()) {
+                    var ore = scan.ores.get(scan.orePosition++);
+                    var block = chunk.getBlock(ore.x, ore.y, ore.z);
+                    updateOre(block, materials.placedOre(block));
+                    continue;
+                }
+                if (scan.position >= scan.keys.size()) {
+                    finishScan(owner, priority);
+                    pending.remove(owner);
+                    continue;
+                }
+                restoreMarker(chunk, scan.keys.get(scan.position++), scan.full);
+            }
+        } finally {
+            scanning = false;
+        }
+    }
+
+    private void finishScan(ChunkId owner, boolean priority) {
+        if (priority) {
+            nearbyQueue.remove();
+            priorityQueued.remove(owner);
+        } else refreshQueue.remove();
+    }
+
+    private void restoreMarker(Chunk chunk, NamespacedKey key, boolean full) {
         var data = chunk.getPersistentDataContainer();
-        if (data.isEmpty()) return;
-        materials.restoreOres(chunk);
-        for (var key : data.getKeys()) {
-            if (!key.getNamespace().equals(namespace) || !key.getKey().startsWith(CatalogBlocks.MARKER_PREFIX)
-                    || !data.has(key, PersistentDataType.STRING)) continue;
-            var entry = LunarBlockCatalog.find(data.get(key, PersistentDataType.STRING)).orElse(null);
-            if (!hasDisplay(entry)) continue;
-            int position;
-            try {
-                position = Integer.parseInt(key.getKey().substring(CatalogBlocks.MARKER_PREFIX.length()));
-            } catch (NumberFormatException ignored) {
-                continue;
-            }
-            int y = position >> 8;
-            if (y < chunk.getWorld().getMinHeight() || y >= chunk.getWorld().getMaxHeight()) continue;
-            Block block = chunk.getBlock(position & 15, y, (position >> 4) & 15);
-            if (block.getType() == entry.placedCarrier() || EarthLighting.matches(entry.id(), block.getType())) {
-                update(block, key, entry);
-            }
+        if (!key.getNamespace().equals(namespace) || !key.getKey().startsWith(CatalogBlocks.MARKER_PREFIX)
+                || !data.has(key, PersistentDataType.STRING)) return;
+        var entry = LunarBlockCatalog.find(data.get(key, PersistentDataType.STRING)).orElse(null);
+        if (!hasDisplay(entry) || !full && !DisplayRangePolicy.managed(entry.id())) return;
+        int position;
+        try {
+            position = Integer.parseInt(key.getKey().substring(CatalogBlocks.MARKER_PREFIX.length()));
+        } catch (NumberFormatException ignored) {
+            return;
+        }
+        int y = position >> 8;
+        if (y < chunk.getWorld().getMinHeight() || y >= chunk.getWorld().getMaxHeight()) return;
+        Block block = chunk.getBlock(position & 15, y, (position >> 4) & 15);
+        if (block.getType() == entry.placedCarrier() || EarthLighting.matches(entry.id(), block.getType())) {
+            update(block, key, entry);
+        } else if (DisplayRangePolicy.managed(entry.id())) {
+            update(block, key, null);
         }
     }
 
@@ -214,6 +363,10 @@ final class CatalogDisplays implements Listener {
     }
 
     void updateOre(Block block, String id) {
+        if (collectingOres != null) {
+            collectingOres.add(new OreMarker(block.getX() & 15, block.getY(), block.getZ() & 15));
+            return;
+        }
         var key = new NamespacedKey(plugin, "lunar_display/" + block.getY() + "/" +
                 (block.getX() & 15) + "/" + (block.getZ() & 15));
         render(block, key, id, true, true);
@@ -226,6 +379,10 @@ final class CatalogDisplays implements Listener {
     }
 
     private void render(Block block, NamespacedKey key, String id, boolean visibleOnly, boolean lunar) {
+        if (DisplayRangePolicy.managed(id) && !scanning) {
+            enqueue(block.getChunk(), false);
+            return;
+        }
         var chunkId = new ChunkId(block.getChunk());
         if (Edge.atBorder(block.getX(), block.getZ())) {
             if (id != null && visibleOnly) {
@@ -240,12 +397,24 @@ final class CatalogDisplays implements Listener {
             }
         }
         var displays = active.get(chunkId);
+        var previous = displays == null ? null : displays.get(key);
+        boolean managed = DisplayRangePolicy.managed(id);
+        boolean visible = id != null && (!managed || DisplayRangePolicy.visible(chunkId.world,
+                block.getX() + .5, block.getY() + .5, block.getZ() + .5, observers));
+        visible = visible && (!visibleOnly || exposed(block));
+        if (visible && managed && previous != null && previous.isValid()) {
+            var meta = previous.getItemStack().getItemMeta();
+            if (meta != null && new NamespacedKey(plugin, id).equals(meta.getItemModel())) return;
+        }
         if (displays != null) {
-            var previous = displays.remove(key);
-            if (previous != null) previous.remove();
+            displays.remove(key);
+            if (previous != null) {
+                previous.remove();
+                removed++;
+            }
             if (displays.isEmpty()) active.remove(chunkId);
         }
-        if (id == null || visibleOnly && !exposed(block)) return;
+        if (!visible) return;
         var model = new ItemStack(Material.SMOOTH_STONE);
         var meta = model.getItemMeta();
         meta.setItemModel(new NamespacedKey(plugin, id));
@@ -268,5 +437,6 @@ final class CatalogDisplays implements Listener {
             entity.setDisplayHeight(1.1f);
         });
         active.computeIfAbsent(chunkId, ignored -> new HashMap<>()).put(key, display);
+        spawned++;
     }
 }
