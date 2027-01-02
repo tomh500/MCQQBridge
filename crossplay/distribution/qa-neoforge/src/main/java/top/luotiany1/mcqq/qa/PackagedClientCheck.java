@@ -8,7 +8,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 
-/** Title-screen check; never creates a world or connects to a server. */
+/** Packaged startup check, with an explicit opt-in RPC probe through the existing development proxy. */
 @Mod("crossplay_qa")
 public final class PackagedClientCheck {
     private int ticks;
