@@ -4,6 +4,13 @@ import java.util.*;
 
 public final class HubTest {
     public static void main(String[] ignored) throws Exception {
+        assert !AfkPackets.moved(1,2,3,1,2,3);
+        assert !AfkPackets.moved(1,2,3,1+1.0E-8,2,3);
+        assert AfkPackets.moved(1,2,3,1.001,2,3);
+        assert AfkPackets.moved(1,2,3,1,2.001,3);
+        assert AfkPackets.moved(1,2,3,1,2,3.001);
+        assert !AfkPackets.moved(1,2,3,Double.NaN,2,3);
+        assert !AfkPackets.moved(1,2,3,Double.POSITIVE_INFINITY,2,3);
         assert Rules.normalizeMenu("/MeNu").equals("/cd");
         assert Rules.normalizeMenu("/LOBBYMENU   servers  ").equals("/cd servers");
         assert Rules.normalizeMenu("/CD    ").equals("/cd");

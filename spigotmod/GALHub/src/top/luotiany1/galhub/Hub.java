@@ -16,6 +16,7 @@ import static org.bukkit.Material.*;
 import static top.luotiany1.galhub.Menus.Page;
 
 public final class Hub extends JavaPlugin implements Listener {
+    private Afk afk;
     private final Map<UUID,Object> tokens=new HashMap<>();
     private final Menus menus=new Menus(this);
     private final Map<UUID,Preference> preferences=new HashMap<>();
@@ -58,6 +59,7 @@ public final class Hub extends JavaPlugin implements Listener {
         getServer().getMessenger().registerOutgoingPluginChannel(this,"BungeeCord");
         getServer().getPluginManager().registerEvents(this,this);
         getServer().getPluginManager().registerEvents(menus,this);
+        if(enabled("Essentials")) {afk=new Afk(this);afk.start();}
         for(Player player:Bukkit.getOnlinePlayers()) loadPreference(player);
         if (getConfig().getBoolean("lobby-no-hunger", false)) {
             getServer().getPluginManager().registerEvents(new LobbyFood(),this);
@@ -66,6 +68,7 @@ public final class Hub extends JavaPlugin implements Listener {
     }
 
     @Override public void onDisable() {
+        if(afk!=null) afk.close();
         tokens.clear();chatRequests.clear();chatModes.clear();
         getServer().getMessenger().unregisterOutgoingPluginChannel(this,"BungeeCord");
     }
@@ -268,6 +271,8 @@ public final class Hub extends JavaPlugin implements Listener {
         page.add("模组玩法",CHEST,()->mods(p));
         if (touch(p)) page.add(combatLabel(p),DIAMOND_SWORD,()->combatPage(p));
         page.add("显示设置",PAPER,()->settings(p));
+        if(enabled("Essentials") && p.hasPermission("essentials.afk"))
+            page.add(afk!=null && afk.active(p)?"结束挂机":"进入挂机",FEATHER,()->run(p,"Essentials","essentials:afk"));
         show(p,page.close());
     }
 
