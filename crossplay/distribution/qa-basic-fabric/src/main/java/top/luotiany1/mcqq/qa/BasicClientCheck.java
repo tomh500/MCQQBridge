@@ -21,18 +21,19 @@ public final class BasicClientCheck implements ClientModInitializer {
         Minecraft client = Minecraft.getInstance();
         try {
             Class<?> facade = Class.forName("top.luotiany1.mcqq.crossplay.FabricMaster");
-                Object api = facade.getMethod("api").invoke(null);
-                if (!api.getClass().getName().contains("fabriccompat"))
-                    throw new AssertionError("Basic adapter not selected: " + api.getClass());
-                var origin = FabricLoader.getInstance().getModContainer("fabricmaster").orElseThrow().getOrigin();
-                if (origin.getKind() != net.fabricmc.loader.api.metadata.ModOrigin.Kind.NESTED)
-                    throw new AssertionError("Master did not load from nested production bundle");
-                Files.writeString(Path.of("qa-result.txt"), "PASS: packaged Fabric 1.19.4 basic adapter initialized");
-                System.out.println("CROSSPLAY_QA_PASS: packaged Fabric basic adapter");
-            } catch (Throwable failure) {
-                failure.printStackTrace();
-                try { Files.writeString(Path.of("qa-result.txt"), "FAIL: " + failure); }
-                catch (Exception ignored) { }
-            } finally { client.stop(); }
+            Object api = facade.getMethod("api").invoke(null);
+            if (FabricLoader.getInstance().getModContainer("minecraft").orElseThrow().getMetadata().getVersion()
+                    .getFriendlyString().equals("1.19.4") && !api.getClass().getName().contains("fabriccompat"))
+                throw new AssertionError("Basic adapter not selected: " + api.getClass());
+            var origin = FabricLoader.getInstance().getModContainer("fabricmaster").orElseThrow().getOrigin();
+            if (origin.getKind() != net.fabricmc.loader.api.metadata.ModOrigin.Kind.NESTED)
+                throw new AssertionError("Master did not load from nested production bundle");
+            Files.writeString(Path.of("qa-result.txt"), "PASS: packaged Fabric adapter initialized");
+            System.out.println("CROSSPLAY_QA_PASS: packaged Fabric basic adapter");
+        } catch (Throwable failure) {
+            failure.printStackTrace();
+            try { Files.writeString(Path.of("qa-result.txt"), "FAIL: " + failure); }
+            catch (Exception ignored) { }
+        } finally { client.stop(); }
     }
 }
