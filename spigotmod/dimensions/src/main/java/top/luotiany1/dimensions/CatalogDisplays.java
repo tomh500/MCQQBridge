@@ -65,7 +65,7 @@ final class CatalogDisplays implements Listener {
     private final Map<ChunkId, Map<NamespacedKey, ItemDisplay>> active = new HashMap<>();
     // Include hidden markers: their only exposed face may be in a chunk that loads later.
     private final Map<ChunkId, Map<NamespacedKey, Edge>> edges = new HashMap<>();
-    private final ArrayDeque<ChunkId> refreshQueue = new ArrayDeque<>();
+    private final DisplayQueue<ChunkId> refreshQueue = new DisplayQueue<>();
     private final ArrayDeque<ChunkId> nearbyQueue = new ArrayDeque<>();
     private final Set<ChunkId> priorityQueued = new HashSet<>();
     private final Map<ChunkId, Scan> pending = new HashMap<>();
@@ -282,6 +282,7 @@ final class CatalogDisplays implements Listener {
         if (priority) {
             nearbyQueue.remove();
             priorityQueued.remove(owner);
+            refreshQueue.remove(owner);
         } else refreshQueue.remove();
     }
 
