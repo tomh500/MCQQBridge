@@ -1,0 +1,4 @@
+name: PluginControl
+main: top.luotiany1.plugincontrol.ProxyControl
+version: 1.0.0
+author: luotiany1
