@@ -38,6 +38,33 @@ public final class ChatPreferences implements Listener {
     private final MCQQBridge plugin;
     private final ConcurrentHashMap<UUID,Integer> modes = new ConcurrentHashMap<>();
 
+    private final McGroupSessions<net.md_5.bungee.api.connection.Server> mcGroup = new McGroupSessions<>();
+
+    private final java.util.Set<UUID> optedOut = ConcurrentHashMap.newKeySet();
+    private boolean loaded;
+
+    private synchronized boolean toggleSync(UUID id) {
+        boolean previous = optedOut.contains(id);
+        if (previous) optedOut.remove(id); else optedOut.add(id);
+        try { save(); return true; }
+        catch (Exception failure) {
+            if (previous) optedOut.add(id); else optedOut.remove(id);
+            return false;
+        }
+    }
+
+    boolean routesToMc(ProxiedPlayer player) {
+        return loaded && !optedOut.contains(player.getUniqueId()) && mcGroup.active(player.getUniqueId(),player.getServer());
+    }
+
+    @EventHandler public void disconnect(net.md_5.bungee.api.event.PlayerDisconnectEvent event) {
+        mcGroup.remove(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler public void switchServer(net.md_5.bungee.api.event.ServerSwitchEvent event) {
+        mcGroup.remove(event.getPlayer().getUniqueId());
+    }
+
     ChatPreferences(MCQQBridge plugin) {
         this.plugin = plugin;
         plugin.getProxy().registerChannel("mcqq:chatprefs");
@@ -45,11 +72,14 @@ public final class ChatPreferences implements Listener {
         try {
             if (file.isFile()) {
                 Configuration data = ConfigurationProvider.getProvider(YamlConfiguration.class).load(file);
+                for (String id : data.getStringList("mc-group-disabled")) optedOut.add(UUID.fromString(id));
                 for (String key : data.getKeys()) {
+                    if ("mc-group-disabled".equals(key)) continue;
                     int value = data.getInt(key, 0);
                     if (value >= 0 && value < 4) modes.put(UUID.fromString(key), value);
                 }
             }
+            loaded = true;
         } catch (Exception error) { plugin.getLogger().warning("Unable to read chat preferences: " + error.getClass().getSimpleName()); }
         plugin.getProxy().getPluginManager().registerListener(plugin, this);
         plugin.getProxy().getPluginManager().registerCommand(plugin, new Command("ignoremsg") {
@@ -79,19 +109,39 @@ public final class ChatPreferences implements Listener {
         ProxiedPlayer player=(ProxiedPlayer)event.getReceiver();
         if (player.getServer()!=event.getSender()) return;
         byte[] data=event.getData();
+        if (data.length==1 && data[0]==5) {
+            net.md_5.bungee.api.connection.Server source=player.getServer();
+            if (source!=null && ("lobby".equals(source.getInfo().getName()) || "survival".equals(source.getInfo().getName()))
+                    && !mcGroup.active(player.getUniqueId(),source)) mcGroup.toggle(player.getUniqueId(),source);
+            return;
+        }
         if (data.length==1 && data[0]==1) {
             plugin.getProxy().getPluginManager().dispatchCommand(player,"ignoremsg");
-        } else if (data.length==5 && (data[0]==0 || data[0]==1)) {
+        } else if (data.length==5 && (data[0]==0 || data[0]==1 || data[0]==3)) {
             int request=java.nio.ByteBuffer.wrap(data,1,4).getInt();
             if (data[0]==1) plugin.getProxy().getPluginManager().dispatchCommand(player,"ignoremsg");
-            byte[] reply=java.nio.ByteBuffer.allocate(6).put((byte)2).putInt(request)
-                .put((byte)(int)modes.getOrDefault(player.getUniqueId(),0)).array();
-            player.getServer().sendData("mcqq:chatprefs",reply);
+            net.md_5.bungee.api.connection.Server server=(net.md_5.bungee.api.connection.Server)event.getSender();
+            String name=server.getInfo().getName();
+            // Legacy menus expect exactly six bytes and only use positive IDs.
+            boolean available=loaded && mcGroup.active(player.getUniqueId(),server) && request<0 && ("lobby".equals(name) || "survival".equals(name)) && plugin.chatAvailable();
+            if (available && data[0]==3) {
+                if (!toggleSync(player.getUniqueId())) player.sendMessage(new TextComponent("保存失败，已保留原设置。"));
+                else
+                player.sendMessage(new TextComponent(routesToMc(player)
+                    ? "已开启普通聊天同步到 MC 群（/saidmc）。"
+                    : "已关闭普通聊天同步到 MC 群。"));
+            }
+            java.nio.ByteBuffer reply=java.nio.ByteBuffer.allocate(available?7:6).put((byte)2).putInt(request)
+                .put((byte)(int)modes.getOrDefault(player.getUniqueId(),0));
+            if (available) reply.put((byte)(routesToMc(player)?1:0));
+            server.sendData("mcqq:chatprefs",reply.array());
         }
     }
 
     private synchronized void save() throws Exception {
+        if (!loaded) throw new java.io.IOException("preferences unavailable");
         Configuration data = new Configuration();
+        data.set("mc-group-disabled", optedOut.stream().map(UUID::toString).collect(java.util.stream.Collectors.toList()));
         for (UUID id : modes.keySet()) if (modes.get(id) != 0) data.set(id.toString(),modes.get(id));
         File temporary = new File(plugin.getDataFolder(), "chat-preferences.yml.new");
         ConfigurationProvider.getProvider(YamlConfiguration.class).save(data,temporary);

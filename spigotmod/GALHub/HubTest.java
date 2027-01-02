@@ -4,6 +4,22 @@ import java.util.*;
 
 public final class HubTest {
     public static void main(String[] ignored) throws Exception {
+        AfkPackets.Idle idle=new AfkPackets.Idle(new org.bukkit.Location(null,10,64,10));
+        assert idle.drop(10,64,10);
+        assert !idle.drop(10.3,64,10);
+        idle.beginWake();
+        assert !idle.drop(10,64,10) : "return packet must survive while the first move is queued";
+        assert !idle.drop(10.1,64,10);
+        assert !idle.drop(Double.NaN,64,10);
+        AfkPackets.Idle next=new AfkPackets.Idle(new org.bukkit.Location(null,10,64,10));
+        assert next.drop(10,64,10) : "a later AFK session filters idle packets again";
+        assert !AfkPackets.moved(1,2,3,1,2,3);
+        assert !AfkPackets.moved(1,2,3,1+1.0E-8,2,3);
+        assert AfkPackets.moved(1,2,3,1.001,2,3);
+        assert AfkPackets.moved(1,2,3,1,2.001,3);
+        assert AfkPackets.moved(1,2,3,1,2,3.001);
+        assert !AfkPackets.moved(1,2,3,Double.NaN,2,3);
+        assert !AfkPackets.moved(1,2,3,Double.POSITIVE_INFINITY,2,3);
         assert Rules.normalizeMenu("/MeNu").equals("/cd");
         assert Rules.normalizeMenu("/LOBBYMENU   servers  ").equals("/cd servers");
         assert Rules.normalizeMenu("/CD    ").equals("/cd");
@@ -47,6 +63,9 @@ public final class HubTest {
             Set<Integer> slots=new HashSet<>();
             for(int i=0;i<=body;i++) assert slots.add(close.slot(i)) && close.slot(i)<close.rows()*9;
         }
+        assert Rules.mcGroupText("一起去月球 /cd");
+        for(String blocked:Arrays.asList("", "  ", "/said hello", "/said1 hi", " /msg a b", "a\nb"))
+            assert !Rules.mcGroupText(blocked);
         assert Rules.CHAT_MODES.length==4 && Rules.CHAT_MODES[2].equals("当前子服");
         assert Rules.bwRoute("bwplay-solo").equals("bedwars Solo");
         assert Rules.bwRoute("bwsign").equals("sign");

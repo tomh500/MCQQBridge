@@ -37,7 +37,7 @@ final class Mail {
         page.add("阅读邮件",BOOK,()->{ command("read"); hub.resume(p,this::open); });
         if (hub.enabled("GALInput")) {
             if (allowed(true)) {
-                page.add("写给在线玩家",FEATHER,this::online)
+                page.add("选择收件人（含离线）",FEATHER,()->recipients("",0))
                     .add("输入收件人",PAPER,this::recipient);
             }
             page.add("按页阅读",BOOK,()->number("输入页码",false));
@@ -77,13 +77,46 @@ final class Mail {
         },this::open);
     }
 
-    private void online() {
-        hub.players(p,"选择收件人","",0,t->write(t.getName(),t.getUniqueId()),this::open);
+    private void recipients(String filter,int requested) {
+        if (!allowed(true)) return;
+        Map<String,UUID> names=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        ess.getUsers().getNameCache().forEach((name,id)->{
+            if (Bukkit.getPlayer(id)==null && Rules.visible(name,id.equals(p.getUniqueId()),true,filter))
+                names.put(name,id);
+        });
+        for (Player t:Bukkit.getOnlinePlayers()) {
+            if (Rules.visible(t.getName(),t.equals(p),p.canSee(t),filter)) names.put(t.getName(),t.getUniqueId());
+        }
+        List<String> list=new ArrayList<>(names.keySet());
+        int last=Rules.lastPage(list.size()),page=Math.min(requested,last);
+        Page menu=new Page("选择收件人 · "+(page+1)+"/"+(last+1),"本服在线和离线玩家 · "+list.size()+" 人");
+        for (int i=page*Rules.PAGE_SIZE;i<Math.min(list.size(),(page+1)*Rules.PAGE_SIZE);i++) {
+            String name=list.get(i);
+            UUID id=names.get(name);
+            menu.add(name+(Bukkit.getPlayer(id)==null?"（离线）":"（在线）"),PAPER,()->{
+                if (!allowed(true)) return;
+                Player now=Bukkit.getPlayer(id);
+                User target=ess.getUser(id);
+                if (target!=null && (now==null || p.canSee(now)) && Rules.playerName(target.getName())
+                        && (name.equalsIgnoreCase(target.getName()) || name.equalsIgnoreCase(ess.getUsers().getSanitizedName(target.getName())))) {
+                    write(target.getName(),id);
+                } else {
+                    p.sendMessage("§e收件人信息已变化，请重新选择。");
+                    recipients(filter,page);
+                }
+            });
+        }
+        if (page>0) menu.add("上一页",ARROW,()->recipients(filter,page-1));
+        if (page<last) menu.add("下一页",ARROW,()->recipients(filter,page+1));
+        menu.add("搜索玩家",COMPASS,()->hub.prompt(p,"搜索玩家","输入名字的一部分",
+            name->recipients(name,0),()->recipients(filter,page)));
+        menu.add(filter.isEmpty()?"刷新":"清除搜索",NETHER_STAR,()->recipients("",0));
+        hub.show(p,menu.back(this::open));
     }
 
     private void recipient() {
         if (!allowed(true)) return;
-        hub.prompt(p,"收件人","填写本服完整玩家名，基岩玩家保留前缀点号",name->{
+        hub.prompt(p,"收件人","可填离线玩家完整名字，基岩玩家保留前缀点号",name->{
             if (!allowed(true)) return;
             User user=Rules.playerName(name)?ess.getUser(name):null;
             if (user==null || !name.equalsIgnoreCase(user.getName())) {

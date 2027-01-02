@@ -2,10 +2,12 @@ package top.luotiany1.mcqq;
 
 import com.google.gson.*;
 import dev.aura.bungeechat.api.account.AccountManager;
+import dev.aura.bungeechat.api.enums.ChannelType;
 import dev.aura.bungeechat.api.account.BungeeChatAccount;
 import dev.aura.bungeechat.api.placeholder.BungeeChatContext;
 import dev.aura.bungeechat.api.placeholder.PlaceHolder;
 import dev.aura.bungeechat.api.placeholder.PlaceHolderManager;
+import dev.aura.bungeechat.api.placeholder.BungeeChatPlaceHolder;
 import dev.aura.bungeechat.message.Format;
 import dev.aura.bungeechat.message.MessagesService;
 import dev.aura.bungeechat.message.PlaceHolderUtil;
@@ -62,17 +64,17 @@ public final class ChatBridge implements Listener {
         plugin.getProxy().registerChannel(BEDWARS_LOBBY_CHANNEL);
         plugin.getProxy().getPluginManager().registerListener(plugin, this);
         if (plugin.getProxy().getPluginManager().getPlugin("BungeeChat") != null) {
-            PlaceHolderManager.registerPlaceholder(new PlaceHolder("mcqq_origin", context -> {
+            registerOrigin(new PlaceHolder("mcqq_origin", context -> {
                 if (qqRole.get() != null) return ChatFormat.qqPrefix(qqRole.get(), qqTitle.get(), qqGroup.get());
                 return context.getSender().map(account -> ChatFormat.gamePrefix(account.getServerName(), ChatFormat.isBedrock(account.getUniqueId()), Boolean.TRUE.equals(saidSource.get()))).orElse("");
             }));
         }
-        plugin.getProxy().getScheduler().schedule(plugin, this::poll, 1, 1, TimeUnit.SECONDS);
+        plugin.getProxy().getScheduler().schedule(plugin, this::poll, 500, 500, TimeUnit.MILLISECONDS);
         plugin.getProxy().getScheduler().schedule(plugin, this::pollRemoteCommands, 1, 1, TimeUnit.SECONDS);
     }
 
     private List<String> servers() { return plugin.chatConfig().getStringList("chat-bridge.servers"); }
-    private boolean enabled() {
+    boolean enabled() {
         return plugin.chatConfig() != null && plugin.chatConfig().getBoolean("chat-bridge.enabled", false)
             && plugin.getProxy().getPluginManager().getPlugin("BungeeChat") != null;
     }
@@ -164,11 +166,61 @@ public final class ChatBridge implements Listener {
         return plugin.chatConfig().getStringList("chat-bridge.bedwars-lobby-servers");
     }
 
+    static void registerOrigin(PlaceHolder origin) {
+        // BungeeChat retains the previous plugin's callback and has no single-entry unregister API.
+        if (PlaceHolderManager.getPlaceholderStream().anyMatch(p -> origin.getName().equals(p.getName()))) {
+            try {
+                java.lang.reflect.Field field = PlaceHolderManager.class.getDeclaredField("placeholders");
+                field.setAccessible(true);
+                @SuppressWarnings("unchecked")
+                List<BungeeChatPlaceHolder> entries = (List<BungeeChatPlaceHolder>) field.get(null);
+                for (int i = 0; i < entries.size(); i++) {
+                    if (origin.getName().equals(entries.get(i).getName())) {
+                        entries.set(i, origin);
+                        return;
+                    }
+                }
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("Cannot replace mcqq_origin", e);
+            }
+        }
+        PlaceHolderManager.registerPlaceholder(origin);
+    }
+
+    static boolean repairLinks(BaseComponent[] parts) {
+        boolean changed = false;
+        for (BaseComponent part : parts) {
+            ClickEvent click = part.getClickEvent();
+            if (click == null || click.getAction() != ClickEvent.Action.OPEN_URL) continue;
+            String url = click.getValue();
+            if (validLink(url)) continue;
+            // A QQ reply's closing bracket can be consumed by the legacy URL matcher.
+            String trimmed = url.replaceFirst("\\]+$", "");
+            part.setClickEvent(validLink(trimmed) ? new ClickEvent(ClickEvent.Action.OPEN_URL, trimmed) : null);
+            changed = true;
+        }
+        return changed;
+    }
+
+    private static boolean validLink(String url) {
+        try {
+            URI uri = URI.create(url);
+            return uri.getHost() != null && ("https".equalsIgnoreCase(uri.getScheme())
+                    || "http".equalsIgnoreCase(uri.getScheme()));
+        } catch (IllegalArgumentException invalid) { return false; }
+    }
+
     private void broadcast(String text, String locallyDeliveredServer) {
         List<String> direct = new ArrayList<>(servers());
         direct.removeAll(bedWarsLobbyServers());
-        if (!direct.isEmpty()) MessagesService.sendToMatchingPlayers(text, MessagesService.getServerPredicate(direct));
-        sendToBedWarsLobbies(TextComponent.fromLegacyText(text), locallyDeliveredServer);
+        BaseComponent[] parts = TextComponent.fromLegacyText(text);
+        if (repairLinks(parts)) {
+            for (ProxiedPlayer player : plugin.getProxy().getPlayers()) {
+                if (player.getServer() != null && direct.contains(player.getServer().getInfo().getName()))
+                    player.sendMessage(parts);
+            }
+        } else if (!direct.isEmpty()) MessagesService.sendToMatchingPlayers(text, MessagesService.getServerPredicate(direct));
+        sendToBedWarsLobbies(parts, locallyDeliveredServer);
     }
 
     private void sendToBedWarsLobbies(BaseComponent[] message, String locallyDeliveredServer) {
@@ -183,7 +235,9 @@ public final class ChatBridge implements Listener {
 
     private BaseComponent mediaMessage(String text, JsonArray attachments, String marker, String name, String insertion) {
         TextComponent root = new TextComponent("");
-        for (BaseComponent part : TextComponent.fromLegacyText(text)) {
+        BaseComponent[] parts = TextComponent.fromLegacyText(text);
+        repairLinks(parts);
+        for (BaseComponent part : parts) {
             if (marker == null) root.addExtra(part);
             else addSenderComponents(root, (TextComponent) part, marker, name, insertion);
         }
@@ -336,11 +390,55 @@ public final class ChatBridge implements Listener {
         } finally { commandBusy = false; }
     }
 
-    @EventHandler(priority = net.md_5.bungee.event.EventPriority.LOWEST)
-    public void publicChat(ChatEvent event) {
-        if (enabled() && event.getSender() instanceof ProxiedPlayer && !event.isCommand()) {
-            checkChat((ProxiedPlayer) event.getSender(), event.getMessage());
+    static boolean publicChannel(ChannelType channel, java.util.function.BooleanSupplier local,
+                                 java.util.function.BooleanSupplier global) {
+        return channel == ChannelType.LOCAL ? local.getAsBoolean()
+                : channel == ChannelType.GLOBAL && global.getAsBoolean();
+    }
+
+    static final class ForwardGate {
+        private final Map<UUID, Long> pending = new HashMap<>();
+
+        boolean reserve(UUID player, long now, long lastSent) {
+            if (now - lastSent < 1500 || now - pending.getOrDefault(player, 0L) < 1500) return false;
+            if (pending.size() >= 4096) pending.values().removeIf(time -> now - time >= 1500);
+            if (pending.size() >= 4096) return false;
+            pending.put(player, now);
+            return true;
         }
+    }
+
+    private final ForwardGate ordinary = new ForwardGate();
+
+    // BungeeChat consumes GLOBAL at 32 and LOCAL at 64.
+    @EventHandler(priority = 31)
+    public void publicChat(ChatEvent event) {
+        if (!enabled() || !(event.getSender() instanceof ProxiedPlayer) || event.isCommand()) return;
+        ProxiedPlayer player=(ProxiedPlayer)event.getSender();
+        Server server=player.getServer();
+        if (!event.isCancelled() && server!=null && plugin.routesToMc(player)
+                && servers().contains(server.getInfo().getName())
+                && AccountManager.getAccount(player.getUniqueId()).filter(account ->
+                    publicChannel(account.getChannelType(),
+                        () -> MessagesService.getLocalPredicate().test(account),
+                        () -> MessagesService.getGlobalPredicate().test(account))).isPresent()) {
+            // Let BungeeChat deliver normally while a previous backend round trip or cooldown is active.
+            boolean forward;
+            synchronized (cooldown) {
+                UUID id = player.getUniqueId();
+                forward = ordinary.reserve(id, System.currentTimeMillis(), cooldown.getOrDefault(id, 0L));
+            }
+            if (!forward) {
+                checkChat(player, event.getMessage());
+                return;
+            }
+            byte[] text=event.getMessage().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] payload=java.nio.ByteBuffer.allocate(text.length+1).put((byte)4).put(text).array();
+            server.sendData("mcqq:chatprefs",payload);
+            event.setCancelled(true);
+            return;
+        }
+        checkChat(player,event.getMessage());
     }
 
     private void checkChat(ProxiedPlayer sender, String text) {
