@@ -16,6 +16,7 @@ import static org.bukkit.Material.*;
 import static top.luotiany1.galhub.Menus.Page;
 
 public final class Hub extends JavaPlugin implements Listener {
+    private Afk afk;
     private final Map<UUID,Object> tokens=new HashMap<>();
     private final Menus menus=new Menus(this);
     private final Map<UUID,Preference> preferences=new HashMap<>();
@@ -78,6 +79,7 @@ public final class Hub extends JavaPlugin implements Listener {
         getServer().getMessenger().registerOutgoingPluginChannel(this,"BungeeCord");
         getServer().getPluginManager().registerEvents(this,this);
         getServer().getPluginManager().registerEvents(menus,this);
+        if(enabled("Essentials")) {afk=new Afk(this);afk.start();}
         for(Player player:Bukkit.getOnlinePlayers()) loadPreference(player);
         if (getConfig().getBoolean("lobby-no-hunger", false)) {
             getServer().getPluginManager().registerEvents(new LobbyFood(),this);
@@ -86,6 +88,7 @@ public final class Hub extends JavaPlugin implements Listener {
     }
 
     @Override public void onDisable() {
+        if(afk!=null) afk.close();
         tokens.clear();chatRequests.clear();chatModes.clear();mcGroup.clear();
         getServer().getMessenger().unregisterOutgoingPluginChannel(this,"BungeeCord");
     }
@@ -293,6 +296,8 @@ public final class Hub extends JavaPlugin implements Listener {
         page.add("模组玩法",CHEST,()->mods(p));
         if (touch(p)) page.add(combatLabel(p),DIAMOND_SWORD,()->combatPage(p));
         page.add("显示设置",PAPER,()->settings(p));
+        if(enabled("Essentials") && p.hasPermission("essentials.afk"))
+            page.add(afk!=null && afk.active(p)?"结束挂机":"进入挂机",FEATHER,()->run(p,"Essentials","essentials:afk"));
         show(p,page.close());
     }
 
@@ -318,11 +323,38 @@ public final class Hub extends JavaPlugin implements Listener {
         show(p,page.back(()->home(p)));
     }
     private void balance(Player p) {
-        show(p,new Page("生存再平衡","在世界中右键真实工作站开始操作；普通玩家无需管理员命令")
-                .add("铁砧 · 修理、合并与改名",ANVIL,()->balanceInfo(p,"铁砧加工","右键铁砧选择原生加工或附魔工坊。加工费用、材料与成品由服务器校验。"))
-                .add("附魔工坊 · 提取与拆分",ENCHANTED_BOOK,()->balanceInfo(p,"附魔工坊","右键铁砧后选择附魔工坊，放入装备或附魔书，并准备普通书和经验。关闭容器会退还输入物。"))
-                .add("锻造台 · 升级与纹饰",IRON_PICKAXE,()->balanceInfo(p,"锻造台","右键锻造台，放入正确模板、装备与材料。模板可重复使用，交易仍需足够经验。"))
-                .back(()->mods(p)));
+        Page page=new Page("生存再平衡","右键工作站加工装备，个人幻翼设置仅影响自己")
+                .add("铁砧 · 修理、合并与改名",ANVIL,()->balanceInfo(p,"铁砧加工","铁砧按等级结算，同时显示经验点。砂轮会移除全部附魔，清除诅咒需额外支付经验点。"))
+                .add("附魔工坊 · 提取与拆分",ENCHANTED_BOOK,()->balanceInfo(p,"附魔工坊","右键铁砧选择提取或拆分，再从背包选择装备或附魔书。确认前会显示所需普通书、经验点和等级变化。"))
+                .add("锻造台 · 升级与纹饰",IRON_PICKAXE,()->balanceInfo(p,"锻造台","模板可重复使用。铁升钻石按原配方的钻石数量收费，保留名字、附魔和耐久比例。可免费清除纹饰，不返还材料。"));
+        Plugin balance=Bukkit.getPluginManager().getPlugin("LuoGameBalance");
+        if (balance!=null && balance.isEnabled()) {
+            try {
+                boolean active=(boolean)balance.getClass().getMethod("phantomsEnabled",Player.class).invoke(balance,p);
+                page.add("个人幻翼 · "+(active?"已开启":"已关闭"),FEATHER,()->phantoms(p,balance,active));
+            } catch (NoSuchMethodException olderVersion) {
+                show(p,page.back(()->mods(p))); return;
+            } catch (ReflectiveOperationException error) {
+                getLogger().warning(error.toString());
+            }
+        }
+        show(p,page.back(()->mods(p)));
+    }
+    private void phantoms(Player p,Plugin balance,boolean active) {
+        show(p,new Page("个人幻翼 · "+(active?"已开启":"已关闭"),"关闭后不再为你生成幻翼，其他幻翼也会隐藏且不会攻击你。")
+                .add(active?"关闭我的幻翼":"开启我的幻翼",FEATHER,()->{
+                    if (!balance.isEnabled()) { mods(p); return; }
+                    try {
+                        balance.getClass().getMethod("setPhantoms",Player.class,boolean.class).invoke(balance,p,!active);
+                        phantoms(p,balance,!active);
+                    } catch (ReflectiveOperationException error) {
+                        getLogger().warning(error.toString());
+                        p.sendMessage("幻翼设置未能保存，请稍后重试。");
+                    }
+                })
+                .add("幻翼膜 · 查看配方",PAPER,()->show(p,new Page("幻翼膜 · 无序合成","皮革 ×1、羽毛 ×2、线 ×1，各放一格，任意排列可合成 1 张幻翼膜。")
+                        .back(()->phantoms(p,balance,active))))
+                .back(()->balance(p)));
     }
     private void balanceInfo(Player p,String title,String content) {
         show(p,new Page(title,content).back(()->balance(p)));

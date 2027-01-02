@@ -151,6 +151,12 @@ def compose(mode, rows):
             check_registry_assets(assets, ROOT/manifest)
     meta = json.loads(assets['pack.mcmeta'])
     meta['pack']['description'] = 'Gal SMP · 圣旮旯群组服'
+    if mode == 'modern' and 'max_format' in meta['pack']:
+        maximum = meta['pack']['max_format']
+        maximum = (maximum, 0) if isinstance(maximum, int) else tuple(maximum)
+        # Older input packs must not cap the composed pack below the supported clients.
+        if maximum < (104, 0):
+            meta['pack']['max_format'] = [104, 0]
     assets['pack.mcmeta'] = json.dumps(meta).encode()
     import io
     out = io.BytesIO()

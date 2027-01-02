@@ -1,4 +1,4 @@
-import tempfile, unittest, zipfile
+import io, json, tempfile, unittest, zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -6,6 +6,31 @@ import pack_studio as studio
 
 
 class PackTest(unittest.TestCase):
+    def test_modern_format_range_keeps_assets_and_classic_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            core = Path(tmp)/'menu.zip'
+            extra = Path(tmp)/'modern.zip'
+            for maximum in ([97, 1], [105, 0]):
+                metadata = {'pack': {'min_format': [88, 0], 'max_format': maximum}}
+                with zipfile.ZipFile(core, 'w') as z:
+                    z.writestr('pack.mcmeta', json.dumps(metadata))
+                    z.writestr('assets/hub/a.png', b'original-menu')
+                with zipfile.ZipFile(extra, 'w') as z:
+                    z.writestr('pack.mcmeta', json.dumps(metadata))
+                    z.writestr('assets/galthirst/textures/gui/sprites/hud/full.png', b'original-water')
+                with patch.object(studio, 'BUILTIN', [('menu', core, 'all'), ('unused', None, 'disabled')]), \
+                        patch.object(studio, 'INPUT', {}):
+                    for mode in ('classic', 'modern'):
+                        data, count = studio.compose(mode, {str(extra): ['modern', True]})
+                        with zipfile.ZipFile(io.BytesIO(data)) as z:
+                            pack = json.loads(z.read('pack.mcmeta'))['pack']
+                            self.assertEqual(pack['min_format'], [88, 0])
+                            self.assertEqual(pack['max_format'], max(maximum, [104, 0]) if mode == 'modern' else maximum)
+                            self.assertEqual(z.read('assets/hub/a.png'), b'original-menu')
+                            if mode == 'modern':
+                                self.assertEqual(count, 3)
+                                self.assertEqual(z.read('assets/galthirst/textures/gui/sprites/hud/full.png'), b'original-water')
+
     def test_registry_assets(self):
         files = {
             'assets/demo/items/ore.json': b'{"model":{"type":"minecraft:model","model":"demo:block/ore"}}',
