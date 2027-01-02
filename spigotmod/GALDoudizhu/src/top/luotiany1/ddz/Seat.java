@@ -2,6 +2,9 @@ package top.luotiany1.ddz;
 
 import io.netty.channel.*;
 import net.minecraft.server.v1_12_R1.PacketPlayInFlying;
+import net.minecraft.server.v1_12_R1.PacketPlayInUseEntity;
+import org.bukkit.Bukkit;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.Location;
 import org.bukkit.craftbukkit.v1_12_R1.entity.CraftPlayer;
 import org.bukkit.entity.Player;
@@ -13,8 +16,12 @@ final class Seat extends ChannelInboundHandlerAdapter {
   private volatile boolean active = true;
   private volatile boolean moved;
   private volatile float yaw, pitch;
+  private final Plugin plugin;
+  private final Runnable attack;
 
-  Seat(Player p) {
+  Seat(Player p, Plugin plugin, Runnable attack) {
+    this.plugin = plugin;
+    this.attack = attack;
     anchor = p.getLocation();
     yaw = anchor.getYaw();
     pitch = anchor.getPitch();
@@ -29,6 +36,10 @@ final class Seat extends ChannelInboundHandlerAdapter {
     ChannelHandlerContext ctx,
     Object packet
   ) throws Exception {
+    if (active && packet instanceof PacketPlayInUseEntity use && use.a() == PacketPlayInUseEntity.EnumEntityUseAction.ATTACK) {
+      Bukkit.getScheduler().runTask(plugin, attack);
+      return;
+    }
     if (active && packet instanceof PacketPlayInFlying) {
       PacketPlayInFlying f = (PacketPlayInFlying) packet;
       float y = f.a(yaw),

@@ -12,7 +12,9 @@ if(Test-Path Test.java){
  java -ea -cp 'build/classes;build/test' top.luotiany1.ddz.Test
  if($LASTEXITCODE){throw 'rules'}
 }
+python generate-models.py
+if($LASTEXITCODE){throw 'models'}
 jar --create --file build/ddz.zip --no-manifest -C pack .
 if($LASTEXITCODE){throw 'pack'}
-jar --create --file build/GALDoudizhu-0.1.4.jar -C build/classes top plugin.yml config.yml
+jar --create --file build/GALDoudizhu-0.1.6.jar -C build/classes top plugin.yml config.yml
 if($LASTEXITCODE){throw 'jar'}

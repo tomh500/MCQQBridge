@@ -44,17 +44,20 @@ public final class Ddz extends JavaPlugin implements Listener {
   );
   final Map<Location, Table> tables = new LinkedHashMap<>();
   final Map<Player, User> users = new HashMap<>();
-  final Set<Player> modern = new HashSet<>();
   final Set<Player> loaded = new HashSet<>();
-  SpigotMaster master;
+  final Map<Player, Table> pendingPacks = new HashMap<>();
+  SpigotMasterGAL master;
   int tick;
 
   @Override
   public void onEnable() {
     saveDefaultConfig();
-    master = (SpigotMaster) Bukkit.getPluginManager().getPlugin(
-      "SpigotMaster"
-    );
+    org.bukkit.plugin.Plugin bridge = Bukkit.getPluginManager().getPlugin("SpigotMaster");
+    if (bridge == null) bridge = Bukkit.getPluginManager().getPlugin("SpigotMasterGAL");
+    if (!(bridge instanceof SpigotMasterGAL) || !bridge.isEnabled()) {
+      throw new IllegalStateException("斗地主需要已启用的 SpigotMaster");
+    }
+    master = (SpigotMasterGAL) bridge;
     for (String key : getConfig().getStringList("tables")) {
       String[] v = key.split(",");
       World w = Bukkit.getWorld(UUID.fromString(v[0]));
@@ -108,19 +111,6 @@ public final class Ddz extends JavaPlugin implements Listener {
     saveConfig();
   }
 
-  void detectProtocol(Player p) {
-    try {
-      Class<?> via = Class.forName("com.viaversion.viaversion.api.Via");
-      Object api = via.getMethod("getAPI").invoke(null);
-      int protocol = (int) Class.forName("com.viaversion.viaversion.api.ViaAPI")
-        .getMethod("getPlayerVersion", UUID.class)
-        .invoke(api, p.getUniqueId());
-      if (protocol >= 393) modern.add(p);
-    } catch (ReflectiveOperationException ignored) {
-      master.sdk().refresh(p);
-    }
-  }
-
   @EventHandler
   public void resource(PlayerResourcePackStatusEvent e) {
     Player p = e.getPlayer();
@@ -129,22 +119,18 @@ public final class Ddz extends JavaPlugin implements Listener {
         break;
       case SUCCESSFULLY_LOADED:
         loaded.add(p);
-        detectProtocol(p);
+        Table pending = pendingPacks.remove(p);
+        if (pending != null && p.isOnline() && pending.near(p)) pending.join(p);
         break;
       default:
         loaded.remove(p);
+        if (pendingPacks.remove(p) != null) p.sendMessage("§c扑克牌模型资源未能加载，尚未入座。再次右键牌桌可重试。");
         break;
     }
   }
 
   boolean art(Player p) {
-    String v = master.sdk().client(p).minecraft;
-    return (
-      loaded.contains(p) &&
-      (modern.contains(p) ||
-        v.matches("1\\.(1[3-9]|2[0-9])([.-].*)?") ||
-        v.matches("2[6-9]\\..*"))
-    );
+    return loaded.contains(p);
   }
 
   final class User {
@@ -181,15 +167,16 @@ public final class Ddz extends JavaPlugin implements Listener {
       selected.clear();
       selected.or(table.game.hint(index()));
       if (selected.isEmpty()) p.sendMessage("§e没有能压过的牌，可跳过。");
+      else p.sendMessage("§a提示已选中 " + Rules.text(picked().stream().map(Round::rank).toList()));
     }
 
     void bar() {
       if (seat == null || hand().isEmpty()) return;
       Round g = table.game;
-      rack.draw(hand(), selected, art(p), g.options(index()));
-      String msg = selected.isEmpty()
-        ? "§f" + g.table + "  §7·  手牌 " + hand().size()
-        : "§e已选 " + Round.faces(picked());
+      Slot aimed = rack.aim(seat.eyes(p));
+      int cursor = aimed == null ? -1 : aimed.card();
+      rack.draw(hand(), selected, cursor, g.options(index()));
+      String msg = "§7左键点牌、点按钮 §8· §e已选 " + selected.cardinality() + " 张";
       p.spigot().sendMessage(
         ChatMessageType.ACTION_BAR,
         TextComponent.fromLegacyText(msg)
@@ -213,7 +200,7 @@ public final class Ddz extends JavaPlugin implements Listener {
         p,
         new GalMenu(
           "斗地主 · " + table.status(),
-          g == null ? "满三人自动发牌" : "已选 " + Round.faces(picked()),
+          g == null ? "满三人自动发牌" : "已选 " + Rules.text(picked().stream().map(Round::rank).toList()),
           buttons
         ),
         i -> {
@@ -246,6 +233,7 @@ public final class Ddz extends JavaPlugin implements Listener {
       if (seat != null) {
         seat.release();
         if (rack != null) rack.clear();
+        table.labels(p, true);
         seat = null;
       }
       if (
@@ -333,6 +321,17 @@ public final class Ddz extends JavaPlugin implements Listener {
       info.setCustomName(game == null ? "§f" + status() : "§f" + game.table);
     }
 
+    void labels(Player p, boolean visible) {
+      if (!(p instanceof org.bukkit.craftbukkit.v1_12_R1.entity.CraftPlayer cp) || !p.isOnline()) return;
+      var connection = cp.getHandle().playerConnection;
+      for (ArmorStand stand : new ArmorStand[] { label, info }) {
+        var entity = ((org.bukkit.craftbukkit.v1_12_R1.entity.CraftArmorStand) stand).getHandle();
+        connection.sendPacket(visible
+          ? new net.minecraft.server.v1_12_R1.PacketPlayOutSpawnEntityLiving(entity)
+          : new net.minecraft.server.v1_12_R1.PacketPlayOutEntityDestroy(entity.getId()));
+      }
+    }
+
     boolean near(Player p) {
       return (
         p.getWorld() == loc.getWorld() &&
@@ -342,7 +341,8 @@ public final class Ddz extends JavaPlugin implements Listener {
 
     void join(Player p) {
       if (users.containsKey(p)) {
-        users.get(p).menu();
+        User seated = users.get(p);
+        if (seated.seat != null) seated.bar();
         return;
       }
       if (game != null || !near(p) || !isOak(loc.getBlock())) {
@@ -356,6 +356,12 @@ public final class Ddz extends JavaPlugin implements Listener {
         p.getGameMode() == GameMode.SPECTATOR
       ) {
         p.sendMessage("请站稳后入座");
+        return;
+      }
+      if (!loaded.contains(p) && p instanceof org.bukkit.craftbukkit.v1_12_R1.entity.CraftPlayer && Bukkit.getPlayer(p.getUniqueId()) == p) {
+        pendingPacks.put(p, this);
+        master.requestResourcePack(p);
+        p.sendMessage("§e正在加载扑克牌模型，加载完成后自动入座。若失败可再次右键牌桌重试。");
         return;
       }
       User u = new User(this, p);
@@ -379,8 +385,11 @@ public final class Ddz extends JavaPlugin implements Listener {
         }
         try {
           for (User who : list) {
-            who.seat = new Seat(who.p);
+            who.seat = new Seat(who.p, Ddz.this, () -> {
+              if (users.get(who.p) == who && who.seat != null) attack(who);
+            });
             who.rack = new Rack(who.p, loc);
+            labels(who.p, false);
           }
         } catch (RuntimeException ex) {
           end("无法固定座位");
@@ -402,7 +411,7 @@ public final class Ddz extends JavaPlugin implements Listener {
         timer.addPlayer(u.p);
         u.selected.clear();
 
-        u.p.sendMessage("§a左键点牌选取，点手牌下方按钮操作 · 每轮 25 秒");
+        u.p.sendMessage("§a对准浮空扑克牌左键选择或取消，左键点击图形按钮操作 · 每轮 25 秒");
       }
       advance();
     }
@@ -541,7 +550,7 @@ public final class Ddz extends JavaPlugin implements Listener {
         if (u.seat != null) {
           u.p.setExhaustion(0);
           u.seat.sync(u.p);
-          if (tick % 3 == 0) u.bar();
+          u.bar();
         }
       }
       if (game != null) {
@@ -603,7 +612,7 @@ public final class Ddz extends JavaPlugin implements Listener {
       if (
         !p.getInventory().addItem(item(Material.WOOD, ITEM)).isEmpty()
       ) p.sendMessage("背包已满");
-    } else if (op.equals("pack")) p.performCommand("spigotmaster:galpack");
+    } else if (op.equals("pack")) master.requestResourcePack(p);
     else if (op.equals("join") && u == null) {
       Table t = tables
         .values()
@@ -617,7 +626,10 @@ public final class Ddz extends JavaPlugin implements Listener {
         .orElse(null);
       if (t != null) t.join(p);
       else p.sendMessage("附近没有空闲牌桌。管理员用 /ddz give 领取后放置。");
-    } else if (u != null && op.equals("menu")) u.menu();
+    } else if (u != null && op.equals("menu")) {
+      if (u.seat != null) u.bar();
+      else u.menu();
+    }
     else if (u != null && COMMANDS.contains(op)) u.table.action(
       u,
       COMMANDS.indexOf(op)
@@ -713,10 +725,6 @@ public final class Ddz extends JavaPlugin implements Listener {
     if (t == null && u == null && a == Action.RIGHT_CLICK_AIR) t = target(p);
     if (u != null) {
       e.setCancelled(true);
-      u.lastSwing = System.nanoTime();
-      Slot hit = u.seat == null ? null : u.rack.aim(u.seat.eyes(p));
-      if (hit != null && hit.action() >= 0) u.table.action(u, hit.action());
-      else u.menu();
     } else if (t != null) {
       e.setCancelled(true);
       t.join(p);
@@ -866,8 +874,8 @@ public final class Ddz extends JavaPlugin implements Listener {
   @EventHandler
   public void quit(PlayerQuitEvent e) {
     depart(e.getPlayer());
-    modern.remove(e.getPlayer());
     loaded.remove(e.getPlayer());
+    pendingPacks.remove(e.getPlayer());
   }
 
   void depart(Player p) {
