@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "crossplay-client-qa",
+  "version": "1.0.0",
+  "name": "Crossplay client verification",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": ["top.luotiany1.mcqq.qa.BundleGameTest"]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "fabricmaster": "*",
+    "galvoice": "*",
+    "mcqq_images": "*"
+  }
+}

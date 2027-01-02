@@ -5,10 +5,10 @@ import zipfile
 
 ROOT=Path(__file__).resolve().parent.parent
 DIST=ROOT/'dist/client'
-FABRIC=ROOT/'fabric/universal/build/libs/mcqq-images-1.2.4-universal.jar'
-FORGE=ROOT/'multiloader/forge/build/libs/mcqq-images-forge-1.2.4+26.2.jar'
-NEO=ROOT/'multiloader/neoforge/build/libs/mcqq-images-neoforge-1.2.4+26.2.jar'
-OUTPUT=DIST/'mcqq-images-1.2.4-all-loaders.jar'
+FABRIC=ROOT/'fabric/universal/build/libs/mcqq-images-1.2.5-universal.jar'
+FORGE=ROOT/'multiloader/forge/build/libs/mcqq-images-forge-1.2.5+26.2.jar'
+NEO=ROOT/'multiloader/neoforge/build/libs/mcqq-images-neoforge-1.2.5+26.2.jar'
+OUTPUT=DIST/'mcqq-images-1.2.5-all-loaders.jar'
 
 
 def main():

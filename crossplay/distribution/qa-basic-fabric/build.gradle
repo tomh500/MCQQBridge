@@ -1,0 +1,55 @@
+plugins { id 'net.fabricmc.fabric-loom-remap' version '1.19.7' }
+group = 'top.luotiany1'
+version = '1.0.0'
+def game = providers.gradleProperty('minecraftTarget').orElse('1.19.4').get()
+def games = ['1.19.4': [java:17, api:'0.87.2+1.19.4'], '1.20.6': [java:21, api:'0.97.8+1.20.6']]
+def target = games[game]
+if (target == null) throw new GradleException("Unsupported QA target: ${game}")
+layout.buildDirectory.set(layout.projectDirectory.dir("build/${game}"))
+java.toolchain.languageVersion = JavaLanguageVersion.of(target.java)
+sourceSets.main.java.srcDir('../qa-common')
+if (game == '1.19.4') sourceSets.main.java.srcDir('src/1.19.4/java')
+repositories { mavenCentral() }
+configurations { productionMods { extendsFrom modImplementation } }
+def loaderJar = fileTree(gradle.gradleUserHomeDir.toPath().resolve('caches/modules-2/files-2.1/net.fabricmc/fabric-loader/0.20.1')) {
+    include '**/fabric-loader-0.20.1.jar'
+}.singleFile
+def installer
+new java.util.zip.ZipFile(loaderJar).withCloseable { jar ->
+    installer = new groovy.json.JsonSlurper().parse(jar.getInputStream(jar.getEntry('fabric-installer.json')))
+}
+dependencies {
+    minecraft "com.mojang:minecraft:${game}"
+    mappings loom.officialMojangMappings()
+    modImplementation 'net.fabricmc:fabric-loader:0.20.1'
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${target.api}"
+    productionMods "net.fabricmc:intermediary:${game}"
+    installer.libraries.common.each { productionMods it.name }
+    runtimeOnly files('build/artifacts/master.jar')
+}
+loom { runs { client { runDir("build/run-${game}") } } }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = target.java }
+tasks.register('runPackagedClient', JavaExec) {
+    dependsOn remapJar
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(target.java) }
+    mainClass = 'net.fabricmc.loader.impl.launch.knot.KnotClient'
+    def gameJar = gradle.gradleUserHomeDir.toPath().resolve("caches/fabric-loom/${game}/minecraft-client.jar").toFile()
+    classpath files(gameJar)
+    classpath configurations.minecraftRuntimeLibraries, configurations.productionMods, tasks.remapJar
+    systemProperty 'fabric.noGui', 'true'
+    // Gradle may shorten a Windows classpath to a manifest JAR; identify the real game explicitly.
+    systemProperty 'fabric.gameJarPath', gameJar.absolutePath
+    systemProperty 'crossplay.qa.loaderOnly', providers.gradleProperty('loaderOnly').orElse('false').get()
+    if (providers.gradleProperty('qaServer').isPresent()) systemProperty 'crossplay.qa.server', providers.gradleProperty('qaServer').get()
+    maxHeapSize = '2G'
+    def run = file("build/production-${game}")
+    workingDir run
+    args '--version', game, '--gameDir', run.absolutePath, '--username', 'CrossplayQA', '--accessToken', '0',
+         '--assetsDir', gradle.gradleUserHomeDir.toPath().resolve('caches/fabric-loom/assets').toString()
+    doFirst {
+        run.mkdirs()
+        def mods = configurations.productionMods.files.findAll { it.name == "fabric-api-${target.api}.jar" }
+        systemProperty 'fabric.addMods', (mods + tasks.remapJar.archiveFile.get().asFile + file('build/artifacts/master.jar'))
+                .collect { it.absolutePath }.join(File.pathSeparator)
+    }
+}

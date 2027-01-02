@@ -18,7 +18,8 @@ public class AddModernModId {
                 for (Annotation annotation : runtimeAnnotations.annotations()) {
                     if (annotation.className().stringValue().equals("Lnet/minecraftforge/fml/common/Mod;")) {
                         var values = new ArrayList<>(annotation.elements());
-                        values.add(AnnotationElement.ofString("value", "forgemaster"));
+                        values.removeIf(value -> value.name().stringValue().equals("value"));
+                        values.add(AnnotationElement.ofString("value", args.length > 1 ? args[1] : "forgemaster"));
                         annotation = Annotation.of(annotation.className(), values);
                         patched[0] = true;
                     }

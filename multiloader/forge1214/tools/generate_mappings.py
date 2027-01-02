@@ -10,7 +10,8 @@ from pathlib import Path
 import re
 
 
-def generate(source, resources, ap_mapping):
+def generate(source, resources, ap_mapping, *, resource_name="forge1214-reflection.properties",
+             runtime_label="Forge 54.1.0", window_symbol="m_91268_"):
     opener = gzip.open if source.suffix == ".gz" else open
     with opener(source, "rt", encoding="utf-8") as stream:
         lines = stream.read().splitlines()
@@ -33,8 +34,8 @@ def generate(source, resources, ap_mapping):
     mc = "net/minecraft/client/Minecraft"
     if classes.get(mc) != mc or fields.get((mc, "screen")) != "f_91080_":
         raise ValueError("Wrong namespace: expected official class names and SRG members")
-    if methods.get((mc, "getWindow", "()Lcom/mojang/blaze3d/platform/Window;")) != "m_91268_":
-        raise ValueError("Mapping does not match Forge 54.1.0 runtime getWindow")
+    if methods.get((mc, "getWindow", "()Lcom/mojang/blaze3d/platform/Window;")) != window_symbol:
+        raise ValueError(f"Mapping does not match {runtime_label} runtime getWindow")
 
     properties = {"c|" + old.replace("/", "."): new.replace("/", ".")
                   for old, new in classes.items()}
@@ -45,8 +46,8 @@ def generate(source, resources, ap_mapping):
         overloads.setdefault("m|" + owner.replace("/", ".") + "|" + name, set()).add(mapped)
     properties.update({key: ",".join(sorted(values)) for key, values in overloads.items()})
     resources.mkdir(parents=True, exist_ok=True)
-    output = resources / "forge1214-reflection.properties"
-    output.write_text("# Official names to Forge 54.1.0 production namespace\n" +
+    output = resources / resource_name
+    output.write_text(f"# Official names to {runtime_label} production namespace\n" +
                       "\n".join(key + "=" + value for key, value in sorted(properties.items())) + "\n",
                       encoding="ascii")
 
@@ -60,7 +61,8 @@ def generate(source, resources, ap_mapping):
                for (owner, name, desc), mapped in sorted(methods.items()))
     ap_mapping.parent.mkdir(parents=True, exist_ok=True)
     ap_mapping.write_text("\n".join(srg) + "\n", encoding="ascii")
-    print(f"Verified Forge54 mappings: {len(classes)} classes, {len(fields)} fields, {len(methods)} methods")
+    label = "Forge54" if runtime_label == "Forge 54.1.0" else runtime_label
+    print(f"Verified {label} mappings: {len(classes)} classes, {len(fields)} fields, {len(methods)} methods")
     return output, ap_mapping
 
 
@@ -69,5 +71,9 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path)
     parser.add_argument("resources", type=Path)
     parser.add_argument("ap_mapping", type=Path)
+    parser.add_argument("--resource-name", default="forge1214-reflection.properties")
+    parser.add_argument("--runtime-label", default="Forge 54.1.0")
+    parser.add_argument("--window-symbol", default="m_91268_")
     args = parser.parse_args()
-    generate(args.source, args.resources, args.ap_mapping)
+    generate(args.source, args.resources, args.ap_mapping, resource_name=args.resource_name,
+             runtime_label=args.runtime_label, window_symbol=args.window_symbol)

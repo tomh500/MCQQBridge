@@ -3,12 +3,12 @@ loaderVersion="[54,)"
 license="MIT"
 [[mods]]
 modId="mcqq_images"
-version="1.2.4"
+version="1.2.5"
 displayName="MC QQ Images"
 description="Inline QQ chat images"
 [[dependencies.mcqq_images]]
 modId="minecraft"
 mandatory=true
-versionRange="[26.2,26.5)"
+versionRange="[26.2,)"
 ordering="NONE"
 side="CLIENT"

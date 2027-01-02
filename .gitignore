@@ -50,6 +50,8 @@ group-ai.yml
 group-ai-images/
 backups/
 /SpigotMaster-GAL/
+/crossplay/vanilla/logs/
+/crossplay/distribution/qa-forge/runs/
 
 /.local/
 !crossplay/forge/gradle/wrapper/gradle-wrapper.jar

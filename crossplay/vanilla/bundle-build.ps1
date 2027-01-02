@@ -2,23 +2,7 @@ param([string]$JdkHome, [string]$BuildDirectory, [string]$Delivery, [string]$Nin
       [string]$VoiceRoot = "$PSScriptRoot/../../../topology-galvoice-switch/GalVoice")
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
-$helperClasses=Join-Path $BuildDirectory 'helper-classes'
-$generated=Join-Path $BuildDirectory 'generated/helper'
-New-Item -ItemType Directory -Force $helperClasses,$generated | Out-Null
-$dllHash=(Get-FileHash -LiteralPath "$Delivery/VanillaMaster-0.4.2.dll" -Algorithm SHA256).Hash.ToLower()
-$jarHash=(Get-FileHash -LiteralPath "$Delivery/VanillaMaster-0.4.2.jar" -Algorithm SHA256).Hash.ToLower()
-@"
-package top.luotiany1.mcqq.vanilla;
-final class PayloadPins {
-    static final String DLL = "$dllHash";
-    static final String JAR = "$jarHash";
-}
-"@ | Set-Content "$generated/PayloadPins.java" -Encoding utf8NoBOM
-$sources=@(Get-ChildItem "$root/helper" -Recurse -Filter '*.java' | ForEach-Object FullName)
-& "$JdkHome/bin/javac.exe" --release 25 --add-modules jdk.attach -encoding UTF-8 -d $helperClasses "$generated/PayloadPins.java" @sources
-if($LASTEXITCODE){throw 'Attach helper compilation failed'}
-& "$JdkHome/bin/jar.exe" --create --file "$Delivery/VanillaAttach.jar" -C $helperClasses .
-if($LASTEXITCODE){throw 'Attach helper packaging failed'}
+& "$root/helper-build.ps1" -JdkHome $JdkHome -BuildDirectory $BuildDirectory -Delivery $Delivery
 $runtime=Join-Path $BuildDirectory 'attach-runtime'
 if(!(Test-Path -LiteralPath "$runtime/bin/java.exe")){
     & "$JdkHome/bin/jlink.exe" --module-path "$JdkHome/jmods" --add-modules java.base,jdk.attach --strip-debug --no-header-files --no-man-pages --output $runtime
@@ -32,7 +16,7 @@ $entries=@()
 foreach($file in Get-ChildItem -LiteralPath $runtime -Recurse -File){
     $entries+=@{name='runtime/'+[IO.Path]::GetRelativePath($runtime,$file.FullName).Replace('\','/');path=$file.FullName}
 }
-foreach($name in @('VanillaMaster-0.4.2.dll','VanillaMaster-0.4.2.jar','VanillaAttach.jar','licenses/NinaUI.txt')){
+foreach($name in @('VanillaMaster-0.4.3.dll','VanillaMaster-0.4.3.jar','VanillaAttach.jar','licenses/NinaUI.txt')){
     $entries+=@{name=$name;path=(Join-Path $Delivery $name)}
 }
 $output=[IO.BinaryWriter]::new([IO.File]::Create($bundle))
@@ -53,4 +37,4 @@ try{
 if($LASTEXITCODE){throw 'Injector configuration failed'}
 & cmake --build "$BuildDirectory/native" --config Release --target VanillaInjector
 if($LASTEXITCODE){throw 'Injector compilation failed'}
-Copy-Item -LiteralPath "$BuildDirectory/native/Release/VanillaMaster-0.4.2.exe" -Destination $Delivery
+Copy-Item -LiteralPath "$BuildDirectory/native/Release/VanillaMaster-0.4.3.exe" -Destination $Delivery

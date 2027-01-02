@@ -1,0 +1,79 @@
+plugins {
+    id 'java'
+    id 'net.minecraftforge.gradle' version '7.0.41'
+    id 'net.minecraftforge.renamer' version '1.1.2'
+}
+group = 'top.luotiany1'
+version = '1.2.5+1.16.5'
+base { archivesName = 'mcqq-images-forge116' }
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+    sourceCompatibility = targetCompatibility = JavaVersion.VERSION_1_8
+}
+minecraft { mappings channel: 'official', version: '1.16.5' }
+repositories { minecraft.mavenizer(it); maven fg.forgeMaven; maven fg.minecraftLibsMaven; mavenCentral() }
+sourceSets.create('adapterProbe') { java { srcDir 'tools'; include '*.java' } }
+dependencies {
+    implementation minecraft.dependency('net.minecraftforge:forge:1.16.5-36.2.42')
+    if (providers.gradleProperty('lwjglOpenGlJar').isPresent()) compileOnly files(providers.gradleProperty('lwjglOpenGlJar').get())
+    else compileOnly 'org.lwjgl:lwjgl-opengl:3.2.2'
+    adapterProbeImplementation 'org.ow2.asm:asm-tree:9.9.1'
+    adapterProbeImplementation 'org.ow2.asm:asm-commons:9.9.1'
+}
+configurations.configureEach {
+    if (canBeResolved) attributes.attribute(org.gradle.api.attributes.java.TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
+}
+def generated = layout.buildDirectory.dir('generated/legacy-codec')
+tasks.register('generateLegacyCodec', Sync) {
+    from('../forge112/src/main/java') {
+        include '**/MediaSource.java', '**/ImageFrames.java'
+        filteringCharset = 'UTF-8'
+        filter { line -> line.replace('package top.luotiany1.mcqq.images.forge112;', 'package top.luotiany1.mcqq.images.forge116;') }
+    }
+    into generated
+}
+sourceSets.main.java.srcDir(generated)
+def probeSources = layout.buildDirectory.dir('generated/media-probe')
+tasks.register('generateMediaProbe', Sync) {
+    from('../forge112/src/test/java') {
+        include '**/PreviewProbe.java'
+        filteringCharset = 'UTF-8'
+        filter { line -> line.replace('package top.luotiany1.mcqq.images.forge112;', 'package top.luotiany1.mcqq.images.forge116;').replace('Forge 1.12.2 image media probe', 'Forge 1.16.5 image media probe') }
+    }
+    into probeSources
+}
+sourceSets.create('mediaProbe') {
+    java.srcDir(probeSources)
+    compileClasspath += sourceSets.main.output
+    runtimeClasspath = output + sourceSets.main.output
+}
+tasks.named('compileMediaProbeJava') { dependsOn 'generateMediaProbe'; options.release = 8 }
+tasks.register('previewProbe', JavaExec) {
+    dependsOn 'mediaProbeClasses'
+    classpath = sourceSets.mediaProbe.runtimeClasspath
+    mainClass = 'top.luotiany1.mcqq.images.forge116.PreviewProbe'
+    systemProperty 'java.awt.headless', 'true'
+    systemProperty 'java.io.tmpdir', layout.buildDirectory.dir('tmp/media-probe').get().asFile.absolutePath
+    doFirst { layout.buildDirectory.dir('tmp/media-probe').get().asFile.mkdirs() }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.named('compileJava') { dependsOn 'generateLegacyCodec'; options.release = 8; options.compilerArgs += ['-proc:none'] }
+tasks.named('compileAdapterProbeJava') { options.release = 17 }
+renamer.classes(tasks.named('jar', Jar)) { map.from minecraft.dependency.toSrgFile; archiveClassifier = 'srg' }
+tasks.register('verifyAdapter', JavaExec) {
+    dependsOn 'jar', 'renameJar', 'adapterProbeClasses'
+    classpath = sourceSets.adapterProbe.runtimeClasspath
+    mainClass = 'VerifyForge116'
+    doFirst {
+        def client = configurations.compileClasspath.files.find { candidate ->
+            if (!candidate.name.endsWith('.jar')) return false
+            new java.util.zip.ZipFile(candidate).withCloseable { it.getEntry('net/minecraft/client/gui/NewChatGui.class') != null }
+        }
+        if (client == null) throw new GradleException('Actual Forge 36 client classes not found')
+        args tasks.named('jar', Jar).get().archiveFile.get().asFile.absolutePath, client.absolutePath,
+            layout.buildDirectory.file('libs/mcqq-images-forge116-1.2.5+1.16.5-srg.jar').get().asFile.absolutePath
+        args files(minecraft.dependency.toSrgFile).singleFile.absolutePath
+    }
+}
+tasks.named('check') { dependsOn 'verifyAdapter', 'previewProbe' }
+tasks.named('build') { dependsOn 'renameJar' }

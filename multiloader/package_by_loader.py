@@ -4,13 +4,18 @@ import argparse
 import hashlib
 import io
 import json
+import os
+import runpy
+import subprocess
+import tempfile
 from pathlib import Path
 import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.2.4"
-MODERN_TARGETS = ("26.2", "26.3", "26.4")
+VERSION = "1.2.5"
+MODERN_TARGETS = ("26.2", "26.3", "26.4", "26.4.1")
+FORGE_TARGETS = ("26.1", "26.1.1", "26.1.2", *MODERN_TARGETS)
 NESTED_FORGE_PATH = "META-INF/jarjar/mcqq-images-forge-26x.jar"
 FORGE1214_ADAPTER = ROOT / f"multiloader/forge1214/build/libs/mcqq-images-forge1214-{VERSION}+1.21.4-srg.jar"
 
@@ -42,69 +47,77 @@ def encoded_jar(entries):
     return result.getvalue()
 
 
+def mixin_adapter(path, adapter):
+    # One narrow Mixin namespace prevents Mixin from banning ordinary mod classes.
+    tools = runpy.run_path(str(ROOT / "crossplay/distribution/package.py"))
+    build = ROOT / "crossplay/distribution/build"
+    build.mkdir(parents=True, exist_ok=True)
+    java = Path(os.environ.get("JAVA_HOME", "C:/Program Files/Java/jdk-25"))
+    with tempfile.TemporaryDirectory(dir=build) as folder:
+        stage = Path(folder)
+        compiler = tools["compile_tools"](java, stage)
+        return tools["relocate"](path, [
+            (f"top/luotiany1/mcqq/images/{adapter}/mixin/",
+             f"top/luotiany1/mcqq/images/mixin/{adapter}/")], java, compiler, stage, adapter)
+
+
 def forge_release(legacy, modern):
-    # Forge 1.12.2 scans loose .class entries with its Java 8-era ASM reader.
-    # New Forge recognises the outer JAR as a game library and loads the nested mod via Jar-in-Jar.
     check_class_versions(legacy, 52)
     check_class_versions(modern, 65)
-    if "mcmod.info" not in legacy or "META-INF/mods.toml" not in modern:
-        raise ValueError("Missing Forge mod metadata")
-    if b"MixinConfigs: mcqq-images.mixins.json,mcqq-images-forge1214.mixins.json" not in modern["META-INF/MANIFEST.MF"]:
-        raise ValueError("Missing version-selected Forge mixin configurations")
-    adapter = jar_entries(FORGE1214_ADAPTER)
-    check_class_versions(adapter, 65)
-    if "META-INF/mods.toml" in adapter or "META-INF/neoforge.mods.toml" in adapter:
-        raise ValueError("Forge 1.21.4 adapter must be merged into the single modern mod")
-    if "mcqq-images-forge1214.mixins.json" not in adapter:
-        raise ValueError("Missing Forge 1.21.4 mixin configuration")
-    adapter_entries = {
-        name: data for name, data in adapter.items()
-        if name.endswith(".class") or name == "mcqq-images-forge1214.mixins.json"
-        or name.endswith("refmap.json") or name.endswith(".properties")
-    }
-    overlaps = modern.keys() & adapter_entries.keys()
-    if overlaps:
-        raise ValueError(f"Forge adapter contains duplicate modern entries: {sorted(overlaps)}")
-    modern.update(adapter_entries)
-    modern["META-INF/mods.toml"] = modern["META-INF/mods.toml"].replace(b'versionRange="[26.2,26.5)"', b'versionRange="[1.21.4,1.21.5),[26.2,26.5)"')
-    metadata = modern["META-INF/mods.toml"]
-    if b'loaderVersion="[54,)"' not in metadata or b'versionRange="[1.21.4,1.21.5),[26.2,26.5)"' not in metadata:
-        raise ValueError("Forge universal metadata must declare loader 54+ and only supported MC ranges")
-    configs = ("mcqq-images.mixins.json", "mcqq-images-forge1214.mixins.json")
-    for config_name in configs:
-        config = json.loads(modern[config_name])
-        if config.get("plugin") != "top.luotiany1.mcqq.images.VersionMixinPlugin":
-            raise ValueError(f"Missing version filter in {config_name}")
-    refmap_name = json.loads(modern["mcqq-images-forge1214.mixins.json"]).get("refmap")
-    if not refmap_name or refmap_name not in modern:
-        raise ValueError("Forge 1.21.4 refmap is missing")
-    refmap = json.loads(modern[refmap_name])
-    if not refmap.get("mappings"):
-        raise ValueError("Forge 1.21.4 refmap contains no mappings")
-    bridge_maps = [name for name in modern if name.endswith("forge1214-reflection.properties")]
-    if len(bridge_maps) != 1:
-        raise ValueError("Forge 1.21.4 reflection mappings are missing")
-    bridge_map = modern[bridge_maps[0]].decode("utf-8")
-    if not any(line.startswith(("c|", "m|", "f|")) and line.partition("=")[2].strip()
-               for line in bridge_map.splitlines() if line.strip() and not line.lstrip().startswith("#")):
-        raise ValueError("Forge 1.21.4 reflection mappings are empty")
-    mixin_plugins = [name for name in modern if name.endswith("VersionMixinPlugin.class")]
-    if len(mixin_plugins) != 1:
-        raise ValueError("Expected exactly one Forge version mixin plugin")
-    result = legacy.copy()
-    result["META-INF/MANIFEST.MF"] = (
-        b"Manifest-Version: 1.0\r\n"
-        b"FMLModType: GAMELIBRARY\r\n"
-        b"Automatic-Module-Name: top.luotiany1.mcqq.images.legacy\r\n\r\n"
-    )
-    result["META-INF/jarjar/metadata.json"] = json.dumps({
-        "jars": [{
-            "identifier": {"group": "top.luotiany1", "artifact": "mcqq-images-forge-26x"},
-            "version": {"range": f"[{VERSION}]", "artifactVersion": VERSION},
-            "path": NESTED_FORGE_PATH,
-        }],
-    }).encode("utf-8")
-    result[NESTED_FORGE_PATH] = encoded_jar(modern)
+    modern = dict(modern)
+    modern.pop("top/luotiany1/mcqq/images/VersionMixinPlugin.class", None)
+    for adapter, game, major in (("forge1201", "1.20.1", 61), ("forge1214", "1.21.4", 65), ("forge12111", "1.21.11", 65)):
+        folder = ROOT / "multiloader" / ("forge1214/build" if adapter == "forge1214" else f"forgecompat/build/{game}")
+        entries = mixin_adapter(folder / "libs" / f"mcqq-images-{adapter}-{VERSION}+{game}-srg.jar", adapter)
+        check_class_versions(entries, major)
+        selected = {name: data for name, data in entries.items()
+                    if name.endswith(".class") or name.endswith("refmap.json") or name.endswith(".properties")}
+        overlap = modern.keys() & selected.keys()
+        if overlap:
+            raise ValueError(f"Duplicate {adapter} entries: {sorted(overlap)}")
+        modern.update(selected)
+    adapter116 = jar_entries(ROOT / f"multiloader/forge116/build/libs/mcqq-images-forge116-{VERSION}+1.16.5-srg.jar")
+    check_class_versions(adapter116, 52)
+    # Forge 36 has no JarJar discovery. Its actual implementation must be loose Java 8 bytecode.
+    legacy = dict(legacy)
+    for name, data in adapter116.items():
+        if name.endswith(".class"):
+            if name in legacy:
+                raise ValueError(f"Duplicate Forge116 entry: {name}")
+            legacy[name] = data
+    plugin = runpy.run_path(str(ROOT / "multiloader/compile-routing.py"))["compile_plugin"]()
+    legacy["top/luotiany1/mcqq/images/routing/VersionMixinPlugin.class"] = plugin.read_bytes()
+    routing = json.dumps({"required": True, "minVersion": "0.8", "package": "top.luotiany1.mcqq.images.mixin",
+            "compatibilityLevel": "JAVA_8", "plugin": "top.luotiany1.mcqq.images.routing.VersionMixinPlugin",
+            "injectors": {"defaultRequire": 1}}).encode()
+    legacy["mcqq-images-routing.mixins.json"] = routing
+    ranges = "[1.16.5,1.16.6),[1.20.1,1.20.2),[1.21.4,1.21.5),[1.21.11,1.21.12),[26.1,)"
+    modern["META-INF/mods.toml"] = modern["META-INF/mods.toml"].replace(b'loaderVersion="[54,)"', b'loaderVersion="[36,)"')
+    modern["META-INF/mods.toml"] = modern["META-INF/mods.toml"].replace(b'versionRange="[26.2,)"', f'versionRange="{ranges}"'.encode())
+    if ranges.encode() not in modern["META-INF/mods.toml"]:
+        raise ValueError("Unexpected Forge Minecraft range")
+    result = legacy
+    result["META-INF/MANIFEST.MF"] = b"Manifest-Version: 1.0\r\nAutomatic-Module-Name: top.luotiany1.mcqq.images.legacy\r\nMixinConfigs: mcqq-images-routing.mixins.json\r\n\r\n"
+    result["META-INF/mods.toml"] = modern["META-INF/mods.toml"]
+    result["pack.mcmeta"] = modern["pack.mcmeta"]
+    for name, data in modern.items():
+        if name.endswith("refmap.json"):
+            result[name] = data
+    tools = runpy.run_path(str(ROOT / "crossplay/distribution/package.py"))
+    java = Path(os.environ.get("JAVA_HOME", "C:/Program Files/Java/jdk-25"))
+    with tempfile.TemporaryDirectory(dir=ROOT / "crossplay/distribution/build") as folder:
+        stage = Path(folder)
+        tools["compile_facades"]("images", result, java, stage)
+        name = "top/luotiany1/mcqq/images/forge112/McqqImagesForge.class"
+        entrypoint = stage / "McqqImagesForge.class"
+        entrypoint.write_bytes(result[name])
+        subprocess.run([str(java / "bin/java"), str(ROOT / "crossplay/forge/tools/AddModernModId.java"),
+                        str(entrypoint), "mcqq_images"], check=True)
+        result[name] = entrypoint.read_bytes()
+    result["META-INF/jarjar/metadata.json"] = json.dumps({"jars": [{
+        "identifier": {"group": "top.luotiany1", "artifact": "mcqq-images-forge-26x"},
+        "version": {"range": f"[{VERSION}]", "artifactVersion": VERSION}, "path": NESTED_FORGE_PATH}]}).encode()
+    result[NESTED_FORGE_PATH] = tools["library"](modern, "top.luotiany1.mcqq.images.forge.implementation")
     result["LICENSE"] = (ROOT / "LICENSE").read_bytes()
     return result
 
@@ -117,7 +130,7 @@ def main():
     modern = {
         loader: checked_modern_pair(
             [multiloader / loader / "build/libs" / f"mcqq-images-{loader}-{VERSION}+{version}.jar"
-             for version in MODERN_TARGETS],
+             for version in (FORGE_TARGETS if loader == "forge" else MODERN_TARGETS)],
             loader,
         )
         for loader in ("forge", "neoforge")

@@ -4,6 +4,8 @@ package top.luotiany1.mcqq.crossplay;
 public final class AttachFixture {
     public static void main(String[] args) throws Exception {
         for (String name : new String[] {"net.minecraft.client.Minecraft",
+                "net.minecraft.client.gui.components.ChatComponent", "net.minecraft.client.gui.screens.ChatScreen",
+                "net.minecraft.client.gui.components.events.ContainerEventHandler",
                 "net.minecraft.network.protocol.common.custom.DiscardedPayload",
                 "net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl",
                 "net.minecraft.client.multiplayer.ClientPacketListener", "net.minecraft.client.gui.Hud",

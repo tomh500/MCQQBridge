@@ -4,7 +4,7 @@ from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 BUILD = Path(__file__).resolve().parent / "build"
-VERSION = "0.1.17"
+VERSION = "1.0.0"
 TARGETS = ("26.2", "26.3", "26.4", "26.4.1")
 
 

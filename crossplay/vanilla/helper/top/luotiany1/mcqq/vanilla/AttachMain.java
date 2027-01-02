@@ -8,14 +8,12 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.Properties;
-import java.util.Set;
 import java.util.jar.JarFile;
 import java.util.regex.Pattern;
 
 /** The UI can select an owned vanilla client, never an arbitrary agent or entrypoint. */
 public final class AttachMain {
     private static final String MAIN = "net.minecraft.client.main.Main";
-    private static final Set<String> VERSIONS = Set.of("26.2", "26.3", "26.4", "26.4.1");
 
     public static void main(String[] args) {
         try {
@@ -28,7 +26,7 @@ public final class AttachMain {
                         VirtualMachine vm = VirtualMachine.attach(pid);
                         try {
                             Properties properties = vm.getSystemProperties();
-                            if (vanillaMain(properties) && VERSIONS.contains(version(properties)))
+                            if (vanillaMain(properties) && modernVersion(version(properties)))
                                 System.out.println("CLIENT\t" + pid);
                         } finally { vm.detach(); }
                     } catch (Exception unavailable) { }
@@ -65,9 +63,9 @@ public final class AttachMain {
         if (!sameOwner(pid) || !ProcessHandle.of(Long.parseLong(pid)).filter(AttachMain::javaProcess).isPresent())
             throw new SecurityException("Not an owned vanilla client");
         Path root = Path.of(AttachMain.class.getProtectionDomain().getCodeSource().getLocation().toURI()).getParent();
-        Path dll = root.resolve("VanillaMaster-0.4.2.dll");
+        Path dll = root.resolve("VanillaMaster-0.4.3.dll");
         check(dll, PayloadPins.DLL);
-        check(root.resolve("VanillaMaster-0.4.2.jar"), PayloadPins.JAR);
+        check(root.resolve("VanillaMaster-0.4.3.jar"), PayloadPins.JAR);
         var vm = VirtualMachine.attach(pid);
         try {
             Properties properties = vm.getSystemProperties();
@@ -76,7 +74,7 @@ public final class AttachMain {
                     || !properties.getProperty("sun.arch.data.model", "").equals("64"))
                 throw new UnsupportedOperationException("Requires Java 25 x64");
             String version = version(properties);
-            if (!VERSIONS.contains(version)) throw new UnsupportedOperationException("Unsupported Minecraft");
+            if (!modernVersion(version)) throw new UnsupportedOperationException("Unsupported Minecraft");
             if (properties.getProperty("vanillamaster.version") != null) {
                 System.out.println("ALREADY\t" + properties.getProperty("vanillamaster.mods", ""));
                 return;
@@ -86,7 +84,7 @@ public final class AttachMain {
             do {
                 properties = vm.getSystemProperties();
                 String status = properties.getProperty("vanillamaster.status", "");
-                if (status.equals("ready") && properties.getProperty("vanillamaster.version", "").equals("0.4.2")
+                if (status.equals("ready") && properties.getProperty("vanillamaster.version", "").equals("0.4.3")
                         && properties.getProperty("vanillamaster.mods", "").isEmpty()) {
                     System.out.println("OK\t" + version);
                     return;
@@ -129,5 +127,13 @@ public final class AttachMain {
             for (int count; (count = input.read(buffer)) >= 0;) digest.update(buffer, 0, count);
             if (!HexFormat.of().formatHex(digest.digest()).equals(expected)) throw new SecurityException("Payload changed");
         }
+    }
+
+    private static boolean modernVersion(String version) {
+        var match = Pattern.compile("([0-9]+)\\.([0-9]+)(?:[.-].*)?").matcher(version);
+        if (!match.matches()) return false;
+        try { int year = Integer.parseInt(match.group(1)), release = Integer.parseInt(match.group(2));
+            return year > 26 || year == 26 && release >= 2;
+        } catch (NumberFormatException invalid) { return false; }
     }
 }

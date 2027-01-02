@@ -19,7 +19,12 @@ bool target(const char* name) {
     const std::string value(name);
     return value == "net/minecraft/client/Minecraft" ||
         value == "net/minecraft/network/protocol/common/custom/DiscardedPayload" ||
-        value == "net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl";
+        value == "net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl" ||
+        value == "net/minecraft/client/resources/language/ClientLanguage" ||
+        value == "net/minecraft/client/gui/components/ChatComponent" ||
+        value == "net/minecraft/client/gui/screens/ChatScreen" ||
+        value == "net/minecraft/client/gui/components/events/ContainerEventHandler" ||
+        value == "net/minecraft/client/gui/GuiGraphicsExtractor";
 }
 
 void property(JNIEnv* env, const char* key, const char* value) {
@@ -74,7 +79,7 @@ bool prepare(jvmtiEnv* ti) {
     wchar_t path[32768];
     DWORD size = GetModuleFileNameW(module, path, 32768);
     if (!size || size >= 32768) return false;
-    auto jar = std::filesystem::path(path).parent_path() / L"VanillaMaster-0.4.2.jar";
+    auto jar = std::filesystem::path(path).parent_path() / L"VanillaMaster-0.4.3.jar";
     std::error_code error;
     auto utf8 = jar.u8string();
     if (!std::filesystem::is_regular_file(jar, error) ||

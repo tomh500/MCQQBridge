@@ -1,0 +1,21 @@
+plugins { id 'java'; id 'net.minecraftforge.gradle' version '7.0.41' }
+group = 'top.luotiany1'
+version = '1.0.0'
+def game = providers.gradleProperty('minecraftTarget').orElse('26.3').get()
+def versions = ['26.3':'66.1.9', '26.4.1':'68.0.2']
+layout.buildDirectory.set(layout.projectDirectory.dir("build/${game}"))
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+minecraft {
+    mappings channel: 'official', version: game
+    runs { register('client') { } }
+}
+repositories { minecraft.mavenizer(it); maven fg.forgeMaven; maven fg.minecraftLibsMaven; mavenCentral() }
+dependencies {
+    implementation minecraft.dependency("net.minecraftforge:forge:${game}-${versions[game]}")
+    runtimeOnly files(fileTree('build/artifacts') { include '*.jar' })
+}
+configurations.configureEach {
+    if (canBeResolved) attributes.attribute(org.gradle.api.attributes.java.TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+sourceSets.main.output.resourcesDir = layout.buildDirectory.dir('classes/java/main').get().asFile

@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'top.luotiany1'
-version = '0.1.17'
+version = '1.0.0'
 
 def requested = providers.gradleProperty('minecraftTarget').orElse('latest').get()
 def target = requested == 'latest' ? '26.4.1' : requested

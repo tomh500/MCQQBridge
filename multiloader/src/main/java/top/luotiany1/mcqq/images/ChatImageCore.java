@@ -61,6 +61,9 @@ public final class ChatImageCore {
     }
     public boolean isEscape(int key) { return key==ESCAPE_KEY; }
     private java.lang.reflect.Field chatLines, chatScroll;
+    private Object hud;
+    private java.lang.reflect.Method chatGetter, tickGetter, hiddenGetter;
+    private java.lang.reflect.Field hideGui;
     private final Minecraft client = Minecraft.getInstance();
     private final Map<String, Preview> previews = new LinkedHashMap<>();
     private record Hit(int x,int y,int width,int height,URI uri) {}
@@ -87,12 +90,30 @@ public final class ChatImageCore {
     private ChatImageCore() {
         loadMediaConfig();
         try {
+            hud = client.gui;
+            try { hud = hud.getClass().getField("hud").get(hud); }
+            catch (NoSuchFieldException legacyHud) { }
+            chatGetter = hud.getClass().getMethod("getChat");
+            tickGetter = hud.getClass().getMethod("getGuiTicks");
+            try { hiddenGetter = hud.getClass().getMethod("isHidden"); }
+            catch (NoSuchMethodException legacyHud) { hideGui = client.options.getClass().getField("hideGui"); }
             chatLines=ChatComponent.class.getDeclaredField("trimmedMessages");
             chatScroll=ChatComponent.class.getDeclaredField("chatScrollbarPos");
             chatLines.setAccessible(true); chatScroll.setAccessible(true);
         } catch (ReflectiveOperationException error) {
+            chatLines = null;
             System.err.println("[MCQQ Images] Chat integration unavailable: "+error);
         }
+    }
+    private ChatComponent chat() throws ReflectiveOperationException {
+        return (ChatComponent) chatGetter.invoke(hud);
+    }
+    public boolean available() { return chatLines != null && chatScroll != null; }
+    private int guiTicks() throws ReflectiveOperationException {
+        return ((Number) tickGetter.invoke(hud)).intValue();
+    }
+    private boolean hidden() throws ReflectiveOperationException {
+        return hiddenGetter != null ? (Boolean) hiddenGetter.invoke(hud) : hideGui.getBoolean(client.options);
     }
     public Component prepare(Component message) {
         if(chatLines==null) return message;
@@ -194,9 +215,10 @@ public final class ChatImageCore {
     @SuppressWarnings("unchecked")
     public void render(GuiGraphicsExtractor graphics) {
         hits.clear();
-        if (chatLines==null || client.level==null || client.gui.hud.isHidden() || client.options.chatVisibility().get()==net.minecraft.world.entity.player.ChatVisiblity.HIDDEN) return;
+        if (chatLines==null || client.level==null || client.options.chatVisibility().get()==net.minecraft.world.entity.player.ChatVisiblity.HIDDEN) return;
         try {
-            ChatComponent chat=client.gui.hud.getChat();
+            if (hidden()) return;
+            ChatComponent chat=chat();
             List<GuiMessage.Line> lines=(List<GuiMessage.Line>)chatLines.get(chat);
             int scroll=chatScroll.getInt(chat), page=chat.getLinesPerPage();
             boolean focused=chat.isChatFocused();
@@ -214,7 +236,7 @@ public final class ChatImageCore {
                 long now=System.currentTimeMillis();
                 for (var item:first.entrySet()) {
                     GuiMessage message=item.getKey(); ImageMessage info=chatImages.get(message.content());
-                    if (info==null || (!focused && client.gui.hud.getGuiTicks()-message.addedTime()>=200)) continue;
+                    if (info==null || (!focused && guiTicks()-message.addedTime()>=200)) continue;
                     List<URI> images=info.images();
                     int base=item.getValue()-scroll;
                     for (int i=0;i<images.size();i++) {
@@ -241,7 +263,7 @@ public final class ChatImageCore {
             syncLabels(chat,scroll);
         } catch (Exception | LinkageError error) {
             restoreLabels(); labelHidingDisabled=true;
-            try { client.gui.hud.getChat().rescaleChat(); } catch(Exception ignored) { }
+            try { chat().rescaleChat(); } catch(Exception ignored) { }
             System.err.println("[MCQQ Images] Cannot render chat images: "+error);
         }
     }
