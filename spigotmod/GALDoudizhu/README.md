@@ -1,4 +1,4 @@
-# GALDoudizhu 0.1.9
+# GALDoudizhu 0.1.10
 
 Spigot 1.12.2 三人斗地主，依赖 SpigotMaster。牌面和操作按钮只向本人发送。围桌点牌即可对局。
 
@@ -19,7 +19,7 @@ Spigot 1.12.2 三人斗地主，依赖 SpigotMaster。牌面和操作按钮只�
 
 `./test-interaction.ps1` 用模拟的 Bukkit 事件检查无权限入座、拆桌和对局保护，不启动服务器。需要本地 Maven 缓存中有 Mockito 5.19.0、Byte Buddy 及其 Agent 1.17.7 和 Objenesis 3.3。
 
-将 build/GALDoudizhu-0.1.9.jar 放入大厅。build/ddz.zip 由 [Gal SMP 资源包工作台](../../crossplay/docs/SpigotMaster-GAL.md) 合并到经典和现代包。更新时同步发布资源包、索引和插件。构建生成平面模型、旧式 CustomModelData override 及现代物品模型定义。模型纹理由 blocks 图集额外收录 ddz 目录。入座请求使用 /galpack 的显式重试，不会因代理跨服会话去重而一直等待新回执。模型资源加载完成后才自动入座，加载失败保留右键牌桌重试入口，不退回巨大的文字牌或自动弹窗。现代客户端经 ViaFabricPlus 协商旧协议时也不按协商版本降级成文字。老版原版客户端的图形模型尚未验收，不将服务端 1.12.2 兼容等同于客户端渲染已验证。花色身份和牌局规则保持不变。对局中向本人隐藏牌桌的公共名字标签，离座后恢复。
+将 build/GALDoudizhu-0.1.10.jar 放入大厅。build/ddz.zip 由 [Gal SMP 资源包工作台](../../crossplay/docs/SpigotMaster-GAL.md) 合并到经典和现代包。更新时同步发布资源包、索引和插件。构建生成平面模型、旧式 CustomModelData override 及现代物品模型定义。模型纹理由 blocks 图集额外收录 ddz 目录。入座请求使用 /galpack 的显式重试，不会因代理跨服会话去重而一直等待新回执。资源请求被限流或无回执时每 11 秒重试，最多 3 次；收到接受回执后等待下载，最长 120 秒。离桌、传送、断线或拆桌都会取消待入座请求，回执只加入仍注册的同一张牌桌。模型资源加载完成后才自动入座，加载失败保留右键牌桌重试入口，不退回巨大的文字牌或自动弹窗。现代客户端经 ViaFabricPlus 协商旧协议时也不按协商版本降级成文字。老版原版客户端的图形模型尚未验收，不将服务端 1.12.2 兼容等同于客户端渲染已验证。花色身份和牌局规则保持不变。对局中向本人隐藏牌桌的公共名字标签，离座后恢复。
 
 ## 美术来源
 

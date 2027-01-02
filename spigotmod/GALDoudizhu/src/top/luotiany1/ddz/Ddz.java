@@ -45,7 +45,20 @@ public final class Ddz extends JavaPlugin implements Listener {
   final Map<Location, Table> tables = new LinkedHashMap<>();
   final Map<Player, User> users = new HashMap<>();
   final Set<Player> loaded = new HashSet<>();
-  final Map<Player, Table> pendingPacks = new HashMap<>();
+  final Map<Player, PendingPack> pendingPacks = new HashMap<>();
+  static final long PACK_RETRY = 11_000_000_000L;
+  static final class PendingPack {
+    final Table table;
+    final long expires;
+    long retryAt;
+    int attempts = 1;
+    boolean accepted;
+    PendingPack(Table table, long now) {
+      this.table = table;
+      retryAt = now + PACK_RETRY;
+      expires = now + 120_000_000_000L;
+    }
+  }
   SpigotMasterGAL master;
   int tick;
 
@@ -76,6 +89,7 @@ public final class Ddz extends JavaPlugin implements Listener {
       this,
       () -> {
         tick++;
+        pollPacks(System.nanoTime());
         for (Table t : new ArrayList<>(tables.values())) t.update();
       },
       5L,
@@ -88,6 +102,7 @@ public final class Ddz extends JavaPlugin implements Listener {
 
   @Override
   public void onDisable() {
+    pendingPacks.clear();
     for (Table t : tables.values()) {
       t.end("插件关闭");
       t.label.remove();
@@ -116,11 +131,13 @@ public final class Ddz extends JavaPlugin implements Listener {
     Player p = e.getPlayer();
     switch (e.getStatus()) {
       case ACCEPTED:
+        PendingPack request = pendingPacks.get(p);
+        if (request != null) request.accepted = true;
         break;
       case SUCCESSFULLY_LOADED:
         loaded.add(p);
-        Table pending = pendingPacks.remove(p);
-        if (pending != null && p.isOnline() && pending.near(p)) pending.join(p);
+        PendingPack pending = pendingPacks.remove(p);
+        if (pending != null && tables.get(pending.table.loc) == pending.table && p.isOnline() && pending.table.near(p)) pending.table.join(p);
         break;
       default:
         loaded.remove(p);
@@ -131,6 +148,30 @@ public final class Ddz extends JavaPlugin implements Listener {
 
   boolean art(Player p) {
     return loaded.contains(p);
+  }
+
+  void queuePack(Player p, Table table, long now) {
+    PendingPack existing = pendingPacks.get(p);
+    if (existing != null && existing.table == table) return;
+    pendingPacks.put(p, new PendingPack(table, now));
+    if (!p.performCommand("galpack")) pendingPacks.remove(p);
+  }
+
+  void pollPacks(long now) {
+    for (var entry : new ArrayList<>(pendingPacks.entrySet())) {
+      Player p = entry.getKey();
+      PendingPack request = entry.getValue();
+      if (!p.isOnline() || tables.get(request.table.loc) != request.table || !request.table.near(p)) {
+        pendingPacks.remove(p);
+      } else if (now >= request.expires || (!request.accepted && request.attempts >= 3 && now >= request.retryAt)) {
+        pendingPacks.remove(p);
+        p.sendMessage("§c扑克牌资源加载等待超时，尚未入座。右键牌桌可重试。");
+      } else if (!request.accepted && now >= request.retryAt) {
+        request.attempts++;
+        request.retryAt = now + PACK_RETRY;
+        p.performCommand("galpack");
+      }
+    }
   }
 
   final class User {
@@ -345,7 +386,7 @@ public final class Ddz extends JavaPlugin implements Listener {
         if (seated.seat != null) seated.bar();
         return;
       }
-      if (game != null || !near(p) || !isOak(loc.getBlock())) {
+      if (tables.get(loc) != this || game != null || !near(p) || !isOak(loc.getBlock())) {
         p.sendMessage("请靠近空闲牌桌");
         return;
       }
@@ -359,8 +400,7 @@ public final class Ddz extends JavaPlugin implements Listener {
         return;
       }
       if (!loaded.contains(p) && p instanceof org.bukkit.craftbukkit.v1_12_R1.entity.CraftPlayer && Bukkit.getPlayer(p.getUniqueId()) == p) {
-        pendingPacks.put(p, this);
-        p.performCommand("galpack");
+        queuePack(p, this, System.nanoTime());
         p.sendMessage("§e正在加载扑克牌模型，加载完成后自动入座。若失败可再次右键牌桌重试。");
         return;
       }
@@ -612,6 +652,9 @@ public final class Ddz extends JavaPlugin implements Listener {
       if (
         !p.getInventory().addItem(item(Material.WOOD, ITEM)).isEmpty()
       ) p.sendMessage("背包已满");
+    } else if (op.equals("leave")) {
+      if (pendingPacks.remove(p) != null) p.sendMessage("已取消等待入座");
+      if (u != null) u.table.leave(u);
     } else if (op.equals("pack")) p.performCommand("galpack");
     else if (op.equals("join") && u == null) {
       Table t = tables
@@ -697,10 +740,15 @@ public final class Ddz extends JavaPlugin implements Listener {
   }
 
   void removeTable(Table t) {
+    pendingPacks.entrySet().removeIf(entry -> {
+      if (entry.getValue().table != t) return false;
+      entry.getKey().sendMessage("牌桌已移除，已取消等待入座");
+      return true;
+    });
     t.end("牌桌已移除");
     t.label.remove();
     t.info.remove();
-    tables.remove(t.loc);
+    tables.remove(t.loc, t);
     saveTables();
   }
 
@@ -879,6 +927,7 @@ public final class Ddz extends JavaPlugin implements Listener {
   }
 
   void depart(Player p) {
+    pendingPacks.remove(p);
     User u = users.get(p);
     if (u != null) u.table.leave(u);
   }
