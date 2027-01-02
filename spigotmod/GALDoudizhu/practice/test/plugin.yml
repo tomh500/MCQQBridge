@@ -1,0 +1,4 @@
+name: DdzWorldProbe
+main: top.luotiany1.ddz.testing.WorldProbe
+version: 0.0.1
+depend: [DdzPractice]

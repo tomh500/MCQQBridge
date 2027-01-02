@@ -101,11 +101,11 @@ final class Round {
   }
 
   int[] options(int player) {
-    if (turn != player) return new int[] { 5, 6 };
-    if (boss < 0) return new int[] { 4, 3, 5, 6 };
+    if (turn != player) return new int[] { 5 };
+    if (boss < 0) return new int[] { 4, 3, 5 };
     return last == null
-      ? new int[] { 0, 2, 5, 6 }
-      : new int[] { 0, 1, 2, 5, 6 };
+      ? new int[] { 0, 2, 5 }
+      : new int[] { 0, 1, 2, 5 };
   }
 
   int onTimeout(BitSet selection) {

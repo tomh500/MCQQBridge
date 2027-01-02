@@ -78,6 +78,10 @@ public class Test {
             .stream()
             .filter(s -> s.contains(slot.x(), slot.y()))
             .count() == 1;
+        BitSet lifted = new BitSet(); lifted.set(0, n);
+        List<Slot> selected = Slot.layout(n, opts, lifted);
+        for (Slot slot : selected) assert selected.stream().filter(s -> s.contains(slot.x(), slot.y())).count() == 1;
+        assert Math.abs(selected.get(0).y() - slots.get(0).y() - .08 * Slot.SCALE) < .000001;
       }
     }
     for (int n = 0; n < 500; n++) {

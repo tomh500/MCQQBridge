@@ -1,0 +1,7 @@
+name: DdzPractice
+main: top.luotiany1.ddz.practice.Practice
+version: 0.1.0
+depend: [GALDoudizhu]
+commands:
+  ddzpractice:
+    description: Console-controlled practice opponents
