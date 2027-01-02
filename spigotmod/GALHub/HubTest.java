@@ -27,6 +27,8 @@ public final class HubTest {
         assert !off.active && off.cooldown==1800;
         PhantomSettings.State rejected=PhantomSettings.toggle(cooling,null);
         assert !rejected.active && rejected.cooldown==1800 : "a rejected toggle must retain the real state";
+        cooling.active=true;cooling.seconds=120;
+        assert PhantomSettings.toggle(cooling,null).active : "cooldown must also preserve the enabled state";
         cooling.seconds=0;cooling.active=true;
         assert PhantomSettings.read(cooling,null).active;
         cooling.active=false;
