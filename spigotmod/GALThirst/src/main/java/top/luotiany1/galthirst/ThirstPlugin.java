@@ -68,6 +68,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     private byte[] catalog;
     private SpigotMasterGAL bridge;
     private GalApi<Player> api;
+    private MasterHooks hooks;
 
     @Override
     public void onEnable() {
@@ -84,6 +85,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         }
         bridge = compatible;
         api = bridge.api();
+        hooks = new MasterHooks(api);
         registerRecipes();
         catalog = buildCatalog(false);
         byte[] clientCatalog = buildCatalog(true);
@@ -100,18 +102,20 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
             var meta = stack.getItemMeta();
             return meta != null && meta.hasItemModel() ? meta.getItemModel().toString() : null;
         });
-        api.onRequest(STATE_ACTION, (player, payload) -> payload.length == 0 ? snapshot(player) : null);
-        api.onRequest("galthirst:catalog", (player, payload) -> payload.length == 0 ? catalog.clone() : null);
+        hooks.request(STATE_ACTION, (player, payload) -> payload.length == 0 ? snapshot(player) : null);
+        hooks.request("galthirst:catalog", (player, payload) -> payload.length == 0 ? catalog.clone() : null);
         if (bridge.sdk().enabled())
             bridge.sdk().content().onReadyCatalog(clientCatalog, buildCatalog(true, true),
                     player -> isEnabled() && player.isOnline());
         api.onReady(player -> { if (isEnabled()) publish(player); });
+        hooks.capture();
         getServer().getPluginManager().registerEvents(this, this);
         getServer().getScheduler().runTaskTimer(this, this::tick, 20L, 20L);
     }
 
     @Override
     public void onDisable() {
+        if (hooks != null) hooks.close();
         recipes.forEach(getServer()::removeRecipe);
         recipes.clear();
     }
@@ -362,7 +366,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
             normalizeInventory(player.getOpenInventory().getTopInventory());
             ItemStack cursor = player.getItemOnCursor();
             if (normalizeContainer(cursor)) player.setItemOnCursor(cursor);
-            if (!active(player)) {
+            if (!active(player) || afk(player)) {
                 publish(player);
                 continue;
             }
@@ -383,7 +387,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
                 if (player.hasPotionEffect(PotionEffectType.NAUSEA)) {
                     exhaust(player, 0.3);
                 }
-                if (read(player).thirst() == 0 && player.getHealth() > 10 && player.getTicksLived() % 100 < 20) {
+                if (read(player).thirst() == 0 && player.getHealth() > 10 && player.getTicksLived() % 200 < 20) {
                     player.damage(1, DamageSource.builder(DamageType.DRY_OUT).build());
                 }
             }
@@ -460,8 +464,19 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         }
     }
 
+    private boolean afk(Player player) {
+        var essentials = getServer().getPluginManager().getPlugin("Essentials");
+        if (essentials == null || !essentials.isEnabled()) return false;
+        try {
+            Object user = essentials.getClass().getMethod("getUser", Player.class).invoke(essentials, player);
+            return (boolean) user.getClass().getMethod("isAfk").invoke(user);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Cannot read Essentials AFK status", failure);
+        }
+    }
+
     private void exhaust(Player player, double amount) {
-        if (player.getWorld().getDifficulty() == Difficulty.PEACEFUL || amount <= 0 || !Double.isFinite(amount)) {
+        if (afk(player) || player.getWorld().getDifficulty() == Difficulty.PEACEFUL || amount <= 0 || !Double.isFinite(amount)) {
             return;
         }
         Hydration state = read(player);

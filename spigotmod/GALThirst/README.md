@@ -1,4 +1,4 @@
-# GALThirst 0.1.15
+# GALThirst 0.1.16
 
 面向 Spigot 26.2、26.3 和 Java 25 的饮水玩法插件。后端需要 SpigotMaster，兼容旧版 SpigotMasterGAL 0.4.8。Java 资源包声明兼容 Minecraft 26.2 至 26.3（格式 88.0 至 97.1）。
 
@@ -8,7 +8,7 @@
 
 - 生存和冒险模式下有 20 点口渴值。活动增加消耗，先扣解渴储备，再扣口渴值。下界消耗更快。重连保留状态，死亡重生后恢复初始值。
 - 在 `/cd` 饮水菜单切换玩法，或使用 `/thirst off` 和 `/thirst on`。关闭后口渴和储备保持满格，隐藏水条并停止口渴惩罚。个人选择随玩家数据保存。
-- 口渴值低时限制冲刺与饱食回血，耗尽后受到脱水伤害。和平难度会自动补水。
+- 口渴值低时限制冲刺与饱食回血，耗尽后每 10 秒受到 1 点脱水伤害（半颗心），生命值大于 10 点时才会扣血。和平难度会自动补水。Essentials AFK 期间暂停耗水和脱水伤害。
 - 双手均可用玻璃瓶、木杯、空陶碗或空水壶取水。天然水质受高度和流动状态影响。熔炉和营火可以净化瓶装水。主手拿装水容器、副手拿滤网时，潜行右键可提高水质。
 - 水瓶（含原版水瓶）、陶碗、木杯和水壶最多堆叠 64 个，包括空容器和所有水质、剩余份数。不同水质或剩余份数分别堆叠。旧物品在背包、打开的容器或拾取时自动更新；每次取水、饮用或过滤只转换一件，背包放不下时掉落转换后的物品。
 - 普通滤网使用 8 次，木炭滤网使用 16 次，相同剩余次数可以堆叠。潜行过滤和工作台净化都会消耗一次使用次数。脏滤网加线可以恢复为普通滤网。
@@ -52,7 +52,7 @@
 python build-pack.py
 ~~~
 
-输出 build/GALThirst-0.1.15.jar、GALThirst-reference-local-resource-pack.zip、GALThirst-reference-local.json 和 GALThirst-reference-local.mcpack。后两项分别放入 Geyser 的 custom_mappings 和 packs。见[跨端指南](../../crossplay/docs/ClientContent.md)。
+输出 build/GALThirst-0.1.16.jar、GALThirst-reference-local-resource-pack.zip、GALThirst-reference-local.json 和 GALThirst-reference-local.mcpack。后两项分别放入 Geyser 的 custom_mappings 和 packs。见[跨端指南](../../crossplay/docs/ClientContent.md)。
 
 ### 堆叠回归
 
