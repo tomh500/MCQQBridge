@@ -61,11 +61,6 @@ public final class BungeeMaster extends Plugin implements Listener {
         if(Files.isRegularFile(index)){
             try {
                 packs=new PackSessions(index);
-                getProxy().getPluginManager().registerCommand(this, new Command("galpacklocal") {
-                    @Override public void execute(CommandSender sender, String[] args) {
-                        if(sender instanceof ProxiedPlayer) packs.local((ProxiedPlayer)sender);
-                    }
-                });
                 getLogger().info("Gal SMP resource pack routing ready");
             } catch(Exception error){ throw new IllegalStateException("Invalid pack index",error); }
         }
