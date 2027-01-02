@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import zipfile
+from email.parser import BytesParser
 
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / 'dist/crossplay'
@@ -29,6 +30,24 @@ def main():
                   'images': ('聊天栏直显图片', 'MCQQImages', '1.2.5')}
     report = {}
     packages = {}
+    independent = ROOT / 'dist/client/1.2.5/[聊天栏直显图片]MCQQImages-1.2.5-forge-universal.jar'
+    image_paths = [independent, OUTPUT / '[聊天栏直显图片]MCQQImages-1.2.5-universal.jar']
+    for path in image_paths:
+        outer = contents(path.read_bytes())
+        manifest = BytesParser().parsebytes(outer['META-INF/MANIFEST.MF'])
+        if manifest.get('MixinConfigs') != 'mcqq-images-routing.mixins.json':
+            raise ValueError('Image manifest does not register the routing config: ' + str(path))
+        config = json.loads(outer['mcqq-images-routing.mixins.json'])
+        if config['package'] != 'top.luotiany1.mcqq.images.mixin':
+            raise ValueError('Image Mixin namespace includes ordinary mod classes')
+        if config['plugin'].replace('.', '/') + '.class' not in outer:
+            raise ValueError('Image routing plugin is missing')
+        nested = contents(outer['META-INF/jarjar/mcqq-images-forge-26x.jar'])
+        if BytesParser().parsebytes(nested['META-INF/MANIFEST.MF']).get('MixinConfigs'):
+            raise ValueError('Nested Forge implementation registers stale Mixin configs')
+        if 'META-INF/mods.toml' not in outer or 'META-INF/mods.toml' in nested:
+            raise ValueError('Forge image mod metadata must belong only to the outer container')
+    report['image_manifests'] = 'Independent Forge and combined routing manifests verified'
     with tempfile.TemporaryDirectory(dir=ROOT / 'crossplay/distribution/build') as directory:
         stage = Path(directory)
         modules = []
