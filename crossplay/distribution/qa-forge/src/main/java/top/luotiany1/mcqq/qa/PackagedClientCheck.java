@@ -2,6 +2,8 @@ package top.luotiany1.mcqq.qa;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.fml.common.Mod;
@@ -23,7 +25,9 @@ public final class PackagedClientCheck {
         Minecraft client = Minecraft.getInstance();
         try {
             Class<?> facade = Class.forName("top.luotiany1.mcqq.crossplay.ForgeMaster");
-            Object api = facade.getMethod("api").invoke(null);
+            // Reflection enumerates the legacy lifecycle signatures, absent on modern Forge.
+            Object api = MethodHandles.publicLookup().findStatic(facade, "api",
+                    MethodType.methodType(Class.forName("top.luotiany1.mcqq.crossplay.GalApi"))).invoke();
             String source = facade.getProtectionDomain().getCodeSource().getLocation().toString();
             if (!source.contains("artifacts")) throw new AssertionError("Master did not load from packaged artifact: " + source);
             var events = api.getClass().getDeclaredField("events"); events.setAccessible(true);

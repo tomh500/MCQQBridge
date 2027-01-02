@@ -55,6 +55,11 @@ def main():
             path = OUTPUT / f'[{category}]{name}-{version}-universal.jar'
             raw = path.read_bytes()
             outer = contents(raw)
+            fabric_metadata = json.loads(outer['fabric.mod.json'])
+            embedded_fabric = contents(outer[f'META-INF/jars/{component}-fabric.jar'])
+            embedded_metadata = json.loads(embedded_fabric['fabric.mod.json'])
+            if fabric_metadata['depends'].get(embedded_metadata['id']) != '=' + embedded_metadata['version']:
+                raise ValueError('Bundle does not require its nested Fabric implementation: ' + component)
             digest = hashlib.sha256(raw).hexdigest()
             report[component] = {'file': str(path), 'sha256': digest}
             libraries = json.loads(outer['META-INF/jarjar/metadata.json'])['jars']

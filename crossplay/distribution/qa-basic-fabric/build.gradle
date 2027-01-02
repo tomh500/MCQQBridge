@@ -28,12 +28,19 @@ tasks.register('runPackagedClient', JavaExec) {
     mainClass = 'net.fabricmc.loader.impl.launch.knot.KnotClient'
     classpath files(gradle.gradleUserHomeDir.toPath().resolve('caches/fabric-loom/1.19.4/minecraft-client.jar'))
     classpath configurations.minecraftRuntimeLibraries, configurations.productionMods, tasks.remapJar
-    systemProperty 'fabric.addMods', file('build/artifacts/master.jar').absolutePath
     systemProperty 'fabric.noGui', 'true'
     maxHeapSize = '2G'
     def game = file('build/production-1.19.4')
     workingDir game
     args '--version', '1.19.4', '--gameDir', game.absolutePath, '--username', 'CrossplayQA', '--accessToken', '0',
          '--assetsDir', gradle.gradleUserHomeDir.toPath().resolve('caches/fabric-loom/assets').toString()
-    doFirst { game.mkdirs() }
+    doFirst {
+        game.mkdirs()
+        def mods = configurations.productionMods.files.findAll { candidate ->
+            if (!candidate.name.endsWith('.jar')) return false
+            new java.util.zip.ZipFile(candidate).withCloseable { it.getEntry('fabric.mod.json') != null }
+        }
+        systemProperty 'fabric.addMods', (mods + tasks.remapJar.archiveFile.get().asFile + file('build/artifacts/master.jar'))
+                .collect { it.absolutePath }.join(File.pathSeparator)
+    }
 }

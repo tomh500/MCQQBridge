@@ -61,8 +61,11 @@ def prepare(profile, java, game):
                 for entry in jar.namelist():
                     if entry.lower().endswith('.dll'):
                         (natives / Path(entry).name).write_bytes(jar.read(entry))
-    for path in (ROOT.parent / 'qa/build/artifacts').glob('*.jar'):
-        shutil.copyfile(path, mods / path.name)
+    # Earlier QA staging used display names. Keep exactly one copy of each owned artifact.
+    for alias in ('CrossplayMaster.jar', 'GalVoice.jar', 'MCQQImages.jar'):
+        (mods / alias).unlink(missing_ok=True)
+    for name in ('master.jar', 'voice.jar', 'images.jar'):
+        shutil.copyfile(ROOT.parent / 'qa/build/artifacts' / name, mods / name)
     probe = ROOT / 'build/libs/crossplay-forge112-packaged-qa-1.0.0.jar'
     shutil.copyfile(probe, mods / 'qa.jar')
     (run / 'options.txt').write_text('music:0.0\nsoundCategory_master:0.0\nlang:zh_cn\n', encoding='utf-8')

@@ -194,7 +194,8 @@ def package(args):
                 'version': args.version, 'name': args.name, 'environment': 'client',
                 'license': fabric_meta.get('license', 'MIT'), 'jars': [{'file': fabric_path}],
                 'depends': {'minecraft': fabric_meta['depends']['minecraft'], 'java': '>=17',
-                            'fabricloader': fabric_meta['depends']['fabricloader']}}, indent=2).encode()
+                            'fabricloader': fabric_meta['depends']['fabricloader'],
+                            fabric_meta['id']: '=' + fabric_meta['version']}}, indent=2).encode()
         compile_facades(args.component, outer, java_home, stage)
         if args.component == 'images':
             name = 'top/luotiany1/mcqq/images/forge112/McqqImagesForge.class'

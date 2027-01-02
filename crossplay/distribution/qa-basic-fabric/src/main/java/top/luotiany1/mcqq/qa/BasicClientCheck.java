@@ -3,17 +3,24 @@ package top.luotiany1.mcqq.qa;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
 import net.fabricmc.loader.api.FabricLoader;
 
 /** Loads only the production Master bundle; no server or world is created. */
 public final class BasicClientCheck implements ClientModInitializer {
-    private int ticks;
     @Override public void onInitializeClient() {
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (++ticks != 150) return;
-            try {
-                Class<?> facade = Class.forName("top.luotiany1.mcqq.crossplay.FabricMaster");
+        Thread worker = new Thread(() -> {
+            try { Thread.sleep(15000); }
+            catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); return; }
+            Minecraft.getInstance().execute(this::check);
+        }, "crossplay-basic-qa");
+        worker.setDaemon(true);
+        worker.start();
+    }
+    private void check() {
+        Minecraft client = Minecraft.getInstance();
+        try {
+            Class<?> facade = Class.forName("top.luotiany1.mcqq.crossplay.FabricMaster");
                 Object api = facade.getMethod("api").invoke(null);
                 if (!api.getClass().getName().contains("fabriccompat"))
                     throw new AssertionError("Basic adapter not selected: " + api.getClass());
@@ -27,6 +34,5 @@ public final class BasicClientCheck implements ClientModInitializer {
                 try { Files.writeString(Path.of("qa-result.txt"), "FAIL: " + failure); }
                 catch (Exception ignored) { }
             } finally { client.stop(); }
-        });
     }
 }
