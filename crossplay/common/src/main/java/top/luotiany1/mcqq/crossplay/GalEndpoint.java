@@ -62,6 +62,16 @@ final class GalEndpoint<P> implements GalApi<P> {
         requests.put(action, handler);
     }
 
+    @Override
+    public boolean removeRequest(String action, BiFunction<P, byte[], byte[]> handler) {
+        if (requests.get(action) != handler) return false;
+        requests.remove(action);
+        int capabilities = local.getOrDefault(action, 0) & ~REQUEST;
+        if (capabilities == 0) local.remove(action);
+        else local.put(action, capabilities);
+        return true;
+    }
+
     private void register(String action, int kind) {
         if (!GalPacket.validAction(action)) {
             throw new IllegalArgumentException("Use a namespaced MasterGAL action");
