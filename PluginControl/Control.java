@@ -47,7 +47,7 @@ abstract class Control<P,D> {
             type.getMethod("removeNode", Object.class).invoke(graph, name);
             return;
         }
-        var edge = type.getMethod("putEdge", Object.class, Object.class);
+        java.lang.reflect.Method edge = type.getMethod("putEdge", Object.class, Object.class);
         for (String dep : hard) edge.invoke(graph, name, dep);
         for (String dep : soft) edge.invoke(graph, name, dep);
     }
@@ -80,11 +80,13 @@ abstract class Control<P,D> {
             P old = null;
             File file;
             switch (args[0]) {
-                case "load" -> {
+                case "load": {
                     require(args.length == 2, USAGE);
                     file = local(args[1]);
+                    break;
                 }
-                case "unload", "reload" -> {
+                case "unload":
+                case "reload": {
                     boolean stop = args[0].equals("unload");
                     require(args.length == 2 || (!stop && args.length == 3), USAGE);
                     old = find(args[1]);
@@ -97,8 +99,9 @@ abstract class Control<P,D> {
                         return "Unloaded " + name(old);
                     }
                     file = local(args.length == 3 ? args[2] : original.getName());
+                    break;
                 }
-                default -> throw new IllegalArgumentException(USAGE);
+                default: throw new IllegalArgumentException(USAGE);
             }
             D description = inspect(file, old);
             if (old != null) unload(old);

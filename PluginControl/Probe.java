@@ -37,9 +37,10 @@ public final class Probe extends Control<String, String> {
         p.execute("reload", "Test");
         p.execute("unload", "Test");
         require(p.stops == 2 && p.active == null, "Wrong lifecycle");
-        var main = Class.forName("top.luotiany1.plugincontrol." + args[1], false, Probe.class.getClassLoader());
+        Class<?> main = Class.forName("top.luotiany1.plugincontrol." + args[1], false, Probe.class.getClassLoader());
         main.getDeclaredMethods();
-        var manager = Class.forName(args[2], false, Probe.class.getClassLoader());
+        for (Class<?> nested : main.getDeclaredClasses()) nested.getDeclaredMethods();
+        Class<?> manager = Class.forName(args[2], false, Probe.class.getClassLoader());
         for (int i = 3; i < args.length; i++) manager.getDeclaredField(args[i]);
         System.out.println("OK " + args[0] + " " + manager.getProtectionDomain().getCodeSource());
     }

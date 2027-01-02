@@ -1,6 +1,6 @@
-# PluginControl 1.0.0
+# PluginControl
 
-从本目录运行 `./build.ps1`，使用 JDK 25 和现有开发服依赖。用 Java 17 字节码分别打包 Spigot 与 BungeeCord 入口。首次安装管理器需要对应服务正常启动一次。
+从本目录运行 `./build.ps1`，使用 JDK 25 和现有开发服依赖。Spigot 1.0.1 使用 Java 8 字节码，离线测试需能调用 `java8`。BungeeCord 1.0.0 使用 Java 17 字节码。首次安装管理器需要对应服务正常启动一次。
 
 仅在本地服务控制台执行，目标文件名不含空格，插件名取描述文件的 name。
 

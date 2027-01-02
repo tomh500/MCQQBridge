@@ -75,7 +75,7 @@ public final class SpigotControl extends JavaPlugin {
         void sync() throws Exception {
             try {
                 getServer().getClass().getMethod("syncCommands").invoke(getServer());
-                for (var player : getServer().getOnlinePlayers()) player.updateCommands();
+                for (org.bukkit.entity.Player player : getServer().getOnlinePlayers()) player.updateCommands();
             } catch (NoSuchMethodException legacy) {
                 // Legacy commands use the live map directly.
             }
@@ -99,11 +99,11 @@ public final class SpigotControl extends JavaPlugin {
             URLClassLoader loader = (URLClassLoader) plugin.getClass().getClassLoader();
             require(loader.getClass().getName().equals("org.bukkit.plugin.java.PluginClassLoader"),
                     "Unsupported class loader");
-            var plugins = (List<?>) field(SimplePluginManager.class, manager, "plugins");
-            var names = (Map<?,?>) field(SimplePluginManager.class, manager, "lookupNames");
-            var map = (SimpleCommandMap) field(SimplePluginManager.class, manager, "commandMap");
-            var commands = (Map<?,?>) field(SimpleCommandMap.class, map, "knownCommands");
-            var loaders = (List<?>) field(JavaPluginLoader.class, plugin.getPluginLoader(), "loaders");
+            List<?> plugins = (List<?>) field(SimplePluginManager.class, manager, "plugins");
+            Map<?,?> names = (Map<?,?>) field(SimplePluginManager.class, manager, "lookupNames");
+            SimpleCommandMap map = (SimpleCommandMap) field(SimplePluginManager.class, manager, "commandMap");
+            Map<?,?> commands = (Map<?,?>) field(SimpleCommandMap.class, map, "knownCommands");
+            List<?> loaders = (List<?>) field(JavaPluginLoader.class, plugin.getPluginLoader(), "loaders");
             manager.disablePlugin(plugin);
             require(!plugin.isEnabled(), "Disable failed");
             HandlerList.unregisterAll(plugin);
@@ -111,12 +111,16 @@ public final class SpigotControl extends JavaPlugin {
             getServer().getServicesManager().unregisterAll(plugin);
             getServer().getMessenger().unregisterIncomingPluginChannel(plugin);
             getServer().getMessenger().unregisterOutgoingPluginChannel(plugin);
-            for (var permission : plugin.getDescription().getPermissions())
+            for (org.bukkit.permissions.Permission permission : plugin.getDescription().getPermissions())
                 if (manager.getPermission(permission.getName()) == permission) manager.removePermission(permission);
-            var owned = new HashSet<Command>();
-            for (Object value : commands.values())
-                if (value instanceof Command c && ((c instanceof PluginIdentifiableCommand id
-                        && id.getPlugin() == plugin) || c.getClass().getClassLoader() == loader)) owned.add(c);
+            Set<Command> owned = new HashSet<Command>();
+            for (Object value : commands.values()) {
+                if (!(value instanceof Command)) continue;
+                Command c = (Command) value;
+                if ((c instanceof PluginIdentifiableCommand
+                        && ((PluginIdentifiableCommand) c).getPlugin() == plugin)
+                        || c.getClass().getClassLoader() == loader) owned.add(c);
+            }
             commands.values().removeIf(owned::contains);
             for (Command c : owned) c.unregister(map);
             names.values().removeIf(p -> p == plugin);
@@ -132,7 +136,7 @@ public final class SpigotControl extends JavaPlugin {
             try {
                 dependencies(manager, d.getName(), d.getDepend(), d.getSoftDepend());
                 plugin.onLoad();
-                for (var permission : plugin.getDescription().getPermissions()) manager.addPermission(permission);
+                for (org.bukkit.permissions.Permission permission : plugin.getDescription().getPermissions()) manager.addPermission(permission);
                 manager.enablePlugin(plugin);
                 require(plugin.isEnabled(), "Enable failed");
                 sync();
