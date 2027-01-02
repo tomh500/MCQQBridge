@@ -1,4 +1,4 @@
-# GALThirst 0.1.14
+# GALThirst 0.1.15
 
 面向 Spigot 26.2、26.3 和 Java 25 的饮水玩法插件。后端需要 SpigotMaster，兼容旧版 SpigotMasterGAL 0.4.8。Java 资源包声明兼容 Minecraft 26.2 至 26.3（格式 88.0 至 97.1）。
 
@@ -11,7 +11,9 @@
 - 口渴值低时限制冲刺与饱食回血，耗尽后受到脱水伤害。和平难度会自动补水。
 - 双手均可用玻璃瓶、木杯、空陶碗或空水壶取水。天然水质受高度和流动状态影响。熔炉和营火可以净化瓶装水。主手拿装水容器、副手拿滤网时，潜行右键可提高水质。
 - 水瓶（含原版水瓶）、陶碗、木杯和水壶最多堆叠 64 个，包括空容器和所有水质、剩余份数。不同水质或剩余份数分别堆叠。旧物品在背包、打开的容器或拾取时自动更新；每次取水、饮用或过滤只转换一件，背包放不下时掉落转换后的物品。
-- 普通滤网提高一级，木炭滤网提高两级，最高三级。四次有效过滤后变成脏滤网。线与脏滤网可合成普通滤网。全新滤网也可在工作台一次净化未达到净化级的水瓶或木杯，滤网作为原料消耗。低水质可能引发恶心、饥饿或中毒，牛奶和西瓜片也可补水。
+- 普通滤网使用 8 次，木炭滤网使用 16 次，相同剩余次数可以堆叠。潜行过滤和工作台净化都会消耗一次使用次数。脏滤网加线可以恢复为普通滤网。
+- 在背包的 2×2 合成栏左上、左下和右下放木板，一次合成 4 个木杯。单件转换后留在手上，成组使用时优先并入背包同类物品。
+- 普通主世界同等活动下耗水降至原来的四分之一，下界降至原来的八分之一。
 - 发布通用状态栏能力的客户端收到水滴状态。其他客户端通过原版动作栏显示口渴。输入 `/thirst` 查看储备，`/thirst items` 查看取水和制作方法。管理员可用 `/thirst give <物品 ID>` 领取测试物品。
 
 所有品质的水瓶使用原版药水外观。Java 资源包把 GAL 的水瓶模型 ID 指向原版药水，基岩映射只包含非药水物品。模型定义没有覆盖普通水瓶。陶碗、木杯、水壶和滤网使用红砖作为载体。
@@ -50,7 +52,7 @@
 python build-pack.py
 ~~~
 
-输出 build/GALThirst-0.1.14.jar、GALThirst-reference-local-resource-pack.zip、GALThirst-reference-local.json 和 GALThirst-reference-local.mcpack。后两项分别放入 Geyser 的 custom_mappings 和 packs。见[跨端指南](../../crossplay/docs/ClientContent.md)。
+输出 build/GALThirst-0.1.15.jar、GALThirst-reference-local-resource-pack.zip、GALThirst-reference-local.json 和 GALThirst-reference-local.mcpack。后两项分别放入 Geyser 的 custom_mappings 和 packs。见[跨端指南](../../crossplay/docs/ClientContent.md)。
 
 ### 堆叠回归
 

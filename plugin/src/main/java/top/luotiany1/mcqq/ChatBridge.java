@@ -67,7 +67,7 @@ public final class ChatBridge implements Listener {
                 return context.getSender().map(account -> ChatFormat.gamePrefix(account.getServerName(), ChatFormat.isBedrock(account.getUniqueId()), Boolean.TRUE.equals(saidSource.get()))).orElse("");
             }));
         }
-        plugin.getProxy().getScheduler().schedule(plugin, this::poll, 1, 1, TimeUnit.SECONDS);
+        plugin.getProxy().getScheduler().schedule(plugin, this::poll, 500, 500, TimeUnit.MILLISECONDS);
         plugin.getProxy().getScheduler().schedule(plugin, this::pollRemoteCommands, 1, 1, TimeUnit.SECONDS);
     }
 

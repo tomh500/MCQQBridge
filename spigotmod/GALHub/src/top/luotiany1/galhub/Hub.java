@@ -115,6 +115,10 @@ public final class Hub extends JavaPlugin implements Listener {
         return p!=null?p:Bukkit.getPluginManager().getPlugin("SpigotMasterGAL");
     }
     private void loadPreference(Player player) {
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (connected(player) && saidMc()!=null && player.hasPermission("mcqq.said"))
+                player.sendPluginMessage(this,"mcqq:chatprefs",new byte[]{5});
+        }, 5L);
         UUID id=player.getUniqueId();
         Preference value=new Preference(localReopen(player));preferences.put(id,value);
         try {
@@ -348,14 +352,14 @@ public final class Hub extends JavaPlugin implements Listener {
     private void guide(Player p,boolean filters) {
         Page page=new Page(filters?"过滤与净化":"取水与容器",filters?"主手持水，副手持滤网，潜行右击过滤":"手持容器右击水源，水质受环境影响");
         if (filters) {
-            page.add("普通滤网 · 水质 +1",PAPER,()->tip(p,"普通滤网","四根木棍围住线，可过滤四次",true));
-            page.add("木炭滤网 · 水质 +2",PAPER,()->tip(p,"木炭滤网","四根木棍围住木炭，可过滤四次",true));
+            page.add("普通滤网 · 8 次",PAPER,()->tip(p,"普通滤网","四根木棍围住线，一次净化，能用 8 次",true));
+            page.add("木炭滤网 · 16 次",PAPER,()->tip(p,"木炭滤网","四根木棍围住木炭，一次净化，能用 16 次",true));
             page.add("修复脏滤网",PAPER,()->tip(p,"修复滤网","将脏滤网与线合成普通滤网",true));
             page.add("煮沸瓶装水",GLASS_BOTTLE,()->tip(p,"煮沸瓶装水","用熔炉或营火净化未达最高水质的水瓶",true));
         } else {
             page.add("玻璃瓶",GLASS_BOTTLE,()->tip(p,"玻璃瓶","三块玻璃摆成 V 形，可取水和酿造",false));
-            page.add("木杯",GLASS_BOTTLE,()->tip(p,"木杯","五块木板摆成 U 形，可反复取水",false));
-            page.add("水壶 · 五份",GLASS_BOTTLE,()->tip(p,"水壶","三张皮革摆成 V 形，每份补充三点",false));
+            page.add("木杯",GLASS_BOTTLE,()->tip(p,"木杯","三块木板摆成 L 形做 4 个，背包就能做。每杯补 8 点",false));
+            page.add("水壶 · 五份",GLASS_BOTTLE,()->tip(p,"水壶","三张皮革摆成 V 形，每份补充 6 点",false));
             page.add("陶碗",GLASS_BOTTLE,()->tip(p,"陶碗","合成三个黏土球制成生陶碗，再烧制",false));
         }
         show(p,page.back(()->water(p)));
