@@ -1,6 +1,6 @@
 name: MCQQBridge
 main: top.luotiany1.mcqq.MCQQBridge
-version: 2.0.7
+version: 2.0.11
 author: luotiany
 depends: [LuckPerms]
 softDepends: [floodgate, BungeeChat]
