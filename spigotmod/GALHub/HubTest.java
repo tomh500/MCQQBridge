@@ -3,7 +3,41 @@ package top.luotiany1.galhub;
 import java.util.*;
 
 public final class HubTest {
+    public static class LegacyPhantoms {
+        boolean active=true;
+        public boolean phantomsEnabled(org.bukkit.entity.Player player) {return active;}
+        public void setPhantoms(org.bukkit.entity.Player player,boolean value) {active=value;}
+    }
+    public static final class CoolingPhantoms extends LegacyPhantoms {
+        long seconds;
+        public long phantomCooldownSeconds(org.bukkit.entity.Player player) {return seconds;}
+        @Override public void setPhantoms(org.bukkit.entity.Player player,boolean value) {
+            if(seconds>0) return;
+            super.setPhantoms(player,value);seconds=1800;
+        }
+    }
     public static void main(String[] ignored) throws Exception {
+        LegacyPhantoms legacy=new LegacyPhantoms();
+        assert PhantomSettings.read(legacy,null).cooldown==-1;
+        assert PhantomSettings.read(legacy,null).remaining().contains("旧版本");
+        assert !PhantomSettings.toggle(legacy,null).active;
+        CoolingPhantoms cooling=new CoolingPhantoms();
+        assert PhantomSettings.read(cooling,null).active;
+        PhantomSettings.State off=PhantomSettings.toggle(cooling,null);
+        assert !off.active && off.cooldown==1800;
+        PhantomSettings.State rejected=PhantomSettings.toggle(cooling,null);
+        assert !rejected.active && rejected.cooldown==1800 : "a rejected toggle must retain the real state";
+        cooling.active=true;cooling.seconds=120;
+        assert PhantomSettings.toggle(cooling,null).active : "cooldown must also preserve the enabled state";
+        cooling.seconds=0;cooling.active=true;
+        assert PhantomSettings.read(cooling,null).active;
+        cooling.active=false;
+        assert PhantomSettings.toggle(cooling,null).active : "toggle must re-read changes made since the page opened";
+        cooling.seconds=61;
+        assert PhantomSettings.read(cooling,null).remaining().equals("剩余 1 分 1 秒");
+        cooling.seconds=0;
+        assert PhantomSettings.read(cooling,null).remaining().equals("当前可切换");
+        assert off.hint().contains("仅关闭幻翼后可合成替代配方") && off.hint().contains("30 分钟");
         AfkPackets.Idle idle=new AfkPackets.Idle(new org.bukkit.Location(null,10,64,10));
         assert idle.drop(10,64,10);
         assert !idle.drop(10.3,64,10);
