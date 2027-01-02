@@ -12,8 +12,37 @@ import org.bukkit.scoreboard.*;
 public final class Status extends JavaPlugin implements Listener {
  private final Map<UUID,Scoreboard> boards=new HashMap<>(),previous=new HashMap<>();
  private Location village;
+ private int networkCount=-1;
+ private long countAt, lastSample;
+ private String tps="…";
+ private void sample() {
+  long now=System.nanoTime();
+  if(lastSample!=0) tps=String.format(Locale.ROOT,"%.1f",Math.min(20,100_000_000_000.0/(now-lastSample)));
+  lastSample=now;
+  if(Bukkit.getOnlinePlayers().isEmpty()){networkCount=-1;return;}
+  try {
+   java.io.ByteArrayOutputStream buf=new java.io.ByteArrayOutputStream();
+   java.io.DataOutputStream out=new java.io.DataOutputStream(buf);
+   out.writeUTF("PlayerCount");out.writeUTF("ALL");
+   Bukkit.getOnlinePlayers().iterator().next().sendPluginMessage(this,"BungeeCord",buf.toByteArray());
+  } catch(java.io.IOException ex){getLogger().warning(ex.toString());}
+ }
+ private String online(){
+  return networkCount>=0 && System.nanoTime()-countAt<15_000_000_000L?Integer.toString(networkCount):"…";
+ }
  private StatisticsExport statistics;
  public void onEnable(){
+  getServer().getMessenger().registerOutgoingPluginChannel(this,"BungeeCord");
+  getServer().getMessenger().registerIncomingPluginChannel(this,"BungeeCord",(channel,player,bytes)->{
+   try {
+    java.io.DataInputStream in=new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes));
+    if("PlayerCount".equals(in.readUTF()) && "ALL".equals(in.readUTF())){
+     int count=in.readInt();
+     if(count>=0 && in.available()==0){networkCount=count;countAt=System.nanoTime();}
+    }
+   } catch(java.io.IOException ignored){}
+  });
+  Bukkit.getScheduler().runTaskTimer(this,this::sample,1,100);
   statistics=new StatisticsExport(this);
   saveDefaultConfig();getServer().getPluginManager().registerEvents(this,this);
   getServer().getPluginManager().registerEvents(new GuestProtection(),this);
@@ -94,8 +123,8 @@ public final class Status extends JavaPlugin implements Listener {
   }
   if(getConfig().getBoolean("scoreboard.yield-to-game",true)&&p.getScoreboard()!=owned&&p.getScoreboard().getObjective(DisplaySlot.SIDEBAR)!=null)return;
   if(owned!=null&&p.getScoreboard()!=owned){previous.put(p.getUniqueId(),p.getScoreboard());p.setScoreboard(owned);}
-  Scoreboard b=boards.get(p.getUniqueId());if(b==null){b=Bukkit.getScoreboardManager().getNewScoreboard();Objective o=b.registerNewObjective("galstatus","dummy");o.setDisplayName("§b圣旮旯群组服");o.setDisplaySlot(DisplaySlot.SIDEBAR);for(int i=0;i<11;i++){String key=ChatColor.values()[i].toString();Team t=b.registerNewTeam("line"+i);t.addEntry(key);o.getScore(key).setScore(11-i);}boards.put(p.getUniqueId(),b);p.setScoreboard(b);}
-  String[] lines={"§f"+p.getName(),"§7所在：§f"+serverName(),"§7生命：§c"+(int)Math.ceil(p.getHealth())+" §7饥饿：§6"+p.getFoodLevel(),"§7等级：§a"+p.getLevel(),"§7玩家击杀：§f"+stat(p,"PLAYER_KILLS"),"§7生物击杀：§f"+stat(p,"MOB_KILLS"),"§7死亡次数：§f"+stat(p,"DEATHS"),"§7游戏时间：§f"+playTime(p),"§7在线：§f"+Bukkit.getOnlinePlayers().size(),"§8────────────","§e输入 /cd 打开菜单"};
+  Scoreboard b=boards.get(p.getUniqueId());if(b==null){b=Bukkit.getScoreboardManager().getNewScoreboard();Objective o=b.registerNewObjective("galstatus","dummy");o.setDisplayName("§b圣旮旯群组服");o.setDisplaySlot(DisplaySlot.SIDEBAR);for(int i=0;i<12;i++){String key=ChatColor.values()[i].toString();Team t=b.registerNewTeam("line"+i);t.addEntry(key);o.getScore(key).setScore(12-i);}boards.put(p.getUniqueId(),b);p.setScoreboard(b);}
+  String[] lines={"§f"+p.getName(),"§7所在：§f"+serverName(),"§7生命：§c"+(int)Math.ceil(p.getHealth())+" §7饥饿：§6"+p.getFoodLevel(),"§7等级：§a"+p.getLevel(),"§7玩家击杀：§f"+stat(p,"PLAYER_KILLS"),"§7生物击杀：§f"+stat(p,"MOB_KILLS"),"§7死亡次数：§f"+stat(p,"DEATHS"),"§7游戏时间：§f"+playTime(p),"§7全服在线：§f"+online(),"§7TPS：§f"+tps,"§8────────────","§e输入 /cd 打开菜单"};
   for(int i=0;i<lines.length;i++){String v=lines[i];if(v.length()>32)v=v.substring(0,32);Team t=b.getTeam("line"+i);int cut=Math.min(16,v.length());if(cut>0&&v.charAt(cut-1)=='§')cut--;String prefix=v.substring(0,cut),suffix=ChatColor.getLastColors(prefix)+v.substring(cut);if(suffix.length()>16)suffix=suffix.substring(0,16);if(!prefix.equals(t.getPrefix()))t.setPrefix(prefix);if(!suffix.equals(t.getSuffix()))t.setSuffix(suffix);}
  }
  public void onDisable(){if(statistics!=null){for(Player p:Bukkit.getOnlinePlayers())statistics.capture(p,false);statistics.close();}for(Player p:Bukkit.getOnlinePlayers())if(p.getScoreboard()==boards.get(p.getUniqueId())&&previous.containsKey(p.getUniqueId()))p.setScoreboard(previous.get(p.getUniqueId()));boards.clear();previous.clear();}

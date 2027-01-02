@@ -1,0 +1,4 @@
+name: GALFarm
+version: 0.1.0
+main: top.luotiany1.galfarm.Farm
+api-version: '1.21'
