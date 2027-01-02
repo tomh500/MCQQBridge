@@ -1,4 +1,4 @@
-# GALThirst 0.1.16
+# GALThirst 0.1.17
 
 面向 Spigot 26.2、26.3 和 Java 25 的饮水玩法插件。后端需要 SpigotMaster，兼容旧版 SpigotMasterGAL 0.4.8。Java 资源包声明兼容 Minecraft 26.2 至 26.3（格式 88.0 至 97.1）。
 
@@ -7,7 +7,8 @@
 ## 玩法
 
 - 生存和冒险模式下有 20 点口渴值。活动增加消耗，先扣解渴储备，再扣口渴值。下界消耗更快。重连保留状态，死亡重生后恢复初始值。
-- 在 `/cd` 饮水菜单切换玩法，或使用 `/thirst off` 和 `/thirst on`。关闭后口渴和储备保持满格，隐藏水条并停止口渴惩罚。个人选择随玩家数据保存。
+- 在 `/cd` 饮水菜单切换玩法，或使用 `/thirst off` 和 `/thirst on`。关闭后保留口渴、储备和累计消耗，隐藏水条并停止口渴惩罚；重新开启继续原值。实际切换后需等待 60 秒才能再次切换，同状态命令不刷新冷却。个人选择、原值和冷却随玩家数据保存，关闭期间死亡重生也不补水。管理员显式补满仍可修改保存值。
+- 骑乘期间使用动作栏显示水条，兼容会隐藏骑乘 HUD 的现有客户端；下坐骑继续原值。AFK 暂停消耗时仍显示水条。
 - 口渴值低时限制冲刺与饱食回血，耗尽后每 10 秒受到 1 点脱水伤害（半颗心），生命值大于 10 点时才会扣血。和平难度会自动补水。Essentials AFK 期间暂停耗水和脱水伤害。
 - 双手均可用玻璃瓶、木杯、空陶碗或空水壶取水。天然水质受高度和流动状态影响。熔炉和营火可以净化瓶装水。主手拿装水容器、副手拿滤网时，潜行右键可提高水质。
 - 水瓶（含原版水瓶）、陶碗、木杯和水壶最多堆叠 64 个，包括空容器和所有水质、剩余份数。不同水质或剩余份数分别堆叠。旧物品在背包、打开的容器或拾取时自动更新；每次取水、饮用或过滤只转换一件，背包放不下时掉落转换后的物品。
@@ -52,13 +53,15 @@
 python build-pack.py
 ~~~
 
-输出 build/GALThirst-0.1.16.jar、GALThirst-reference-local-resource-pack.zip、GALThirst-reference-local.json 和 GALThirst-reference-local.mcpack。后两项分别放入 Geyser 的 custom_mappings 和 packs。见[跨端指南](../../crossplay/docs/ClientContent.md)。
+输出 build/GALThirst-0.1.17.jar、GALThirst-reference-local-resource-pack.zip、GALThirst-reference-local.json 和 GALThirst-reference-local.mcpack。后两项分别放入 Geyser 的 custom_mappings 和 packs。见[跨端指南](../../crossplay/docs/ClientContent.md)。
 
 ### 堆叠回归
 
 先运行 `tests/verify.ps1` 检查水分和原版酿造。在现有生存开发服通过 `start.bat` 启动并加载新 JAR 后，运行 `tests/verify-stack.ps1 -ServerPid <开发服 Java PID>`。探针在该服主线程检查各水质、空杯壶及水壶 1 至 5 份容量的 64 个上限、旧物品迁移、原版水瓶、烹饪配方、主副手单件转换和满背包掉落，不创建服务器、玩家或修改世界。
 
 0.1.13 已通过上述回归，并在开发服 SpigotMaster 0.4.10、正式服 SpigotMasterGAL 0.4.8 上完成启动检查。尚未用真实玩家逐项操作验收。
+
+`tests/RidingToggleProbe.java` 是仅控制台可运行的开发服探针，要求现有开发服绑定 127.0.0.1，测试账号为 `QA_ThirstRide`。将其单独打成临时插件并声明 `thirstprobe` 命令后，依次运行 `thirstprobe prepare`、热重载饮水、`thirstprobe reload`、测试账号断线重连、`thirstprobe reconnect`、`thirstprobe ride`。检查关闭期间重生事件与 tick 不改数值、60 秒冷却与同状态命令、重复热重载回调数量、重连持久化、真实盔甲架/船的上下载具，以及已协商客户端的动作栏回退。临时载具不落盘，卸载探针时移除；完成后卸载并移出测试 JAR。该探针不启动服务器。图标和动作栏的真人视觉仍需实际客户端确认。
 
 ### 原 MOD 素材的本地构建
 

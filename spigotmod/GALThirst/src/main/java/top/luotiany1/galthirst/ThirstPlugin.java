@@ -60,6 +60,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     private static final Gson JSON = new Gson();
     private NamespacedKey stateKey;
     private NamespacedKey disabledKey;
+    private NamespacedKey toggleAfterKey;
     private NamespacedKey purityKey;
     private NamespacedKey itemKey;
     private NamespacedKey servingsKey;
@@ -74,6 +75,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     public void onEnable() {
         stateKey = new NamespacedKey(this, "hydration");
         disabledKey = key("disabled");
+        toggleAfterKey = key("toggle_after");
         purityKey = new NamespacedKey(this, "purity");
         itemKey = new NamespacedKey(this, "item_id");
         servingsKey = new NamespacedKey(this, "servings");
@@ -308,7 +310,6 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     }
 
     private Hydration read(Player player) {
-        if (disabled(player)) return new Hydration(FULL, FULL, 0);
         int[] saved = player.getPersistentDataContainer().get(stateKey, PersistentDataType.INTEGER_ARRAY);
         if (saved == null || saved.length != 3) {
             return new Hydration(FULL, 5, 0);
@@ -318,7 +319,6 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     }
 
     private void write(Player player, Hydration state) {
-        if (disabled(player)) state = new Hydration(FULL, FULL, 0);
         player.getPersistentDataContainer().set(stateKey, PersistentDataType.INTEGER_ARRAY,
                 new int[]{state.thirst(), state.reserve(), state.exhaustion()});
     }
@@ -351,7 +351,10 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     }
 
     private void showBar(Player player) {
-        if (bridge.sdk().content().supportsStatus(player) || api.canSendEvent(player, HUD_ACTION)) {
+        if (!active(player)) return;
+        // Existing clients hide their status rows while riding, including seats.
+        if (!player.isInsideVehicle() && (bridge.sdk().content().supportsStatus(player)
+                || api.canSendEvent(player, HUD_ACTION))) {
             return;
         }
         int thirst = read(player).thirst();
@@ -367,6 +370,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
             ItemStack cursor = player.getItemOnCursor();
             if (normalizeContainer(cursor)) player.setItemOnCursor(cursor);
             if (!active(player) || afk(player)) {
+                showBar(player);
                 publish(player);
                 continue;
             }
@@ -511,7 +515,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onRespawn(PlayerRespawnEvent event) {
-        write(event.getPlayer(), new Hydration(FULL, 5, 0));
+        if (!disabled(event.getPlayer())) write(event.getPlayer(), new Hydration(FULL, 5, 0));
     }
 
     @EventHandler(priority = EventPriority.HIGH)
@@ -817,9 +821,9 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     }
 
     public String hydrationStatus(Player player) {
-        if (disabled(player)) return "饮水玩法已关闭 · 口渴值 20/20";
         Hydration state = read(player);
-        return "口渴值 " + state.thirst() + "/" + FULL + " · 解渴储备 " + state.reserve() + "/" + FULL;
+        return (disabled(player) ? "饮水玩法已关闭 · 已保留" : "") + "口渴值 " + state.thirst() + "/" + FULL
+                + " · 解渴储备 " + state.reserve() + "/" + FULL;
     }
 
     @Override
@@ -830,12 +834,25 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         }
         if (args.length == 1 && List.of("on", "off", "toggle").contains(args[0].toLowerCase(java.util.Locale.ROOT))) {
             boolean off = args[0].equalsIgnoreCase("toggle") ? !disabled(player) : args[0].equalsIgnoreCase("off");
+            if (off == disabled(player)) {
+                player.sendMessage(off ? "饮水玩法已经关闭，原口渴值已保留。" : "饮水玩法已经开启。");
+                return true;
+            }
+            long now = System.currentTimeMillis();
+            long remaining = player.getPersistentDataContainer().getOrDefault(toggleAfterKey, PersistentDataType.LONG, 0L) - now;
+            if (remaining > 0) {
+                player.sendMessage("请等待 " + ((remaining + 999) / 1000) + " 秒后再切换饮水玩法。");
+                return true;
+            }
+            write(player, read(player));
             if (off) {
                 player.getPersistentDataContainer().set(disabledKey, PersistentDataType.BYTE, (byte) 1);
-                write(player, new Hydration(FULL, FULL, 0));
             } else player.getPersistentDataContainer().remove(disabledKey);
+            player.getPersistentDataContainer().set(toggleAfterKey, PersistentDataType.LONG, now + 60_000L);
             publish(player);
-            player.sendMessage(off ? "饮水玩法已关闭，口渴值保持满格。输入 /thirst on 恢复。" : "饮水玩法已开启。");
+            if (!off) showBar(player);
+            player.sendMessage(off ? "饮水玩法已关闭，原口渴值已保留。60 秒后可用 /thirst on 恢复。"
+                    : "饮水玩法已开启，继续使用保留的口渴值。60 秒后可再次切换。");
             return true;
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("refill")) {
