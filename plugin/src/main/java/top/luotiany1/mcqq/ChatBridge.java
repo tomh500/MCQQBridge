@@ -2,6 +2,7 @@ package top.luotiany1.mcqq;
 
 import com.google.gson.*;
 import dev.aura.bungeechat.api.account.AccountManager;
+import dev.aura.bungeechat.api.enums.ChannelType;
 import dev.aura.bungeechat.api.account.BungeeChatAccount;
 import dev.aura.bungeechat.api.placeholder.BungeeChatContext;
 import dev.aura.bungeechat.api.placeholder.PlaceHolder;
@@ -67,12 +68,12 @@ public final class ChatBridge implements Listener {
                 return context.getSender().map(account -> ChatFormat.gamePrefix(account.getServerName(), ChatFormat.isBedrock(account.getUniqueId()), Boolean.TRUE.equals(saidSource.get()))).orElse("");
             }));
         }
-        plugin.getProxy().getScheduler().schedule(plugin, this::poll, 1, 1, TimeUnit.SECONDS);
+        plugin.getProxy().getScheduler().schedule(plugin, this::poll, 500, 500, TimeUnit.MILLISECONDS);
         plugin.getProxy().getScheduler().schedule(plugin, this::pollRemoteCommands, 1, 1, TimeUnit.SECONDS);
     }
 
     private List<String> servers() { return plugin.chatConfig().getStringList("chat-bridge.servers"); }
-    private boolean enabled() {
+    boolean enabled() {
         return plugin.chatConfig() != null && plugin.chatConfig().getBoolean("chat-bridge.enabled", false)
             && plugin.getProxy().getPluginManager().getPlugin("BungeeChat") != null;
     }
@@ -336,11 +337,31 @@ public final class ChatBridge implements Listener {
         } finally { commandBusy = false; }
     }
 
-    @EventHandler(priority = net.md_5.bungee.event.EventPriority.LOWEST)
+    static boolean publicChannel(ChannelType channel, java.util.function.BooleanSupplier local,
+                                 java.util.function.BooleanSupplier global) {
+        return channel == ChannelType.LOCAL ? local.getAsBoolean()
+                : channel == ChannelType.GLOBAL && global.getAsBoolean();
+    }
+
+    // BungeeChat consumes GLOBAL at 32 and LOCAL at 64.
+    @EventHandler(priority = 31)
     public void publicChat(ChatEvent event) {
-        if (enabled() && event.getSender() instanceof ProxiedPlayer && !event.isCommand()) {
-            checkChat((ProxiedPlayer) event.getSender(), event.getMessage());
+        if (!enabled() || !(event.getSender() instanceof ProxiedPlayer) || event.isCommand()) return;
+        ProxiedPlayer player=(ProxiedPlayer)event.getSender();
+        Server server=player.getServer();
+        if (!event.isCancelled() && server!=null && plugin.routesToMc(player)
+                && servers().contains(server.getInfo().getName())
+                && AccountManager.getAccount(player.getUniqueId()).filter(account ->
+                    publicChannel(account.getChannelType(),
+                        () -> MessagesService.getLocalPredicate().test(account),
+                        () -> MessagesService.getGlobalPredicate().test(account))).isPresent()) {
+            byte[] text=event.getMessage().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] payload=java.nio.ByteBuffer.allocate(text.length+1).put((byte)4).put(text).array();
+            event.setCancelled(true);
+            server.sendData("mcqq:chatprefs",payload);
+            return;
         }
+        checkChat(player,event.getMessage());
     }
 
     private void checkChat(ProxiedPlayer sender, String text) {
