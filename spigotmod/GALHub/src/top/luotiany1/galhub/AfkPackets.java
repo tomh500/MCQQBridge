@@ -12,7 +12,7 @@ final class AfkPackets extends ChannelInboundHandlerAdapter {
     private final Bindings bindings;
     private final Object handle, listener;
     private final Runnable wake;
-    private volatile Location anchor;
+    private volatile Idle gate;
     private volatile boolean closed;
 
     AfkPackets(Hub hub,Player player,Runnable wake) throws ReflectiveOperationException {
@@ -24,11 +24,11 @@ final class AfkPackets extends ChannelInboundHandlerAdapter {
         channel.pipeline().addBefore("packet_handler",NAME,this);
     }
 
-    void enable(Location location) {if(anchor==null) anchor=location.clone();}
-    void reanchor(Location location) {if(anchor!=null && location!=null) anchor=location.clone();}
-    void disable() {anchor=null;}
+    void enable(Location location) {if(gate==null) gate=new Idle(location);}
+    void reanchor(Location location) {if(gate!=null && location!=null) gate=new Idle(location);}
+    void disable() {gate=null;}
     void close() {
-        closed=true;anchor=null;
+        closed=true;gate=null;
         if(channel.pipeline().context(this)!=null) channel.pipeline().remove(this);
     }
 
@@ -37,9 +37,21 @@ final class AfkPackets extends ChannelInboundHandlerAdapter {
                 && (Math.abs(x-ax)>1.0E-7 || Math.abs(y-ay)>1.0E-7 || Math.abs(z-az)>1.0E-7);
     }
 
+    static final class Idle {
+        final Location anchor;
+        volatile boolean waking;
+        Idle(Location location) {anchor=location.clone();}
+        boolean drop(double x,double y,double z) {
+            return !waking && Double.isFinite(x) && Double.isFinite(y) && Double.isFinite(z)
+                    && !moved(anchor.getX(),anchor.getY(),anchor.getZ(),x,y,z);
+        }
+        void beginWake() {waking=true;}
+    }
+
     @Override public void channelRead(ChannelHandlerContext ctx,Object message) throws Exception {
-        Location at=anchor;
-        if(closed || at==null) {ctx.fireChannelRead(message);return;}
+        Idle current=gate;
+        if(closed || current==null || current.waking) {ctx.fireChannelRead(message);return;}
+        Location at=current.anchor;
         boolean moving=false;
         if(bindings.flying.isInstance(message)) {
             double x=(double)bindings.x.invoke(message,at.getX());
@@ -50,14 +62,18 @@ final class AfkPackets extends ChannelInboundHandlerAdapter {
                 ctx.fireChannelRead(message);return;
             }
             moving=moved(at.getX(),at.getY(),at.getZ(),x,y,z);
-            if(!moving) return;
+            if(current.drop(x,y,z)) return;
         } else if(bindings.input!=null && bindings.input.isInstance(message)) {
             Object keys=bindings.keys.invoke(message);
             for(Method key:bindings.movementKeys) if((boolean)key.invoke(keys)) {moving=true;break;}
         }
-        if(moving) ctx.fireChannelRead(bindings.wrap(message,listener,handle,()->{
-            if(!closed && hub.isEnabled()) wake.run();
-        }));
+        if(moving) {
+            // Netty can receive a return-to-anchor packet before the queued wake runs.
+            current.beginWake();
+            ctx.fireChannelRead(bindings.wrap(message,listener,handle,()->{
+                if(!closed && gate==current && hub.isEnabled()) wake.run();
+            }));
+        }
         else ctx.fireChannelRead(message);
     }
 
