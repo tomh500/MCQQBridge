@@ -12,7 +12,6 @@ from .chat_alert_review import Reviewer
 
 NOTICE = "可能有待处理事项"
 log = logging.getLogger(__name__)
-log.setLevel(logging.INFO)
 
 # Only complete statements about the notification mechanism qualify. A report
 # or an unrelated trigger appended to one must still go through review.
@@ -65,7 +64,7 @@ def sounds_like(text, syllables):
 
 
 class Alerts:
-    def __init__(self, path, *, qq=False):
+    def __init__(self, path):
         data = yaml.safe_load(Path(path).read_text(encoding="utf-8-sig"))
         self.groups = set(data["groups"])
         self.words = [compact(str(w)) for w in data["words"]]
@@ -75,22 +74,7 @@ class Alerts:
         if not all(self.words) or not all(self.sounds) or any(p.search("") for p in self.patterns):
             raise ValueError("empty chat rule")
 
-        self.qq_filter = None
-        if qq:
-            from .qq_filter import QQFilter
-            self.qq_filter = QQFilter(Path(path).parent / "data", data["words"])
-            log.info("QQ filter loaded red=%d direct=%d A=%d", self.qq_filter.red_count,
-                     len(self.qq_filter.direct), len(self.qq_filter.highest))
-
-    def level(self, text):
-        if self.qq_filter and (level := self.qq_filter.level(text)):
-            return level
-        return "黄线" if self._legacy_matches(text) else None
-
     def matches(self, text):
-        return self.level(text) is not None
-
-    def _legacy_matches(self, text):
         value = compact(text[:2000])
         # Latin abbreviations must not match inside unrelated words or identifiers.
         latin = unicodedata.normalize("NFKD", text[:2000].casefold())
@@ -105,13 +89,13 @@ class Alerts:
         return any(sounds_like(value, line) for line in self.sounds)
 
 
-def configured(cfg, *, qq=False):
+def configured(cfg):
     path = cfg.get("chat_alerts_file")
     owners = cfg.get("bot_roles", {}).get("owners", [])
     if not path or len(owners) != 1 or not re.fullmatch("[0-9a-fA-F]{32}", owners[0]):
         return None
     try:
-        return Alerts(path, qq=qq)
+        return Alerts(path)
     except Exception as exc:
         log.error("Chat alerts disabled (%s)", type(exc).__name__)
         return None

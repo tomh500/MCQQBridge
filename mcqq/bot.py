@@ -6,7 +6,6 @@ import re
 import hashlib
 import hmac
 import base64
-from urllib.parse import quote
 from botpy.http import Route
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -103,7 +102,7 @@ class QQBot(botpy.Client):
     def __init__(self, settings, **kwargs):
         super().__init__(**kwargs)
         self.settings = settings
-        self.chat_alerts = chat_alerts.configured(settings, qq=True)
+        self.chat_alerts = chat_alerts.configured(settings)
         self.afterglow = Afterglow(settings["afterglow_connection"]) if settings.get("features", {}).get("private_ai", False) else None
         self.group_names = {}
         self.seen = OrderedDict()
@@ -1080,44 +1079,23 @@ class QQBot(botpy.Client):
         if not alerts or self.settings["chat_bridge"]["group_aliases"].get(group) not in alerts.groups:
             return
         try:
-            owner = self.settings["bot_roles"]["owners"][0]
-            if member.casefold() == owner.casefold():
-                return
-            # Never join text across mentions or normalize sounds for a deletion.
-            if alerts.qq_filter and alerts.qq_filter.highest_hit(text):
-                status = "无法自动处理"
-                if group and event_id not in ("", "None", ".", "..", None):
-                    try:
-                        route = Route("DELETE", "/v2/groups/{group_id}/messages/{message_id}",
-                                      group_id=quote(group, safe=""), message_id=quote(event_id, safe=""))
-                        await asyncio.wait_for(self.api._http.request(route), timeout=3)
-                        status = "已尝试自动处理"
-                    except Exception as error:
-                        log.warning("Group recall unconfirmed (%s)", type(error).__name__)
-                        status = "已尝试自动处理，撤回未确认"
-                speaker = f'<qqbot-at-user id="{member}" />' if chat_mentions.OPENID.fullmatch(member) else "该成员"
-                await self.api.post_group_message(group_openid=group, msg_type=2, markdown={
-                    "content": f'<qqbot-at-user id="{owner}" /> {speaker} 触发了A类违规，{status}，请复核'})
-                return
             text = GROUP_MENTION.sub("", text).strip()
-            if not text or text.startswith("/") or chat_alerts.alarm_feedback(text):
+            if not text or text.startswith("/"):
+                return
+            owner = self.settings["bot_roles"]["owners"][0]
+            if member.casefold() == owner.casefold() or chat_alerts.alarm_feedback(text):
                 return
             created = time.time() if created is None else created
             previous = alerts.reviewer.remember(group, member, text, event_id, created)
-            if level := await asyncio.to_thread(alerts.level, text):
-                if level == "红线直报":
-                    verdict = "direct"
-                else:
-                    ai = getattr(self, "group_ai", None)
-                    verdict = await alerts.reviewer.review(getattr(ai, "config", {}), group, member, text, previous,
-                        history=getattr(ai, "history", None), event_id=event_id, created=created)
+            if await asyncio.to_thread(alerts.matches, text):
+                ai = getattr(self, "group_ai", None)
+                verdict = await alerts.reviewer.review(getattr(ai, "config", {}), group, member, text, previous,
+                    history=getattr(ai, "history", None), event_id=event_id, created=created)
                 if verdict == "normal":
                     log.info("Owner notice suppressed decision=normal")
                     return
                 from .chat_alert_review import ABUSE_NOTICE
                 warning = ABUSE_NOTICE + "\n" if verdict == "abuse" else ""
-                if alerts.qq_filter:
-                    warning = f"【{level}】" + warning
                 identity = ""
                 if member and chat_mentions.OPENID.fullmatch(member):
                     name = chat_mentions.label(nickname) if isinstance(nickname, str) else ""

@@ -295,10 +295,7 @@ async def dispatch(bot, uid, text):
             rows = db.execute("SELECT * FROM master_audit ORDER BY rowid DESC LIMIT ?", (count,))
             return "\n".join(f"{datetime.fromtimestamp(t, BEIJING):%m-%d %H:%M} {a} {r}" for t,a,r in rows) or "暂无记录"
     if text == "提醒 重载":
-        fresh = await asyncio.to_thread(chat_alerts.Alerts, cfg["chat_alerts_file"], qq=True)
-        current = getattr(bot.chat_alerts, "qq_filter", None)
-        if current and not current.files.issubset(fresh.qq_filter.files):
-            return "重载失败，保留原词表"
+        fresh = await asyncio.to_thread(chat_alerts.Alerts, cfg["chat_alerts_file"])
         if not (await bot.call_service("/v1/chat/reload", {})).get("ok"):
             return "重载失败，保留原词表"
         bot.chat_alerts = fresh
