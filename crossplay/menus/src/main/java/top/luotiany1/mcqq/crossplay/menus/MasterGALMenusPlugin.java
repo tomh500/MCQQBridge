@@ -9,7 +9,7 @@ import top.luotiany1.mcqq.crossplay.SpigotMaster;
 public final class MasterGALMenusPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
-        Plugin masterGalPlugin = getServer().getPluginManager().getPlugin("SpigotMaster");
+        Plugin masterGalPlugin = getServer().getPluginManager().getPlugin(getDescription().getDepend().get(0));
         if (!(masterGalPlugin instanceof SpigotMaster)) {
             getLogger().warning("SpigotMaster is required; disabling the optional menu adapter.");
             getServer().getPluginManager().disablePlugin(this);

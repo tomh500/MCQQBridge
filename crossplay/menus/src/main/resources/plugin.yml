@@ -1,6 +1,6 @@
 name: MasterGALMenus
 main: top.luotiany1.mcqq.crossplay.menus.MasterGALMenusPlugin
-version: 0.4.3
+version: 0.4.4
 description: Optional Bedrock forms for audited menus.
 depend: [SpigotMaster]
 softdepend: [BedWars1058, ChestCommands, GadgetsMenu, NeteasePets]

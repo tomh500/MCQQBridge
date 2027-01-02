@@ -9,6 +9,7 @@ param(
     [ValidateSet('8', '25')]
     [string]$JavaRelease = '8',
     [string]$OutputDirectory = "$PSScriptRoot/build",
+    [switch]$LegacySpigotName,
     [switch]$WithApiIndex
 )
 
@@ -36,6 +37,11 @@ $common = @(Get-ChildItem -LiteralPath "$PSScriptRoot/common/src/main/java" -Rec
     ForEach-Object { $_.FullName })
 $suffix = if ($JavaRelease -eq '25') { '-java25' } else { '' }
 $spigotName = "SpigotMaster-0.4.18$suffix"
+$menuSuffix = ''
+if ($LegacySpigotName) {
+    $spigotName = $spigotName.Replace('SpigotMaster-', 'SpigotMasterGAL-')
+    $menuSuffix = '-legacy'
+}
 $artifactNames = @{ spigot = $spigotName; bungee = "BungeeMaster-0.3.13$suffix" }
 
 try {
@@ -47,6 +53,13 @@ try {
         & javac --release $JavaRelease -Xlint:-options -encoding UTF-8 -classpath $classpaths[$module] -d $classes @common @sources
         if ($LASTEXITCODE) { throw "javac failed for $module" }
         Copy-Item -Path "$source/resources/*" -Destination $classes
+        if ($module -eq 'spigot' -and $LegacySpigotName) {
+            # Bukkit 1.12 does not resolve provides aliases.
+            $descriptor = "$classes/plugin.yml"
+            $metadata = [IO.File]::ReadAllText($descriptor)
+            $metadata = $metadata.Replace('name: SpigotMaster', 'name: SpigotMasterGAL').Replace('provides: [SpigotMasterGAL]', '')
+            [IO.File]::WriteAllText($descriptor, $metadata)
+        }
         if ($module -eq 'spigot' -and $WithApiIndex) {
             if (!(Test-Path "$PSScriptRoot/build/sdk/api-index/versions.tsv")) {
                 & python "$PSScriptRoot/sdk/generate.py"
@@ -70,7 +83,12 @@ try {
         & javac --release $JavaRelease -Xlint:-options -encoding UTF-8 -classpath $menuClasspath -d $menuClasses @menuSources
         if ($LASTEXITCODE) { throw 'javac failed for MasterGALMenus' }
         Copy-Item -Path "$menuSource/resources/*" -Destination $menuClasses
-        $menuArtifact = "$build/MasterGALMenus-0.4.3$suffix.jar"
+        if ($LegacySpigotName) {
+            $descriptor = "$menuClasses/plugin.yml"
+            $metadata = [IO.File]::ReadAllText($descriptor).Replace('depend: [SpigotMaster]', 'depend: [SpigotMasterGAL]')
+            [IO.File]::WriteAllText($descriptor, $metadata)
+        }
+        $menuArtifact = "$build/MasterGALMenus-0.4.4$suffix$menuSuffix.jar"
         & jar --create --file $menuArtifact -C $menuClasses .
         if ($LASTEXITCODE) { throw 'jar failed for MasterGALMenus' }
         Write-Output $menuArtifact
