@@ -124,6 +124,8 @@ public class InteractionTest {
     plugin.resource(new PlayerResourcePackStatusEvent(guest, PlayerResourcePackStatusEvent.Status.FAILED_DOWNLOAD));
     assert !plugin.loaded.contains(guest) && !plugin.pendingPacks.containsKey(guest);
     verify(guest).sendMessage(contains("扑克牌模型资源未能加载"));
+    plugin.onCommand(guest, null, "ddz", new String[] {"pack"});
+    verify(guest).performCommand("galpack");
     // Each displayed card and button must project back to its own clickable slot.
     Rack projection = mock(Rack.class, CALLS_REAL_METHODS);
     field(Rack.class, projection, "eye", new org.bukkit.util.Vector(12, 65, -8));

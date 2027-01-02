@@ -360,7 +360,7 @@ public final class Ddz extends JavaPlugin implements Listener {
       }
       if (!loaded.contains(p) && p instanceof org.bukkit.craftbukkit.v1_12_R1.entity.CraftPlayer && Bukkit.getPlayer(p.getUniqueId()) == p) {
         pendingPacks.put(p, this);
-        master.requestResourcePack(p);
+        p.performCommand("galpack");
         p.sendMessage("§e正在加载扑克牌模型，加载完成后自动入座。若失败可再次右键牌桌重试。");
         return;
       }
@@ -368,7 +368,7 @@ public final class Ddz extends JavaPlugin implements Listener {
       u.lastSwing = System.nanoTime();
       users.put(p, u);
       list.add(u);
-      say(p.getName() + " 入座 · " + status() + " · 右键菜单 /ddz leave 退出");
+      say(p.getName() + " 入座 · " + status() + " · 左键点牌和按钮 /ddz leave 退出");
       if (!loaded.contains(p)) master.requestResourcePack(p);
       if (list.size() == 3) {
         for (User who : new ArrayList<>(list)) {
@@ -612,7 +612,7 @@ public final class Ddz extends JavaPlugin implements Listener {
       if (
         !p.getInventory().addItem(item(Material.WOOD, ITEM)).isEmpty()
       ) p.sendMessage("背包已满");
-    } else if (op.equals("pack")) master.requestResourcePack(p);
+    } else if (op.equals("pack")) p.performCommand("galpack");
     else if (op.equals("join") && u == null) {
       Table t = tables
         .values()

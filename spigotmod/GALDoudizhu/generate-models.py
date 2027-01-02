@@ -12,6 +12,10 @@ def write(path, value):
 
 
 entries, overrides = [], []
+# Font textures live outside item/ and block/, so the block atlas must include them.
+write('assets/minecraft/atlases/blocks.json', {
+    'sources': [{'type': 'minecraft:directory', 'source': 'ddz', 'prefix': 'ddz/'}]
+})
 for kind, count, base in [('card', 45, 600000), ('button', 7, 600100)]:
     for i in range(count):
         texture = f'minecraft:ddz/{"c" if kind == "card" else "b"}{i}'
