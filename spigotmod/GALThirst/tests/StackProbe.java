@@ -100,6 +100,29 @@ public final class StackProbe {
         check(boil.getInputChoice().test(vanilla), "boil old vanilla bottle");
         call(plugin, "normalizeContainer", new Class<?>[]{ItemStack.class}, vanilla);
         check(boil.getInputChoice().test(vanilla), "boil new vanilla bottle");
+        ShapedRecipe cups = (ShapedRecipe) Bukkit.getRecipe(new NamespacedKey("galthirst", "cup"));
+        check(cups.getResult().getAmount()==4, "cup yield");
+        var cupGrid = java.util.stream.StreamSupport.stream(recipes.spliterator(),false)
+                .map(row -> row.getAsJsonObject()).filter(row -> "galthirst:cup".equals(row.get("id").getAsString()))
+                .findFirst().orElseThrow().getAsJsonArray("inputs");
+        for (int i=0;i<9;i++) {
+            var options = cupGrid.get(i).getAsJsonArray();
+            if (i==0 || i==3 || i==4) check(options.size()>0 && options.get(0).getAsJsonObject().get("item").getAsString().endsWith("_planks"),"cup plank");
+            else check(options.size()==0,"cup empty cell");
+        }
+        for (String kind : List.of("sand_filter", "charcoal_filter")) {
+            ItemStack tool = ceramic(plugin, kind, -1, 0);
+            for (int n = 0; n < (kind.equals("sand_filter") ? 8 : 16); n++) {
+                for (String type : List.of("cup", "bottle")) {
+                    ShapelessRecipe recipe = (ShapelessRecipe) Bukkit.getRecipe(new NamespacedKey("galthirst","filter_water_"+type));
+                    ItemStack current = tool;
+                    check(recipe.getChoiceList().stream().anyMatch(choice -> choice.test(current)), "filter wear " + n);
+                }
+                check(tool.getMaxStackSize()==64, "filter stack");
+                tool = (ItemStack)call(plugin,"wear",new Class<?>[]{ItemStack.class},tool);
+            }
+            check(tool.isSimilar(ceramic(plugin, "dirty_filter", -1, 0)), "spent filter");
+        }
         ItemStack full = ceramic(plugin, "canteen", 3, 5);
         ItemStack partial = ceramic(plugin, "canteen", 3, 4);
         check(!full.isSimilar(partial), "different serving counts stay separate");
@@ -119,6 +142,10 @@ public final class StackProbe {
                         if (method.getName().equals("getItem") && args[0] instanceof EquipmentSlot) return bag.getItem(heldSlot);
                         if (method.getName().equals("setItem") && args[0] instanceof EquipmentSlot) {
                             bag.setItem(heldSlot, (ItemStack) args[1]); return null;
+                        }
+                        if (method.getName().equals("getItem")) return bag.getItem((Integer) args[0]);
+                        if (method.getName().equals("setItem")) {
+                            bag.setItem((Integer) args[0], (ItemStack) args[1]); return null;
                         }
                         return method.invoke(bag, args);
                     });
