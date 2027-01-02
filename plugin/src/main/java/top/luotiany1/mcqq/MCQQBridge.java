@@ -37,6 +37,8 @@ public final class MCQQBridge extends Plugin implements Listener {
     private ChatPreferences chatPreferences;
     private MuteSync muteSync;
     private WordFilter wordFilter;
+    boolean chatAvailable() { return chat!=null && chat.enabled(); }
+    boolean routesToMc(ProxiedPlayer player) { return chatPreferences!=null && chatPreferences.routesToMc(player); }
     WordFilter wordFilter() { return wordFilter; }
     Configuration chatConfig() { return configured ? config : null; }
     private final ThreadPoolExecutor workers = new ThreadPoolExecutor(4, 4, 0,

@@ -38,6 +38,20 @@ public final class ChatPreferences implements Listener {
     private final MCQQBridge plugin;
     private final ConcurrentHashMap<UUID,Integer> modes = new ConcurrentHashMap<>();
 
+    private final McGroupSessions<net.md_5.bungee.api.connection.Server> mcGroup = new McGroupSessions<>();
+
+    boolean routesToMc(ProxiedPlayer player) {
+        return mcGroup.active(player.getUniqueId(),player.getServer());
+    }
+
+    @EventHandler public void disconnect(net.md_5.bungee.api.event.PlayerDisconnectEvent event) {
+        mcGroup.remove(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler public void switchServer(net.md_5.bungee.api.event.ServerSwitchEvent event) {
+        mcGroup.remove(event.getPlayer().getUniqueId());
+    }
+
     ChatPreferences(MCQQBridge plugin) {
         this.plugin = plugin;
         plugin.getProxy().registerChannel("mcqq:chatprefs");
@@ -81,12 +95,23 @@ public final class ChatPreferences implements Listener {
         byte[] data=event.getData();
         if (data.length==1 && data[0]==1) {
             plugin.getProxy().getPluginManager().dispatchCommand(player,"ignoremsg");
-        } else if (data.length==5 && (data[0]==0 || data[0]==1)) {
+        } else if (data.length==5 && (data[0]==0 || data[0]==1 || data[0]==3)) {
             int request=java.nio.ByteBuffer.wrap(data,1,4).getInt();
             if (data[0]==1) plugin.getProxy().getPluginManager().dispatchCommand(player,"ignoremsg");
-            byte[] reply=java.nio.ByteBuffer.allocate(6).put((byte)2).putInt(request)
-                .put((byte)(int)modes.getOrDefault(player.getUniqueId(),0)).array();
-            player.getServer().sendData("mcqq:chatprefs",reply);
+            net.md_5.bungee.api.connection.Server server=(net.md_5.bungee.api.connection.Server)event.getSender();
+            String name=server.getInfo().getName();
+            // Legacy menus expect exactly six bytes and only use positive IDs.
+            boolean available=request<0 && ("lobby".equals(name) || "survival".equals(name)) && plugin.chatAvailable();
+            if (available && data[0]==3) {
+                mcGroup.toggle(player.getUniqueId(),server);
+                player.sendMessage(new TextComponent(routesToMc(player)
+                    ? "已开启普通聊天同步到 MC 群（/saidmc），切服或下线后自动关闭。"
+                    : "已关闭普通聊天同步到 MC 群。"));
+            }
+            java.nio.ByteBuffer reply=java.nio.ByteBuffer.allocate(available?7:6).put((byte)2).putInt(request)
+                .put((byte)(int)modes.getOrDefault(player.getUniqueId(),0));
+            if (available) reply.put((byte)(routesToMc(player)?1:0));
+            server.sendData("mcqq:chatprefs",reply.array());
         }
     }
 

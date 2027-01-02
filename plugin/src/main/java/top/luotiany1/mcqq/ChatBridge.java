@@ -72,7 +72,7 @@ public final class ChatBridge implements Listener {
     }
 
     private List<String> servers() { return plugin.chatConfig().getStringList("chat-bridge.servers"); }
-    private boolean enabled() {
+    boolean enabled() {
         return plugin.chatConfig() != null && plugin.chatConfig().getBoolean("chat-bridge.enabled", false)
             && plugin.getProxy().getPluginManager().getPlugin("BungeeChat") != null;
     }
@@ -336,11 +336,24 @@ public final class ChatBridge implements Listener {
         } finally { commandBusy = false; }
     }
 
-    @EventHandler(priority = net.md_5.bungee.event.EventPriority.LOWEST)
+    // After filtering, before BungeeChat consumes global chat at priority 32.
+    @EventHandler(priority = 31)
     public void publicChat(ChatEvent event) {
-        if (enabled() && event.getSender() instanceof ProxiedPlayer && !event.isCommand()) {
-            checkChat((ProxiedPlayer) event.getSender(), event.getMessage());
+        if (!enabled() || !(event.getSender() instanceof ProxiedPlayer) || event.isCommand()) return;
+        ProxiedPlayer player=(ProxiedPlayer)event.getSender();
+        Server server=player.getServer();
+        if (!event.isCancelled() && server!=null && plugin.routesToMc(player)
+                && servers().contains(server.getInfo().getName())
+                && AccountManager.getAccount(player.getUniqueId()).filter(account ->
+                    account.getChannelType()==dev.aura.bungeechat.api.enums.ChannelType.GLOBAL
+                    && MessagesService.getGlobalPredicate().test(account)).isPresent()) {
+            byte[] text=event.getMessage().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] payload=java.nio.ByteBuffer.allocate(text.length+1).put((byte)4).put(text).array();
+            event.setCancelled(true);
+            server.sendData("mcqq:chatprefs",payload);
+            return;
         }
+        checkChat(player,event.getMessage());
     }
 
     private void checkChat(ProxiedPlayer sender, String text) {
