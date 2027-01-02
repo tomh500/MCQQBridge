@@ -86,7 +86,7 @@ public final class ClientContent implements ClientModInitializer {
                 reset();
             }
         }));
-        HudElementRegistry.attachElementBefore(VanillaHudElements.FOOD_BAR, id("server_status_rows"),
+        HudElementRegistry.attachElementBefore(VanillaHudElements.HEALTH_BAR, id("server_status_rows"),
                 (graphics, delta) -> { display.render(graphics); render(graphics); });
     }
 
@@ -151,7 +151,7 @@ public final class ClientContent implements ClientModInitializer {
         var client = Minecraft.getInstance();
         rows.values().removeIf(row -> System.nanoTime() - row.updated() > 3_000_000_000L);
         if (rows.isEmpty() || client.player == null || client.gameMode == null
-                || !client.gameMode.canHurtPlayer() || client.player.isPassenger()) {
+                || !client.gameMode.canHurtPlayer()) {
             return;
         }
         int y = graphics.guiHeight() - 49;
