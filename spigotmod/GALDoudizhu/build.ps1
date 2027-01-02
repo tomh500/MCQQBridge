@@ -14,5 +14,5 @@ if(Test-Path Test.java){
 }
 jar --create --file build/ddz.zip --no-manifest -C pack .
 if($LASTEXITCODE){throw 'pack'}
-jar --create --file build/GALDoudizhu-0.1.4.jar -C build/classes top plugin.yml config.yml
+jar --create --file build/GALDoudizhu-0.1.5.jar -C build/classes top plugin.yml config.yml
 if($LASTEXITCODE){throw 'jar'}

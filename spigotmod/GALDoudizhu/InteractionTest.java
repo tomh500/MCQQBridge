@@ -10,7 +10,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.block.*;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.EquipmentSlot;
-import top.luotiany1.mcqq.crossplay.SpigotMaster;
+import top.luotiany1.mcqq.crossplay.SpigotMasterGAL;
 
 // Exercise the actual event handlers without a world, network or a server process.
 public class InteractionTest {
@@ -31,7 +31,7 @@ public class InteractionTest {
     field(Ddz.class, plugin, "tables", new HashMap<>());
     field(Ddz.class, plugin, "users", new HashMap<>());
     field(Ddz.class, plugin, "loaded", new HashSet<>());
-    plugin.master = mock(SpigotMaster.class);
+    plugin.master = mock(SpigotMasterGAL.class);
     Block block = mock(Block.class);
     Location loc = mock(Location.class);
     when(loc.getBlock()).thenReturn(block);
@@ -84,8 +84,53 @@ public class InteractionTest {
     plugin.interact(left);
     verify(block).setType(Material.AIR);
     verify(plugin).removeTable(table);
+    Ddz.User user = mock(Ddz.User.class, CALLS_REAL_METHODS);
+    Rack rack = mock(Rack.class);
+    Seat seat = mock(Seat.class);
+    field(Ddz.User.class, user, "this$0", plugin);
+    field(Ddz.User.class, user, "table", table);
+    field(Ddz.User.class, user, "p", guest);
+    field(Ddz.User.class, user, "selected", new BitSet());
+    user.rack = rack;
+    user.seat = seat;
+    doNothing().when(user).bar();
+    Location eyes = new Location(null, 0, 0, 0);
+    when(seat.eyes(guest)).thenReturn(eyes);
+    when(rack.aim(eyes)).thenReturn(new Slot(0, -.47, 3, -1));
+    plugin.attack(user);
+    assert user.selected.get(3);
+    plugin.attack(user);
+    assert user.selected.get(3) : "duplicate swing must not toggle twice";
+    user.lastSwing = System.nanoTime() - 200_000_000L;
+    plugin.attack(user);
+    assert user.selected.isEmpty();
+    when(rack.aim(eyes)).thenReturn(new Slot(0, -1.43, -1, 0));
+    user.lastSwing = System.nanoTime() - 200_000_000L;
+    plugin.attack(user);
+    verify(table).action(user, 0);
+    assert user.selected.isEmpty();
+    plugin.users.put(guest, user);
+    when(rack.aim(eyes)).thenReturn(new Slot(0, -1.43, -1, 2));
+    plugin.interact(click);
+    verify(table).action(user, 2);
+    when(rack.aim(eyes)).thenReturn(null);
+    doNothing().when(user).menu();
+    plugin.interact(click);
+    verify(user).menu();
+    // Each displayed card and button must project back to its own clickable slot.
+    Rack projection = mock(Rack.class, CALLS_REAL_METHODS);
+    field(Rack.class, projection, "eye", new org.bukkit.util.Vector(12, 65, -8));
+    field(Rack.class, projection, "forward", new org.bukkit.util.Vector(0, 0, 1));
+    field(Rack.class, projection, "right", new org.bukkit.util.Vector(-1, 0, 0));
+    List<Slot> slots = Slot.layout(20, new int[] {0, 1, 2, 5, 6});
+    field(Rack.class, projection, "slots", slots);
+    for (Slot slot : slots) {
+      Location aim = new Location(null, 12, 65, -8);
+      aim.setDirection(new org.bukkit.util.Vector(-slot.x(), slot.y(), 2.05));
+      assert slot.equals(projection.aim(aim)) : slot;
+    }
     System.out.println(
-      "Cancelled queue click, default protection, active table protection and OP removal OK"
+      "Queue protection, mouse card toggle, left/right action clicks, menu and projected hit boxes OK"
     );
   }
 }

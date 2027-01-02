@@ -10,7 +10,7 @@ import org.bukkit.util.Vector;
 // Private card faces and action buttons share the same projection and hit boxes.
 final class Rack {
 
-  private static final double DEPTH = 3.15;
+  private static final double DEPTH = 2.05;
   private final EntityPlayer viewer;
   private final List<EntityArmorStand> markers = new ArrayList<>();
   private final List<Slot> slots = new ArrayList<>();
@@ -43,7 +43,7 @@ final class Rack {
     slots.clear();
   }
 
-  void draw(List<Integer> ids, BitSet selected, boolean art, int[] actions) {
+  void draw(List<Integer> ids, BitSet selected, int cursor, boolean art, int[] actions) {
     List<Slot> layout = Slot.layout(ids.size(), actions);
     if (!slots.equals(layout)) {
       clear();
@@ -55,14 +55,14 @@ final class Rack {
       if (slot.action() >= 0) {
         int a = slot.action();
         text = art
-          ? String.valueOf((char) (0xe150 + a))
+          ? "§f" + (char) (0xe150 + a)
           : "§e[ " + Ddz.LABELS[a] + " ]";
       } else {
-        int id = ids.get(i);
+        int rank = Round.rank(ids.get(i));
         text = art
-          ? String.valueOf((char) (0xe110 + id))
-          : (id % 2 == 1 ? "§c" : "§f") + Round.face(id);
-        if (selected.get(i)) text = "§e✓§f" + text;
+          ? "§f" + (char) (0xe110 + rank + (i == cursor ? 30 : selected.get(i) ? 15 : 0))
+          : (i == cursor ? "§b" : selected.get(i) ? "§e" : "§f") + "【" + Rules.NAMES[rank] + "】";
+        if (i == cursor && selected.get(i)) text = "§e✓§f" + text;
       }
       if (i >= markers.size()) {
         Vector center = eye
@@ -72,7 +72,7 @@ final class Rack {
         EntityArmorStand marker = new EntityArmorStand(
           viewer.world,
           center.getX(),
-          center.getY() + slot.y() - .40,
+          center.getY() + slot.y() - .5,
           center.getZ()
         );
         marker.setMarker(true);

@@ -1,7 +1,6 @@
 name: GALDoudizhu
 main: top.luotiany1.ddz.Ddz
-version: 0.1.4
-depend: [SpigotMaster]
+version: 0.1.5
 commands:
   ddz:
     aliases: [doudizhu, 斗地主]
@@ -9,4 +8,4 @@ commands:
 permissions:
   ddz.admin:
     default: op
-softdepend: [ViaVersion]
+softdepend: [ViaVersion, SpigotMaster, SpigotMasterGAL]

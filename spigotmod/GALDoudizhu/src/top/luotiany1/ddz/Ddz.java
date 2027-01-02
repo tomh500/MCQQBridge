@@ -46,15 +46,18 @@ public final class Ddz extends JavaPlugin implements Listener {
   final Map<Player, User> users = new HashMap<>();
   final Set<Player> modern = new HashSet<>();
   final Set<Player> loaded = new HashSet<>();
-  SpigotMaster master;
+  SpigotMasterGAL master;
   int tick;
 
   @Override
   public void onEnable() {
     saveDefaultConfig();
-    master = (SpigotMaster) Bukkit.getPluginManager().getPlugin(
-      "SpigotMaster"
-    );
+    org.bukkit.plugin.Plugin bridge = Bukkit.getPluginManager().getPlugin("SpigotMaster");
+    if (bridge == null) bridge = Bukkit.getPluginManager().getPlugin("SpigotMasterGAL");
+    if (!(bridge instanceof SpigotMasterGAL) || !bridge.isEnabled()) {
+      throw new IllegalStateException("斗地主需要已启用的 SpigotMaster");
+    }
+    master = (SpigotMasterGAL) bridge;
     for (String key : getConfig().getStringList("tables")) {
       String[] v = key.split(",");
       World w = Bukkit.getWorld(UUID.fromString(v[0]));
@@ -181,18 +184,31 @@ public final class Ddz extends JavaPlugin implements Listener {
       selected.clear();
       selected.or(table.game.hint(index()));
       if (selected.isEmpty()) p.sendMessage("§e没有能压过的牌，可跳过。");
+      else p.sendMessage("§a提示已选中 " + Rules.text(picked().stream().map(Round::rank).toList()));
     }
 
     void bar() {
       if (seat == null || hand().isEmpty()) return;
       Round g = table.game;
-      rack.draw(hand(), selected, art(p), g.options(index()));
-      String msg = selected.isEmpty()
-        ? "§f" + g.table + "  §7·  手牌 " + hand().size()
-        : "§e已选 " + Round.faces(picked());
+      Slot aimed = rack.aim(seat.eyes(p));
+      int cursor = aimed == null ? -1 : aimed.card();
+      boolean icons = art(p);
+      rack.draw(hand(), selected, cursor, icons, g.options(index()));
+      StringBuilder msg = new StringBuilder();
+      for (int i = 0; i < hand().size(); i++) {
+        int rank = Round.rank(hand().get(i));
+        if (icons) {
+          if (i == cursor && selected.get(i)) msg.append("§e▸");
+          msg.append("§f").append((char) (0xe110 + rank + (i == cursor ? 30 : selected.get(i) ? 15 : 0)));
+        } else msg.append(i == cursor ? "§b[" : selected.get(i) ? "§e" : "§f")
+          .append(selected.get(i) ? "↑" : "")
+          .append(Rules.NAMES[rank])
+          .append(i == cursor ? "]" : "")
+          .append(" ");
+      }
       p.spigot().sendMessage(
         ChatMessageType.ACTION_BAR,
-        TextComponent.fromLegacyText(msg)
+        TextComponent.fromLegacyText(msg.toString())
       );
     }
 
@@ -213,7 +229,7 @@ public final class Ddz extends JavaPlugin implements Listener {
         p,
         new GalMenu(
           "斗地主 · " + table.status(),
-          g == null ? "满三人自动发牌" : "已选 " + Round.faces(picked()),
+          g == null ? "满三人自动发牌" : "已选 " + Rules.text(picked().stream().map(Round::rank).toList()),
           buttons
         ),
         i -> {
@@ -402,7 +418,7 @@ public final class Ddz extends JavaPlugin implements Listener {
         timer.addPlayer(u.p);
         u.selected.clear();
 
-        u.p.sendMessage("§a左键点牌选取，点手牌下方按钮操作 · 每轮 25 秒");
+        u.p.sendMessage("§a对准手牌，左键选择或取消 · 左右键点击下方按钮 · 右键空白打开操作菜单 · 每轮 25 秒");
       }
       advance();
     }
@@ -603,7 +619,7 @@ public final class Ddz extends JavaPlugin implements Listener {
       if (
         !p.getInventory().addItem(item(Material.WOOD, ITEM)).isEmpty()
       ) p.sendMessage("背包已满");
-    } else if (op.equals("pack")) p.performCommand("spigotmaster:galpack");
+    } else if (op.equals("pack")) master.requestResourcePack(p);
     else if (op.equals("join") && u == null) {
       Table t = tables
         .values()
