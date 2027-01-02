@@ -49,6 +49,8 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     private static final int CONTAINER_STACK_SIZE = 64;
     private static final int CANTEEN_SERVINGS = 5;
     private static final int EXHAUSTION_STEP = 20000;
+    private static final java.util.Set<String> ARID_BIOMES = java.util.Set.of("desert", "badlands", "eroded_badlands",
+            "wooded_badlands", "savanna", "savanna_plateau", "windswept_savanna");
     private static final int[] NAUSEA = {10, 3, 0, 0};
     private static final int[] POISON = {2, 0, 0, 0};
     private static final String[] QUALITY = {"污水", "微浊水", "可饮用水", "净化水"};
@@ -70,6 +72,9 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     private SpigotMasterGAL bridge;
     private GalApi<Player> api;
     private MasterHooks hooks;
+    private record RegenRate(int original, int applied) {}
+    private final Map<java.util.UUID, RegenRate> regenRates = new java.util.HashMap<>();
+    private final Map<java.util.UUID, Integer> blockedRegenTicks = new java.util.HashMap<>();
 
     @Override
     public void onEnable() {
@@ -112,11 +117,14 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         api.onReady(player -> { if (isEnabled()) publish(player); });
         hooks.capture();
         getServer().getPluginManager().registerEvents(this, this);
+        getServer().getOnlinePlayers().forEach(this::updateRegeneration);
         getServer().getScheduler().runTaskTimer(this, this::tick, 20L, 20L);
     }
 
     @Override
     public void onDisable() {
+        getServer().getOnlinePlayers().forEach(this::restoreRegeneration);
+        blockedRegenTicks.clear();
         if (hooks != null) hooks.close();
         recipes.forEach(getServer()::removeRecipe);
         recipes.clear();
@@ -321,6 +329,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
     private void write(Player player, Hydration state) {
         player.getPersistentDataContainer().set(stateKey, PersistentDataType.INTEGER_ARRAY,
                 new int[]{state.thirst(), state.reserve(), state.exhaustion()});
+        updateRegeneration(player);
     }
 
     private boolean active(Player player) {
@@ -352,9 +361,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
 
     private void showBar(Player player) {
         if (!active(player)) return;
-        // Existing clients hide their status rows while riding, including seats.
-        if (!player.isInsideVehicle() && (bridge.sdk().content().supportsStatus(player)
-                || api.canSendEvent(player, HUD_ACTION))) {
+        if (bridge.sdk().content().supportsStatus(player) || api.canSendEvent(player, HUD_ACTION)) {
             return;
         }
         int thirst = read(player).thirst();
@@ -369,6 +376,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
             normalizeInventory(player.getOpenInventory().getTopInventory());
             ItemStack cursor = player.getItemOnCursor();
             if (normalizeContainer(cursor)) player.setItemOnCursor(cursor);
+            updateRegeneration(player);
             if (!active(player) || afk(player)) {
                 showBar(player);
                 publish(player);
@@ -488,13 +496,21 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
         if (player.getWorld().getTime() >= 13000) {
             multiplier *= 0.9;
         }
-        if (!player.isInWater() && player.getLocation().getBlock().getBiome().getKey().equals(NamespacedKey.minecraft("desert"))) {
+        NamespacedKey biome = player.getLocation().getBlock().getBiome().getKey();
+        boolean onLand = !player.isInWater();
+        if (onLand && biome.equals(NamespacedKey.minecraft("desert"))) {
             multiplier *= 1.25;
         }
+        multiplier *= consumptionScale(biome, onLand);
         if (player.hasPotionEffect(PotionEffectType.FIRE_RESISTANCE)) {
             multiplier *= 0.5;
         }
         write(player, state.spend((int) Math.round(Math.min(80, amount * multiplier) * 1000)));
+    }
+
+    static double consumptionScale(NamespacedKey biome, boolean onLand) {
+        return 1.60 * (onLand && biome.getNamespace().equals(NamespacedKey.MINECRAFT) && ARID_BIOMES.contains(biome.getKey())
+                ? 1.45 : 1.0);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -510,7 +526,49 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
                 && event.getEntity() instanceof Player player && active(player)
                 && read(player).thirst() < 4) {
             event.setCancelled(true);
+            blockedRegenTicks.put(player.getUniqueId(), player.getTicksLived());
         }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onRegenExhaustion(EntityExhaustionEvent event) {
+        if (event.getExhaustionReason() != EntityExhaustionEvent.ExhaustionReason.REGEN
+                || !(event.getEntity() instanceof Player player)) return;
+        Integer blockedTick = blockedRegenTicks.remove(player.getUniqueId());
+        // The core charges food exhaustion even when its preceding heal was cancelled.
+        if (blockedTick != null && blockedTick == player.getTicksLived()) event.setCancelled(true);
+    }
+
+    private void updateRegeneration(Player player) {
+        Hydration water = read(player);
+        if (!active(player) || water.thirst() == FULL && water.reserve() > 0) {
+            restoreRegeneration(player);
+            return;
+        }
+        RegenRate previous = regenRates.get(player.getUniqueId());
+        int current = player.getSaturatedRegenRate();
+        int original = previous != null && current == previous.applied() ? previous.original() : current;
+        int applied = Math.max(original, player.getUnsaturatedRegenRate());
+        regenRates.put(player.getUniqueId(), new RegenRate(original, applied));
+        player.setSaturatedRegenRate(applied);
+    }
+
+    private void restoreRegeneration(Player player) {
+        RegenRate previous = regenRates.remove(player.getUniqueId());
+        if (previous != null && player.getSaturatedRegenRate() == previous.applied()) {
+            player.setSaturatedRegenRate(previous.original());
+        }
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        updateRegeneration(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        restoreRegeneration(event.getPlayer());
+        blockedRegenTicks.remove(event.getPlayer().getUniqueId());
     }
 
     @EventHandler
@@ -849,6 +907,7 @@ public final class ThirstPlugin extends JavaPlugin implements Listener {
                 player.getPersistentDataContainer().set(disabledKey, PersistentDataType.BYTE, (byte) 1);
             } else player.getPersistentDataContainer().remove(disabledKey);
             player.getPersistentDataContainer().set(toggleAfterKey, PersistentDataType.LONG, now + 60_000L);
+            updateRegeneration(player);
             publish(player);
             if (!off) showBar(player);
             player.sendMessage(off ? "饮水玩法已关闭，原口渴值已保留。60 秒后可用 /thirst on 恢复。"

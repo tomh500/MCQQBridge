@@ -40,7 +40,7 @@ public final class RidingToggleProbe extends JavaPlugin {
     }
     private static void command(Player player, String text) { check(Bukkit.dispatchCommand(player, "galthirst:thirst " + text), text); }
     private void result(String phase) throws Exception {
-        Path out = Path.of("../../_work/reports/thirst-riding-20270102/" + phase + ".txt");
+        Path out = Path.of("../../_work/reports/thirst-rate-20270103/" + phase + ".txt");
         Files.writeString(out, "PASS\n" + String.join("\n", results) + "\n");
         getLogger().info("PASS " + phase);
     }
@@ -51,7 +51,7 @@ public final class RidingToggleProbe extends JavaPlugin {
             Player player = Bukkit.getPlayerExact("QA_ThirstRide");
             check(player != null, "QA_ThirstRide must be online");
             Plugin thirst = Bukkit.getPluginManager().getPlugin("GALThirst");
-            check(thirst != null && thirst.isEnabled() && thirst.getDescription().getVersion().equals("0.1.17"), "version");
+            check(thirst != null && thirst.isEnabled() && thirst.getDescription().getVersion().equals("0.1.18"), "version");
             var pdc = player.getPersistentDataContainer();
             if (args[0].equals("prepare")) {
                 playerId = player.getUniqueId();
@@ -101,20 +101,121 @@ public final class RidingToggleProbe extends JavaPlugin {
                     player.leaveVehicle(); seat.remove(); state(player);
                     fallback(thirst, player, false);
                 }
-                results.add("real armor-stand seat and boat mounts/dismounts preserve all water fields; negotiated clients receive riding fallback only while mounted");
+                results.add("real armor-stand seat and boat mounts/dismounts preserve all water fields; negotiated clients use their original HUD without action-bar substitution");
                 var essentials = Bukkit.getPluginManager().getPlugin("Essentials");
                 Object user = essentials.getClass().getMethod("getUser", Player.class).invoke(essentials, player);
                 user.getClass().getMethod("setAfk", boolean.class).invoke(user, true);
                 call(thirst, "tick", new Class<?>[0]); state(player);
                 user.getClass().getMethod("setAfk", boolean.class).invoke(user, false);
                 results.add("AFK tick keeps water frozen and continues HUD publishing"); result("ride");
+            } else if (args[0].equals("rate")) {
+                pdc.remove(OFF);
+                for (String biome : List.of("plains", "desert", "badlands", "eroded_badlands", "wooded_badlands",
+                        "savanna", "savanna_plateau", "windswept_savanna")) {
+                    rate(thirst, player, biome, false, false, false, false,
+                            biome.equals("plains") ? 1920 : biome.equals("desert") ? 3480 : 2784);
+                }
+                rate(thirst, player, "desert", true, false, false, false, 1920);
+                rate(thirst, player, "plains", false, true, false, false, 1728);
+                rate(thirst, player, "nether_wastes", false, false, true, false, 2880);
+                rate(thirst, player, "desert", false, false, false, true, 1740);
+                results.add("actual exhaust path: plains +60%, seven arid land biomes another +45% (2.32x); water/night/nether/fire-resistance modifiers retained");
+                result("rate");
+            } else if (args[0].equals("regen")) {
+                pdc.remove(OFF);
+                regen(thirst, player, 20, 5, 10, true);
+                regen(thirst, player, 19, 5, 80, true);
+                regen(thirst, player, 20, 0, 80, true);
+                regen(thirst, player, 3, 0, 80, false);
+                pdc.set(OFF, PersistentDataType.BYTE, (byte) 1);
+                call(thirst, "updateRegeneration", new Class<?>[]{Player.class}, player);
+                check(player.getSaturatedRegenRate() == 10, "off did not restore native fast rate");
+                regen(thirst, player, 3, 0, 10, true);
+                check(Arrays.equals(pdc.get(STATE, PersistentDataType.INTEGER_ARRAY), new int[]{3, 0, 0}), "off regen changed water");
+                pdc.remove(OFF);
+                pdc.set(STATE, PersistentDataType.INTEGER_ARRAY, new int[]{20, 1, 19999});
+                call(thirst, "updateRegeneration", new Class<?>[]{Player.class}, player);
+                resetFood(player);
+                nativeTicks(player, 10);
+                check(player.getHealth() == 11 && pdc.get(STATE, PersistentDataType.INTEGER_ARRAY)[1] == 0, "fast heal did not consume final reserve");
+                check(player.getSaturatedRegenRate() == 80, "exhausted reserve did not slow fast regen");
+                results.add("native FoodData.tick: 20+reserve fast heals at 10 ticks; thirst19 or no reserve slows to80; accepted heal charges water once; blocked heal charges neither food nor water; off preserves native fast regen");
+                result("regen");
+            } else if (args[0].equals("regenreload")) {
+                Object override = ((Map<?, ?>) field(thirst, "regenRates")).get(player.getUniqueId());
+                check(override != null && (int) call(override, "original", new Class<?>[0]) == 10, "reload lost original fast regen rate");
+                check(player.getSaturatedRegenRate() == 80, "reload lost water regen restriction");
+                results.add("hot reload restores original native rate before reapplying water restriction"); result("regenreload");
             }
         } catch (Throwable error) {
             getLogger().log(java.util.logging.Level.SEVERE, "FAIL", error);
-            try { Files.writeString(Path.of("../../_work/reports/thirst-riding-20270102/failure.txt"), error + "\n" + Arrays.toString(error.getStackTrace())); }
+            try { Files.writeString(Path.of("../../_work/reports/thirst-rate-20270103/failure.txt"), error + "\n" + Arrays.toString(error.getStackTrace())); }
             catch (Exception failure) { failure.printStackTrace(); }
         }
         return true;
+    }
+    private static Object food(Player player) throws Exception {
+        Object handle = player.getClass().getMethod("getHandle").invoke(player);
+        return handle.getClass().getMethod("getFoodData").invoke(handle);
+    }
+    private static void resetFood(Player player) throws Exception {
+        player.setHealth(10); player.setFoodLevel(20); player.setSaturation(20); player.setExhaustion(0);
+        Object food = food(player);
+        Field timer = food.getClass().getDeclaredField("tickTimer"); timer.setAccessible(true); timer.setInt(food, 0);
+    }
+    private static void nativeTicks(Player player, int ticks) throws Exception {
+        Object handle = player.getClass().getMethod("getHandle").invoke(player);
+        Object food = food(player); Method tick = food.getClass().getMethod("tick", handle.getClass());
+        for (int i = 0; i < ticks; i++) tick.invoke(food, handle);
+    }
+    private static void regen(Plugin thirst, Player player, int water, int reserve, int interval, boolean heals) throws Exception {
+        var pdc = player.getPersistentDataContainer();
+        int[] initial = {water, reserve, 0};
+        pdc.set(STATE, PersistentDataType.INTEGER_ARRAY, initial);
+        call(thirst, "updateRegeneration", new Class<?>[]{Player.class}, player);
+        check(player.getSaturatedRegenRate() == interval, "native regen interval " + water + "/" + reserve);
+        Object expected;
+        if (heals && !pdc.has(OFF)) {
+            call(thirst, "exhaust", new Class<?>[]{Player.class, double.class}, player, 6.0);
+            expected = call(thirst, "read", new Class<?>[]{Player.class}, player);
+            pdc.set(STATE, PersistentDataType.INTEGER_ARRAY, initial);
+        } else expected = call(thirst, "read", new Class<?>[]{Player.class}, player);
+        resetFood(player);
+        nativeTicks(player, interval - 1); check(player.getHealth() == 10, "regen too early");
+        nativeTicks(player, 1); check(player.getHealth() == (heals ? 11 : 10), "native healing outcome");
+        check(expected.equals(call(thirst, "read", new Class<?>[]{Player.class}, player)), "water charged twice or charged for blocked heal");
+        if (!heals) check(player.getExhaustion() == 0 && player.getSaturation() == 20, "blocked regen consumed food");
+    }
+    private static void rate(Plugin thirst, Player real, String biome, boolean water, boolean night,
+                             boolean nether, boolean fire, int cost) throws Exception {
+        var actual = real.getWorld();
+        org.bukkit.block.Biome selected = org.bukkit.Registry.BIOME.get(NamespacedKey.minecraft(biome));
+        check(selected != null, "missing biome " + biome);
+        var block = Proxy.newProxyInstance(org.bukkit.block.Block.class.getClassLoader(), new Class<?>[]{org.bukkit.block.Block.class},
+                (proxy, method, args) -> method.getName().equals("getBiome") ? selected : method.invoke(real.getLocation().getBlock(), args));
+        World world = (World) Proxy.newProxyInstance(World.class.getClassLoader(), new Class<?>[]{World.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "getTime" -> night ? 14000L : 1000L;
+            case "getEnvironment" -> nether ? World.Environment.NETHER : World.Environment.NORMAL;
+            case "getDifficulty" -> Difficulty.NORMAL;
+            case "getBlockAt" -> block;
+            default -> method.invoke(actual, args);
+        });
+        Player observed = (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[]{Player.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "getWorld" -> world;
+            case "getLocation" -> new Location(world, 0, 80, 0);
+            case "isInWater" -> water;
+            case "hasPotionEffect" -> fire && args[0] == org.bukkit.potion.PotionEffectType.FIRE_RESISTANCE;
+            default -> method.invoke(real, args);
+        });
+        real.getPersistentDataContainer().set(STATE, PersistentDataType.INTEGER_ARRAY, new int[]{20, 5, 0});
+        call(thirst, "exhaust", new Class<?>[]{Player.class, double.class}, observed, 1.0);
+        check(Arrays.equals(real.getPersistentDataContainer().get(STATE, PersistentDataType.INTEGER_ARRAY), new int[]{20, 5, cost}), "rate " + biome + " expected " + cost);
+        real.getPersistentDataContainer().set(STATE, PersistentDataType.INTEGER_ARRAY, new int[]{20, 5, 20000 - cost});
+        call(thirst, "exhaust", new Class<?>[]{Player.class, double.class}, observed, 1.0);
+        check(Arrays.equals(real.getPersistentDataContainer().get(STATE, PersistentDataType.INTEGER_ARRAY), new int[]{20, 4, 0}), "20k reserve threshold " + biome);
+        real.getPersistentDataContainer().set(STATE, PersistentDataType.INTEGER_ARRAY, new int[]{20, 0, 20000 - cost});
+        call(thirst, "exhaust", new Class<?>[]{Player.class, double.class}, observed, 1.0);
+        check(Arrays.equals(real.getPersistentDataContainer().get(STATE, PersistentDataType.INTEGER_ARRAY), new int[]{19, 0, 0}), "20k thirst threshold " + biome);
     }
     private static void fallback(Plugin thirst, Player real, boolean riding) throws Exception {
         Field apiField = thirst.getClass().getDeclaredField("api"); apiField.setAccessible(true);
@@ -133,7 +234,7 @@ public final class RidingToggleProbe extends JavaPlugin {
                 (proxy, method, args) -> method.getName().equals("spigot") ? spigot : method.invoke(real, args));
         try { apiField.set(thirst, negotiated); call(thirst, "showBar", new Class<?>[]{Player.class}, observed); }
         finally { apiField.set(thirst, original); }
-        check(sent[0] == (riding ? 1 : 0), "negotiated riding fallback " + riding);
+        check(sent[0] == 0, "negotiated client received action-bar substitution, riding=" + riding);
     }
     @Override public void onDisable() { vehicles.forEach(Entity::remove); }
 }
