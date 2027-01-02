@@ -6,6 +6,7 @@ import re
 import hashlib
 import hmac
 import base64
+from botpy.errors import ServerError
 from botpy.http import Route
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -462,19 +463,44 @@ class QQBot(botpy.Client):
                 text = chat_mentions.plain(plain_game_output(text))
             await self.send_group_text(group, text, translate=False)
 
+    async def deliver_chat_group(self, items, completed, retry_after):
+        group = items[0]["group"]
+        if time.monotonic() < retry_after.get(group, 0):
+            return
+        for item in items:
+            key = item["id"]
+            if key not in completed:
+                try:
+                    await self.deliver_game_chat(item)
+                except Exception as exc:
+                    # botpy exposes only the message for QQ error 11293.
+                    if isinstance(exc, ServerError) and "机器人非群成员" in str(exc):
+                        log.warning("Dropping chat %s: bot is not a group member", key)
+                    else:
+                        log.warning("Chat %s failed (%s), retrying group in 15s", key, type(exc).__name__)
+                        retry_after[group] = time.monotonic() + 15
+                        return
+                completed.add(key)
+            try:
+                await self.call_service("/v1/chat/ack-qq", {"ids": [key]})
+            except Exception as exc:
+                log.warning("Chat ACK %s failed (%s)", key, type(exc).__name__)
+                retry_after[group] = time.monotonic() + 15
+                return
+
     async def chat_delivery(self):
-        delivered = set()
+        completed = set()
+        retry_after = {}
         while True:
             try:
                 result = await self.call_service("/v1/chat/to-qq", {})
+                batches = {}
                 for item in result.get("messages", []):
-                    if item["id"] not in delivered:
-                        # No msg_id: this is an active group message, requiring QQ permission/quota.
-                        await self.deliver_game_chat(item)
-                        delivered.add(item["id"])
-                    await self.call_service("/v1/chat/ack-qq", {"ids": [item["id"]]})
-                if len(delivered) > 4096:
-                    delivered.clear()
+                    batches.setdefault(item["group"], []).append(item)
+                await asyncio.gather(*(
+                    self.deliver_chat_group(items, completed, retry_after)
+                    for items in batches.values()))
+                completed.intersection_update(item["id"] for item in result.get("messages", []))
             except asyncio.CancelledError:
                 raise
             except Exception as exc:

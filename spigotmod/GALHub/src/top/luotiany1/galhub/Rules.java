@@ -3,6 +3,10 @@ package top.luotiany1.galhub;
 import java.util.*;
 
 final class Rules {
+    static boolean mcGroupText(String text) {
+        return !text.trim().isEmpty() && !text.trim().startsWith("/") && text.length()<=2000
+            && text.chars().noneMatch(c->c<32);
+    }
     static String bwRoute(String raw) {
         switch(raw.toLowerCase(Locale.ROOT).trim()) {
             case "game": return "bedwars";

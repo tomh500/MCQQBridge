@@ -22,27 +22,47 @@ public final class Hub extends JavaPlugin implements Listener {
     private final Map<UUID,Preference> preferences=new HashMap<>();
     private final Map<UUID,Integer> chatModes=new HashMap<>();
     private final Map<UUID,ChatRequest> chatRequests=new HashMap<>();
+    private final Map<UUID,Boolean> mcGroup=new HashMap<>();
     private int nextChatRequest;
     private static final class ChatRequest {
         final int id; final Object token; final boolean render;
         ChatRequest(int id,Object token,boolean render){this.id=id;this.token=token;this.render=render;}
     }
-    private void requestChat(Player p,boolean toggle,boolean render) {
+    private void requestChat(Player p,int operation,boolean render) {
         if(!connected(p)) return;
-        ChatRequest request=new ChatRequest(++nextChatRequest,render?begin(p):null,render);
+        // Old proxies echo this opaque ID and only return the receive mode.
+        ChatRequest request=new ChatRequest(++nextChatRequest | Integer.MIN_VALUE,render?begin(p):null,render);
         chatRequests.put(p.getUniqueId(),request);
-        byte[] data=java.nio.ByteBuffer.allocate(5).put((byte)(toggle?1:0)).putInt(request.id).array();
+        byte[] data=java.nio.ByteBuffer.allocate(5).put((byte)operation).putInt(request.id).array();
         p.sendPluginMessage(this,"mcqq:chatprefs",data);
         Bukkit.getScheduler().runTaskLater(this,()->{
             if(!chatRequests.remove(p.getUniqueId(),request)) return;
-            chatModes.remove(p.getUniqueId());
+            chatModes.remove(p.getUniqueId());mcGroup.remove(p.getUniqueId());
             if(request.render && consume(p,request.token)) renderSettings(p);
         },40L);
     }
+    private Command saidMc() {
+        Plugin bridge=getServer().getPluginManager().getPlugin("MCQQSpigot");
+        if(bridge==null || !bridge.isEnabled()) return null;
+        try {
+            CommandMap map=(CommandMap)getServer().getClass().getMethod("getCommandMap").invoke(getServer());
+            Command command=map.getCommand("mcqqsaid:saidmc");
+            return command!=null && command.getClass().getClassLoader()==bridge.getClass().getClassLoader()?command:null;
+        } catch (ReflectiveOperationException ex) {return null;}
+    }
     private void chatReply(String channel,Player p,byte[] data) {
-        if(data.length!=6 || data[0]!=2 || data[5]<0 || data[5]>3) return;
+        if(data.length>1 && data[0]==4) {
+            Command command=saidMc();
+            if(command==null) {p.sendMessage("§c/saidmc 暂不可用，消息未发送。");return;}
+            String text=new String(data,1,data.length-1,java.nio.charset.StandardCharsets.UTF_8);
+            if(Rules.mcGroupText(text)) command.execute(p,"saidmc",new String[]{text});
+            return;
+        }
+        if((data.length!=6 && data.length!=7) || data[0]!=2 || data[5]<0 || data[5]>3) return;
         ChatRequest request=chatRequests.get(p.getUniqueId());
         if(request==null || request.id!=java.nio.ByteBuffer.wrap(data,1,4).getInt()) return;
+        if(data.length==7) mcGroup.put(p.getUniqueId(),data[6]==1);
+        else mcGroup.remove(p.getUniqueId());
         chatRequests.remove(p.getUniqueId());chatModes.put(p.getUniqueId(),(int)data[5]);
         if(request.render && consume(p,request.token)) renderSettings(p);
     }
@@ -69,7 +89,7 @@ public final class Hub extends JavaPlugin implements Listener {
 
     @Override public void onDisable() {
         if(afk!=null) afk.close();
-        tokens.clear();chatRequests.clear();chatModes.clear();
+        tokens.clear();chatRequests.clear();chatModes.clear();mcGroup.clear();
         getServer().getMessenger().unregisterOutgoingPluginChannel(this,"BungeeCord");
     }
 
@@ -89,6 +109,7 @@ public final class Hub extends JavaPlugin implements Listener {
     void closeMenu(Player p,Object token) {tokens.remove(p.getUniqueId(),token);}
 
     @EventHandler public void quit(PlayerQuitEvent e) {
+        mcGroup.remove(e.getPlayer().getUniqueId());
         tokens.remove(e.getPlayer().getUniqueId());preferences.remove(e.getPlayer().getUniqueId());chatModes.remove(e.getPlayer().getUniqueId());chatRequests.remove(e.getPlayer().getUniqueId());
     }
     @EventHandler public void join(org.bukkit.event.player.PlayerJoinEvent e) {loadPreference(e.getPlayer());}
@@ -97,6 +118,10 @@ public final class Hub extends JavaPlugin implements Listener {
         return p!=null?p:Bukkit.getPluginManager().getPlugin("SpigotMasterGAL");
     }
     private void loadPreference(Player player) {
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (connected(player) && saidMc()!=null && player.hasPermission("mcqq.said"))
+                player.sendPluginMessage(this,"mcqq:chatprefs",new byte[]{5});
+        }, 5L);
         UUID id=player.getUniqueId();
         Preference value=new Preference(localReopen(player));preferences.put(id,value);
         try {
@@ -359,14 +384,14 @@ public final class Hub extends JavaPlugin implements Listener {
     private void guide(Player p,boolean filters) {
         Page page=new Page(filters?"过滤与净化":"取水与容器",filters?"主手持水，副手持滤网，潜行右击过滤":"手持容器右击水源，水质受环境影响");
         if (filters) {
-            page.add("普通滤网 · 水质 +1",PAPER,()->tip(p,"普通滤网","四根木棍围住线，可过滤四次",true));
-            page.add("木炭滤网 · 水质 +2",PAPER,()->tip(p,"木炭滤网","四根木棍围住木炭，可过滤四次",true));
+            page.add("普通滤网 · 8 次",PAPER,()->tip(p,"普通滤网","四根木棍围住线，一次净化，能用 8 次",true));
+            page.add("木炭滤网 · 16 次",PAPER,()->tip(p,"木炭滤网","四根木棍围住木炭，一次净化，能用 16 次",true));
             page.add("修复脏滤网",PAPER,()->tip(p,"修复滤网","将脏滤网与线合成普通滤网",true));
             page.add("煮沸瓶装水",GLASS_BOTTLE,()->tip(p,"煮沸瓶装水","用熔炉或营火净化未达最高水质的水瓶",true));
         } else {
             page.add("玻璃瓶",GLASS_BOTTLE,()->tip(p,"玻璃瓶","三块玻璃摆成 V 形，可取水和酿造",false));
-            page.add("木杯",GLASS_BOTTLE,()->tip(p,"木杯","五块木板摆成 U 形，可反复取水",false));
-            page.add("水壶 · 五份",GLASS_BOTTLE,()->tip(p,"水壶","三张皮革摆成 V 形，每份补充三点",false));
+            page.add("木杯",GLASS_BOTTLE,()->tip(p,"木杯","三块木板摆成 L 形做 4 个，背包就能做。每杯补 8 点",false));
+            page.add("水壶 · 五份",GLASS_BOTTLE,()->tip(p,"水壶","三张皮革摆成 V 形，每份补充 6 点",false));
             page.add("陶碗",GLASS_BOTTLE,()->tip(p,"陶碗","合成三个黏土球制成生陶碗，再烧制",false));
         }
         show(p,page.back(()->water(p)));
@@ -481,11 +506,15 @@ public final class Hub extends JavaPlugin implements Listener {
         else p.sendMessage("§e当前输入设备不支持触屏战斗切换。");
     }
 
-    private void settings(Player p) { requestChat(p,false,true); }
+    private void settings(Player p) { requestChat(p,0,true); }
     private void renderSettings(Player p) {
         Page page=new Page("显示设置","聊天接收依次切换：全部、游戏内、当前子服、关闭公共聊天");
         Runnable refresh=()->settings(p);
-        page.add(chatLabel(p),PAPER,()->requestChat(p,true,reopen(p)));
+        page.add(chatLabel(p),PAPER,()->requestChat(p,1,reopen(p)));
+        Boolean sync=mcGroup.get(p.getUniqueId());
+        if(sync!=null && saidMc()!=null && (sync || p.hasPermission("mcqq.said"))) {
+            page.add("普通聊天同步到 MC 群 · "+(sync?"开":"关"),LEVER,()->requestChat(p,3,reopen(p)));
+        }
         page.add("操作后自动返回 · "+(reopen(p)?"开":"关"),LEVER,()->{
             boolean next=!reopen(p);
             savePreference(p,next);

@@ -8,11 +8,60 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from aiohttp.test_utils import TestClient, TestServer
 from botpy.api import BotAPI
+from botpy.errors import ServerError
 from mcqq.bot import QQBot
 from mcqq.service import create_app
 from mcqq.store import Store
 
 PLAYER = "12345678-1234-4234-8234-123456789abc"
+
+
+class DeliveryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_failed_ack_retries_without_resending(self):
+        bot = QQBot.__new__(QQBot)
+        bot.call_service = AsyncMock(side_effect=[TimeoutError(), {}, {}])
+        bot.deliver_game_chat = AsyncMock()
+        items = [dict(id=i, group="mc") for i in (1, 2)]
+        completed, retry = set(), {}
+        await bot.deliver_chat_group(items, completed, retry)
+        self.assertIn("mc", retry)
+        retry.clear()
+        await bot.deliver_chat_group(items, completed, retry)
+        self.assertEqual([c.args[0] for c in bot.deliver_game_chat.await_args_list], items)
+        self.assertEqual(bot.call_service.await_count, 3)
+
+    async def test_group_failures_do_not_block_other_groups(self):
+        bot = QQBot.__new__(QQBot)
+        sent, acked = [], []
+        messages = [dict(id=i, group=g) for i, g in enumerate(["left", "busy", "mc", "busy", "mc"])]
+        polls = 0
+
+        async def service(path, data):
+            nonlocal polls
+            if path.endswith("ack-qq"):
+                acked.extend(data["ids"])
+                return
+            polls += 1
+            if polls == 3:
+                raise asyncio.CancelledError
+            return {"messages": [m for m in messages if m["id"] not in acked]}
+
+        async def send(item):
+            sent.append(item["id"])
+            if item["group"] == "left":
+                raise ServerError("消息发送失败，机器人非群成员")
+            if item["group"] == "busy":
+                raise asyncio.TimeoutError
+
+        bot.call_service = service
+        bot.deliver_game_chat = send
+        with patch("mcqq.bot.asyncio.sleep", new_callable=AsyncMock) as sleep:
+            with self.assertRaises(asyncio.CancelledError):
+                await bot.chat_delivery()
+        self.assertEqual([c.args[0] for c in sleep.await_args_list], [1, 1])
+        self.assertCountEqual(sent, [0, 1, 2, 4])
+        self.assertCountEqual(acked, [0, 2, 4])
+        self.assertLess(sent.index(2), sent.index(4))
 
 
 class ChatTests(unittest.IsolatedAsyncioTestCase):
