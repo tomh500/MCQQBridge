@@ -396,6 +396,20 @@ public final class ChatBridge implements Listener {
                 : channel == ChannelType.GLOBAL && global.getAsBoolean();
     }
 
+    static final class ForwardGate {
+        private final Map<UUID, Long> pending = new HashMap<>();
+
+        boolean reserve(UUID player, long now, long lastSent) {
+            if (now - lastSent < 1500 || now - pending.getOrDefault(player, 0L) < 1500) return false;
+            if (pending.size() >= 4096) pending.values().removeIf(time -> now - time >= 1500);
+            if (pending.size() >= 4096) return false;
+            pending.put(player, now);
+            return true;
+        }
+    }
+
+    private final ForwardGate ordinary = new ForwardGate();
+
     // BungeeChat consumes GLOBAL at 32 and LOCAL at 64.
     @EventHandler(priority = 31)
     public void publicChat(ChatEvent event) {
@@ -408,10 +422,20 @@ public final class ChatBridge implements Listener {
                     publicChannel(account.getChannelType(),
                         () -> MessagesService.getLocalPredicate().test(account),
                         () -> MessagesService.getGlobalPredicate().test(account))).isPresent()) {
+            // Let BungeeChat deliver normally while a previous backend round trip or cooldown is active.
+            boolean forward;
+            synchronized (cooldown) {
+                UUID id = player.getUniqueId();
+                forward = ordinary.reserve(id, System.currentTimeMillis(), cooldown.getOrDefault(id, 0L));
+            }
+            if (!forward) {
+                checkChat(player, event.getMessage());
+                return;
+            }
             byte[] text=event.getMessage().getBytes(java.nio.charset.StandardCharsets.UTF_8);
             byte[] payload=java.nio.ByteBuffer.allocate(text.length+1).put((byte)4).put(text).array();
-            event.setCancelled(true);
             server.sendData("mcqq:chatprefs",payload);
+            event.setCancelled(true);
             return;
         }
         checkChat(player,event.getMessage());
